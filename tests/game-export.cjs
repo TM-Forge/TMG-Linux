@@ -61,6 +61,8 @@ test('exports a Linux game with embedded TMA-Linux runtime and launcher', t => {
   assert.equal(spawnSync('bash', ['-n', path.join(first.directory, 'install.sh')]).status, 0);
   const launch = fs.readFileSync(path.join(first.directory, 'launch.cjs'), 'utf8');
   assert.match(launch, /--open-url/);
+  assert.match(launch, /--app-id/);
+  assert.match(launch, /--size/);
   assert.match(launch, /sky-run/);
 
   fs.writeFileSync(path.join(first.directory, 'game/stale.txt'), 'old');
@@ -92,6 +94,8 @@ test('exports a Windows game with renamed TMA .exe and Windows launch/install sc
   assert.match(bat, /launch\.ps1/);
   const ps1 = fs.readFileSync(path.join(result.directory, 'launch.ps1'), 'utf8');
   assert.match(ps1, /--open-url/);
+  assert.match(ps1, /--app-id/);
+  assert.match(ps1, /--size/);
   assert.match(ps1, /space-game\.exe/);
   assert.match(ps1, /space-game/);
   const install = fs.readFileSync(path.join(result.directory, 'install.bat'), 'utf8');

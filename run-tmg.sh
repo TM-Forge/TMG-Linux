@@ -7,7 +7,8 @@
 #
 #   ./run-tmg.sh                 start server + app (server first, waits for health)
 #
-# The window is opened by the shared TMA runtime with --open-url.
+# The window is opened by the shared TMA runtime with the required
+# --app-id, --size and --open-url options.
 #
 # Closing the app window stops the server, including a server this launcher
 # found already running.
