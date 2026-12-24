@@ -24,10 +24,7 @@ import("//tma/tma_config.gni")
 assert(is_linux, "TMA only supports Linux.")
 assert(toolkit_views, "TMA requires the views toolkit (USE_AURA on Linux).")
 assert(ozone_platform_wayland, "TMA requires the Ozone Wayland platform.")
-assert(tma_app_name != "", "app_name in tma.conf is empty.")
 assert(tma_version != "", "version in tma.conf is empty.")
-assert(tma_min_width > 0 && tma_min_height > 0,
-       "min_width / min_height in tma.conf must be positive integers.")
 assert(tma_chromium_version != "",
        "CHROMIUM_VERSION is empty; --version has nothing to report.")
 
@@ -41,16 +38,12 @@ config("tma_warnings") {
   defines = []
 }
 
-# Application identity read from //tma.conf, inlined as preprocessor defines
-# (see //tma/tma_config.gni for why it is build-time). The binary has no other
-# way to learn its own name, so these have to be constants.
+# Application identity inlined as preprocessor defines. The binary name is
+# locked to "tma"; the version comes from tma.conf.
 config("tma_identity") {
   defines = [
-    "TMA_APP_NAME=\"$tma_app_name\"",
-    "TMA_APP_ID=\"$tma_app_id\"",
+    "TMA_APP_NAME=\"tma\"",
     "TMA_VERSION=\"$tma_version\"",
-    "TMA_MIN_WIDTH=$tma_min_width",
-    "TMA_MIN_HEIGHT=$tma_min_height",
     "TMA_CHROMIUM_VERSION=\"$tma_chromium_version\"",
   ]
 }
@@ -137,9 +130,8 @@ source_set("tma_shell") {
 executable("tma") {
   testonly = true
 
-  # Only the file on disk follows app_name; the GN target is left as "tma" so
-  # that `autoninja -C <out> tma` and build_tma.sh do not have to know it.
-  output_name = tma_app_name
+  # The binary name is locked to "tma".
+  output_name = "tma"
 
   sources = [ "app/tma_main.cc" ]
 

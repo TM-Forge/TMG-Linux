@@ -30,7 +30,7 @@ TMG-Linux รวมเซิร์ฟเวอร์โปรเจกต์ Nod
 ~/TMWorks/tmg/run-tmg.sh
 ```
 
-ตัว launcher จะเริ่มเซิร์ฟเวอร์ Node รอ `/api/health` แล้วเปิดหน้าต่าง TMA ด้วย `--app-id TMG --open-url`
+ตัว launcher จะเริ่มเซิร์ฟเวอร์ Node รอ `/api/health` แล้วเปิดหน้าต่าง TMA ด้วย `--app-id TMG --size 1280x720 --open-url`
 
 ## build บน GitHub
 

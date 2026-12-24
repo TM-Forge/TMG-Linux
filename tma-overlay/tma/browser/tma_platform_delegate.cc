@@ -11,6 +11,7 @@
 #include "content/shell/browser/shell.h"
 #include "content/shell/browser/shell_file_select_helper.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "tma/app/tma_single_instance.h"
 #include "tma/browser/tma_view.h"
 #include "tma/browser/tma_widget_delegate.h"
 #include "ui/aura/window.h"
@@ -90,7 +91,7 @@ void TmaPlatformDelegate::CreatePlatformWindow(
   // wm_class_name / wm_class_class pair is deliberately not set: its only
   // reader is ui/ozone/platform/x11/x11_window.cc:417, and this build has
   // ozone_platform_x11 off, so nothing would ever pick the value up.
-  params.wayland_app_id = TMA_APP_ID;
+  params.wayland_app_id = RuntimeAppId();
 
   shell_data.window_widget->Init(std::move(params));
 }

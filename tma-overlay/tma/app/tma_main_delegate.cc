@@ -23,10 +23,9 @@ namespace tma {
 namespace {
 
 // TMA runs Wayland + Vulkan + WebGPU, and nothing else. Chromium reaches all
-// of that through switches, TMA takes none of them from a human -- main()
-// refuses every argument -- so TMA appends them itself. Which stack the shell
-// runs on is therefore a property of the build, the same way tma.conf fixes
-// the binary's identity at build time.
+// of that through switches, and TMA appends them itself after main() has
+// consumed the --app-id / --size / --open-url arguments. Which stack the
+// shell runs on is therefore a property of the build.
 //
 // Wayland needs no switch at all: X11 is not compiled in (see the GN args), so
 // there is no second platform for the shell to drift onto.
