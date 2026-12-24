@@ -1,0 +1,58 @@
+name: Build and Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TMOS_CLI_SESSION: '1'
+      TMOS_SOURCE_ROOT: ${{ github.workspace }}
+      TMOS_DATA_ROOT: ${{ runner.temp }}/TMOS-data
+      TMOS_APP_WORK_ROOT: ${{ runner.temp }}/TMOS-data/work/apps
+      TMOS_APP_OUTPUT_ROOT: ${{ runner.temp }}/TMOS-data/output/apps
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout TMG-Linux
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build TMG with released TMA-Linux runtime
+        run: |
+          chmod +x build.sh pack.sh update.sh run-tmg.sh scripts/*.sh
+          ./build.sh
+
+      - name: Package release asset
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '[:space:]' < APP_VERSION)"
+          SRC="$TMOS_APP_OUTPUT_ROOT/TMG/tmg-$VERSION.tar.gz"
+          [[ -s "$SRC" ]] || { echo "TMG package missing: $SRC" >&2; exit 1; }
+          cp "$SRC" "tmg-linux-$VERSION.tar.gz"
+          sha256sum "tmg-linux-$VERSION.tar.gz" > "tmg-linux-$VERSION.tar.gz.sha256"
+          {
+            echo "APP_VERSION=$VERSION"
+            echo "RELEASE_TAG=v$VERSION"
+          } >> "$GITHUB_ENV"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: TMG-Linux ${{ env.APP_VERSION }}
+          generate_release_notes: true
+          files: |
+            tmg-linux-${{ env.APP_VERSION }}.tar.gz
+            tmg-linux-${{ env.APP_VERSION }}.tar.gz.sha256

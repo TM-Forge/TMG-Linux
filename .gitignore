@@ -1,0 +1,8 @@
+node_modules/
+.projects.json
+*.log
+*.tgz
+.DS_Store
+
+# release/cache staging
+.tmos-cache/

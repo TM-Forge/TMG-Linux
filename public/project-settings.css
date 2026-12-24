@@ -1,0 +1,8 @@
+.project-settings-modal{width:460px;max-width:calc(100vw - 32px);min-width:0}
+.project-settings-modal p{font-size:12px;line-height:1.6;color:var(--text-secondary);margin:0 0 16px}
+.project-settings-path{font-size:11px;color:var(--text-muted);overflow-wrap:anywhere;margin-bottom:12px}
+.project-settings-modal label{display:block;font-size:12px;margin-bottom:8px;color:var(--text-primary)}
+.project-settings-modal textarea{display:block;box-sizing:border-box;resize:vertical;width:100%;height:160px;min-height:90px;padding:10px;background:var(--bg-input);color:var(--text-primary);font:12px 'Kanit',Consolas,monospace;line-height:1.6;border:1px solid var(--border-dark);user-select:text}
+.project-settings-modal textarea:focus{outline:none;border-color:var(--accent)}
+.project-settings-status{font-size:11px;min-height:18px;margin-top:10px;color:var(--text-secondary)}
+.project-settings-status.error{color:var(--error)}

@@ -1,0 +1,392 @@
+<!-- Owner: Time And Time Studio
+     Date: 2026-09-29 09:52 +0700
+     -->
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Pixel Editor — Time And Time Studio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      
+      <div id="menubar">
+        <button type="button" class="menu-trigger" data-menu="file" aria-haspopup="menu" aria-expanded="false">File</button>
+        <div id="menu-file" class="menu-pop" role="menu" hidden>
+          <button type="button" class="menu-item" role="menuitem" data-act="close">Close Project</button>
+          <span class="menu-sep"></span>
+          <button type="button" class="menu-item" role="menuitem" data-act="save">Save Project<span class="menu-kbd">Ctrl+S</span></button>
+          <button type="button" class="menu-item" role="menuitem" data-act="delete">Delete Project</button>
+          <span class="menu-sep"></span>
+          <button type="button" class="menu-item" role="menuitem" data-act="import">Import PNG</button>
+          <button type="button" class="menu-item" role="menuitem" data-act="export">Export PNG<span class="menu-kbd">Ctrl+E</span></button>
+        </div>
+        <button type="button" class="menu-trigger" data-menu="edit" aria-haspopup="menu" aria-expanded="false">Edit</button>
+        <div id="menu-edit" class="menu-pop" role="menu" hidden>
+          <button type="button" id="btn-undo" class="menu-item" role="menuitem">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M8 7L4 11l4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M4 11h10a5 5 0 0 1 0 10h-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <span class="menu-label">Undo</span><span class="menu-kbd">Ctrl+Z</span>
+          </button>
+          <button type="button" id="btn-redo" class="menu-item" role="menuitem">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M16 7l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M20 11H10a5 5 0 0 0 0 10h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <span class="menu-label">Redo</span><span class="menu-kbd">Ctrl+Y</span>
+          </button>
+          <span class="menu-sep"></span>
+          <button type="button" id="btn-flip-x" class="menu-item" role="menuitem">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v18" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 2"/><path d="M9.5 7L3.5 17h6z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14.5 7l6 10h-6z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+            <span class="menu-label">Flip Horizontally</span><span class="menu-kbd">H</span>
+          </button>
+          <button type="button" id="btn-flip-y" class="menu-item" role="menuitem">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h18" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 2"/><path d="M7 9.5l10 0-5-6z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M7 14.5h10l-5 6z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+            <span class="menu-label">Flip Vertically</span><span class="menu-kbd">V</span>
+          </button>
+        </div>
+        <button type="button" class="menu-trigger" data-menu="view" aria-haspopup="menu" aria-expanded="false">View</button>
+        <div id="menu-view" class="menu-pop" role="menu" hidden>
+          <button type="button" id="btn-grid" class="menu-item aid-btn active" role="menuitem">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="3.5" y="3.5" width="17" height="17" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M9 3.5v17M15 3.5v17M3.5 9h17M3.5 15h17" stroke="currentColor" stroke-width="1.2"/>
+            </svg>
+            <span class="menu-label">Pixel Grid</span><span class="menu-kbd">G</span>
+          </button>
+          <button type="button" id="btn-onion" class="menu-item aid-btn" role="menuitem">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="9.5" cy="12" r="6.5" stroke="currentColor" stroke-width="1.5" opacity="0.55"/>
+              <circle cx="14" cy="12" r="6.5" stroke="currentColor" stroke-width="1.5"/>
+            </svg>
+            <span class="menu-label">Onion Skin</span><span class="menu-kbd">O</span>
+          </button>
+          <span class="menu-sep"></span>
+          <button type="button" id="btn-mirror-x" class="menu-item mirror-btn" role="menuitem">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 3v18" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.5 2.5"/>
+              <path d="M5 8L2 12l3 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M19 8l3 4-3 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="menu-label">Symmetry X</span><span class="menu-kbd">M</span>
+          </button>
+          <button type="button" id="btn-mirror-y" class="menu-item mirror-btn" role="menuitem">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M3 12h18" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.5 2.5"/>
+              <path d="M8 5L12 2l4 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M8 19l4 3 4-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="menu-label">Symmetry Y</span><span class="menu-kbd">N</span>
+          </button>
+          <span class="menu-sep"></span>
+          <button type="button" id="btn-rotate-left" class="menu-item" role="menuitem">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M4 12a8 8 0 1 1 2.3 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              <path d="M4 8v4.5H8.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="menu-label">Rotate Left</span><span class="menu-kbd">[</span>
+          </button>
+          <button type="button" id="btn-rotate-right" class="menu-item" role="menuitem">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M20 12a8 8 0 1 0-2.3 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              <path d="M20 8v4.5h-4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="menu-label">Rotate Right</span><span class="menu-kbd">]</span>
+          </button>
+          <button type="button" id="btn-reset-view" class="menu-item" role="menuitem">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="4" y="4" width="16" height="16" rx="2" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M9 9l6 6M15 9l-6 6" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
+            <span class="menu-label">Reset View</span>
+          </button>
+        </div>
+      </div>
+      <span class="topbar-spacer"></span>
+      <button id="btn-docs" class="text-btn">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M6 3h9l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M8 9h5M8 13h8M8 17h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <span>Docs</span>
+      </button>
+    </header>
+
+    <div id="main">
+      <aside id="tools" aria-label="Tools">
+        <div class="rail-group tool-grid">
+          <button id="btn-pencil" class="tool-btn icon-btn active" title="Pencil (P)">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M3 21l3.6-.9c.4-.1.8-.3 1.1-.6L19.4 8.2c.8-.8.8-2 0-2.8l-.8-.8c-.8-.8-2-.8-2.8 0L4.5 15.3c-.3.3-.5.7-.6 1.1L3 21z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M14.5 6.5l3 3" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
+            <span class="sr-only">Pencil</span>
+          </button>
+          <button id="btn-eraser" class="tool-btn icon-btn" title="Eraser (E)">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M18.5 3.5l2 2c.6.6.6 1.5 0 2.1L9.7 18.4H5.1L3 16.3v-1.4L14.4 3.5c.6-.6 1.5-.6 2.1 0z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M4 20.5h9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <span class="sr-only">Eraser</span>
+          </button>
+          <button id="btn-eyedropper" class="tool-btn icon-btn" title="Eyedropper (I)">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M17.5 2.5a2.7 2.7 0 0 1 3.8 3.8l-2 2-3.8-3.8 2-2z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M15.5 6.3L5.8 16l-1.3 4.5 4.5-1.3L18.7 9.5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M4.5 20.5l1.3-4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <span class="sr-only">Eyedropper</span>
+          </button>
+          <button id="btn-select" class="tool-btn icon-btn" title="Select (S)">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="4" y="4" width="16" height="16" rx="1" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+            </svg>
+            <span class="sr-only">Select</span>
+          </button>
+          <button id="btn-select-pixel" class="tool-btn icon-btn" title="Pixel select (Q) — click or drag to select pixels one by one · Shift = remove · click a selected pixel to move">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 3.5h5v5h-5zM15.5 15.5h5v5h-5z" fill="currentColor"/><path d="M11 5.5h5M5.5 11v5M11 11h2v2h-2z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="3.5" y="15.5" width="5" height="5" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 1.6"/><rect x="15.5" y="3.5" width="5" height="5" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 1.6"/></svg>
+            <span class="sr-only">Pixel select</span>
+          </button>
+          <button id="btn-scale-center" class="mirror-btn icon-btn hidden" title="Scale from center (Shift) — keeps proportions while resizing a selection" aria-pressed="false">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="9" y="9" width="6" height="6" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M9 9L4 4M4 8V4h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M15 9l5-5M16 4h4v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M9 15l-5 5M4 16v4h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M15 15l5 5M16 20h4v-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="sr-only">Scale from center</span>
+          </button>
+          <button id="btn-select-subtract" class="mirror-btn icon-btn hidden" title="Remove mode — clicking or dragging deselects pixels (hold Shift for the same)" aria-pressed="false">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="16" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2.5"/><path d="M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <span class="sr-only">Remove pixels from selection</span>
+          </button>
+        </div>
+        <div class="rail-rule"></div>
+        <div class="rail-group" id="brush-group">
+          <label for="brush-size-slider" id="size-label" title="Drag left / right to change brush size">Size</label>
+          <div id="brush-preview-box" title="Brush footprint"><div id="brush-preview"></div></div>
+          <input type="range" id="brush-size-slider" min="1" max="64" value="1" title="Drag to resize the brush">
+          <div id="brush-number-row">
+            <input type="number" id="brush-size-number" min="1" max="64" value="1" title="Brush size in pixels">
+            <span id="brush-unit">px</span>
+          </div>
+        </div>
+      </aside>
+
+      <div id="canvas-wrapper">
+        <canvas id="display-canvas"></canvas>
+        <canvas id="overlay-canvas"></canvas>
+      </div>
+
+      <aside id="panel" aria-label="Color and animation">
+        <section class="panel-section">
+          <h2 class="panel-title">Color</h2>
+          <div id="color-group">
+            <div id="wheel-wrap">
+              <canvas id="color-wheel" width="200" height="200"></canvas>
+              <div id="wheel-dot"></div>
+            </div>
+            <input type="range" id="value-slider" min="0" max="100" value="100" title="Brightness">
+            <div class="row">
+              <div id="color-swatch-wrap" title="Current color"><div id="color-swatch"></div></div>
+              <input type="text" id="hex-input" value="#5EEAD4" maxlength="7" spellcheck="false">
+            </div>
+          </div>
+        </section>
+        <section class="panel-section">
+          <h2 class="panel-title">Layers</h2>
+          <div id="layers-group">
+            <div class="row icon-row" id="layer-actions">
+              <button id="btn-layer-add" class="icon-btn" title="Add layer"><svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="9" width="12" height="11" stroke="currentColor" stroke-width="1.6"/><path d="M10 6V2M8 4h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="sr-only">Add layer</span></button>
+              <button id="btn-layer-dup" class="icon-btn" title="Duplicate layer"><svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="12" height="12" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 15.5H4V4h11.5V6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr-only">Duplicate layer</span></button>
+              <button id="btn-layer-up" class="icon-btn" title="Move layer up"><svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr-only">Move layer up</span></button>
+              <button id="btn-layer-down" class="icon-btn" title="Move layer down"><svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr-only">Move layer down</span></button>
+              <button id="btn-layer-delete" class="icon-btn" title="Delete layer"><svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7h14M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M7 7l1 13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr-only">Delete layer</span></button>
+            </div>
+            <ul id="layer-list" aria-label="Layers"></ul>
+            <div class="row" id="layer-opacity-row">
+              <label for="layer-opacity" id="layer-opacity-label">Opacity</label>
+              <input type="range" id="layer-opacity" min="0" max="100" value="100" title="Opacity of the active layer">
+              <span id="layer-opacity-value">100%</span>
+            </div>
+          </div>
+        </section>
+        <section class="panel-section">
+          <h2 class="panel-title">Frames</h2>
+          <div id="frames-group">
+            <div class="row" id="frame-nav-row">
+              <button id="btn-frame-prev" class="icon-btn" title="Previous frame">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="sr-only">Previous frame</span>
+          </button>
+              <span id="frame-label" title="Current frame">1/1</span>
+              <button id="btn-frame-next" class="icon-btn" title="Next frame">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="sr-only">Next frame</span>
+          </button>
+            </div>
+            <div class="row icon-row">
+              <button id="btn-frame-add" class="icon-btn" title="Add empty frame">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="4" y="4" width="16" height="16" rx="2" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M12 9v6M9 12h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <span class="sr-only">Add empty frame</span>
+          </button>
+              <button id="btn-frame-copy" class="icon-btn" title="Copy frame">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="8" y="8" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M5.5 15.5H4.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <span class="sr-only">Copy frame</span>
+          </button>
+              <button id="btn-frame-delete" class="icon-btn" title="Delete frame">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M5 7h14M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M7 7l1 13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="sr-only">Delete frame</span>
+          </button>
+            </div>
+            <div class="row" id="playback-row" title="Play animation">
+              <button id="btn-frame-play" class="icon-btn" title="Play animation">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M7 5l12 7-12 7V5z" fill="currentColor"/>
+            </svg>
+            <span class="sr-only">Play animation</span>
+          </button>
+              <label for="fps-input" class="sr-only">FPS</label>
+              <input type="number" id="fps-input" min="1" max="60" value="12" title="Frames per second">
+              <span id="fps-suffix">fps</span>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+
+    <div id="docs-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="docs-title">
+      <div id="docs-panel">
+        <button id="btn-docs-close" title="Close">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <span class="sr-only">Close</span>
+        </button>
+        <div id="docs-content">
+          <h1 id="docs-title">Mini Pixel</h1>
+          <p class="docs-tagline">A free, browser-based pixel art editor and sprite animation maker — made by <strong>Time And Time Studio</strong>.</p>
+
+          <p>Mini Pixel is a lightweight online pixel art tool for drawing sprites, icons, game assets, and animated pixel art directly in your browser. There's nothing to install and nothing to sign up for — open it and start drawing. Everything you make is saved locally in your own browser, so your projects are private and available offline.</p>
+
+          <h2>What can you do here?</h2>
+          <ul class="docs-feature-list">
+            <li><strong>Draw &amp; erase</strong> — Pencil, Eraser and Eyedropper tools. Brush size runs 1–64px, shared between pencil and eraser — drag the size slider (or the Size label) in the left rail, or type a number. A square preview shows the exact footprint.</li>
+            <li><strong>Select &amp; move</strong> — drag out a rectangular selection, then drag inside it to pick up and move those pixels around the canvas. Drag one of the small handles at its corners/edges to resize it; every resize keeps pixels the same size (snapping to the nearest ×2, ×3, ÷2… fit so the art never looks stretched). Hold <kbd>Shift</kbd> while resizing to scale symmetrically around the selection's center — on touch devices, tap the <em>Scale from center</em> button that appears next to the Select tool to turn the same mode on or off. <kbd>Delete</kbd> clears the selection, <kbd>Esc</kbd> deselects.</li>
+            <li><strong>Pixel grid</strong> — a thin 1px grid lines up exactly with the pixel buffer (shown at 10× zoom and above), and the cell or brush footprint under your cursor is always outlined while you draw.</li>
+            <li><strong>Onion skinning</strong> — see a faded blue outline of the previous frame and orange outline of the next frame while you draw, so animated frames line up perfectly.</li>
+            <li><strong>Full color control</strong> — a color wheel with a brightness slider, plus a hex input for exact colors.</li>
+            <li><strong>Mirror / symmetry drawing</strong> — turn on Mirror X and/or Mirror Y to draw symmetrical sprites and patterns automatically. A dashed orange line marks the active axis, and while using the Pencil or Eraser the hover outline also shows the mirrored cell(s) your stroke will land on.</li>
+            <li><strong>Undo &amp; redo</strong> — full history so you can experiment freely.</li>
+            <li><strong>Resizable canvas</strong> — set any custom width and height for your sprite.</li>
+            <li><strong>Pixel select</strong> — the second selection tool: click or drag to pick pixels one at a time (any shape). The cell under the cursor tints green (adds) or red (removes) to show what a click will do; hovering an already-selected pixel tints it white, and a plain click there removes just that one pixel, while dragging from it moves the whole selection. Hold <kbd>Shift</kbd>, or use the remove toggle, to deselect instead of select.</li>
+            <li><strong>Flip</strong> — the Flip H / Flip V buttons mirror the pixels themselves: inside the selection if you have one, otherwise across the whole active layer. (The Symmetry X / Y buttons are different: they mirror what you <em>draw</em>.)</li>
+            <li><strong>Pixel-perfect scaling</strong> — resizing a selection always keeps every pixel the same size, snapping to the nearest whole-number fit (×2, ×3 to enlarge, ÷2, ÷3 to shrink) even when you drag to an in-between size; the status bar shows the current factor. Hold <kbd>Shift</kbd> while dragging a handle to scale symmetrically around the selection's center instead of from the opposite edge.</li>
+            <li><strong>Layers</strong> — stack as many layers as you like in the Layers panel: add, duplicate, reorder, hide/show, rename (double-click the name) and set each layer's opacity. Drawing, erasing and selections only affect the active layer, and layers are shared by every animation frame. Importing a PNG creates a new layer for it. Export flattens the visible layers.</li>
+            <li><strong>Multi-frame animation</strong> — add, copy, and delete frames, then preview your animation at any FPS and export every frame at once. Perfect for game sprite sheets and animated pixel art.</li>
+            <li><strong>Import &amp; export PNG</strong> — bring in an existing PNG to edit, or export your art as PNG &mdash; a single frame opens the dialog with an editable file name, while several frames save as numbered files (<code>1.png</code>, <code>2.png</code>, &hellip;) into a folder you pick inside the open project. The picture arrives on its own new layer above the active one, so nothing you drew is replaced. Importing never shrinks your paper: if the image is bigger than the canvas, the canvas grows to fit it (every layer and frame is padded with transparent pixels); if the image is smaller, the canvas keeps its size and the image is centered on it.</li>
+            <li><strong>Pan, zoom &amp; rotate</strong> — on touch, pinch with two fingers to zoom/rotate and drag to pan; with a mouse, scroll the wheel to zoom, hold the middle button and drag to rotate, or hold the right button and drag to pan. You can also pick a preset zoom level from 1× up to 64×. One tap/click resets the view.</li>
+            <li><strong>Save projects</strong> — <em>Save Project</em> writes a <code>.pixel.json</code> file into the open TMG project and <em>Open Project</em> lists them back. Nothing lives in browser storage: a project is snapshotted into the project's hidden <code>.pixel-session.json</code> from the moment you press <em>Create</em> — even before the first pixel — and the tool in hand (colour, brush size, select options and the project that was open) is remembered beside it in <code>.pixel-prefs.json</code> — both come back the next time the tool opens, per project, so closing or starting another project starts from defaults.</li>
+            <li><strong>Works with touch, mouse, or keyboard</strong> — a desktop-first layout keeps tools on the left, color and animation on the right, and file actions (new, save, open, import, export) in the File menu.</li>
+          </ul>
+
+          <h2>Keyboard &amp; mouse controls</h2>
+          <table class="docs-shortcuts">
+            <tbody>
+              <tr><td><kbd>P</kbd></td><td>Pencil</td></tr>
+              <tr><td><kbd>E</kbd></td><td>Eraser</td></tr>
+              <tr><td><kbd>I</kbd></td><td>Eyedropper</td></tr>
+              <tr><td><kbd>S</kbd></td><td>Select (rectangle)</td></tr>
+              <tr><td><kbd>Q</kbd></td><td>Pixel select (one pixel at a time)</td></tr>
+              <tr><td><kbd>H</kbd> / <kbd>V</kbd></td><td>Flip selection (or whole layer) horizontally / vertically</td></tr>
+              <tr><td><kbd>G</kbd></td><td>Toggle pixel grid</td></tr>
+              <tr><td><kbd>O</kbd></td><td>Toggle onion skin</td></tr>
+              <tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>Clear selected pixels</td></tr>
+              <tr><td><kbd>Esc</kbd></td><td>Deselect</td></tr>
+              <tr><td><kbd>M</kbd></td><td>Toggle symmetry X (draw mirrored)</td></tr>
+              <tr><td><kbd>N</kbd></td><td>Toggle symmetry Y (draw mirrored)</td></tr>
+              <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td>Rotate view left / right</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>Y</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Redo</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>N</kbd></td><td>New project</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td><td>Save project / Save project as</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Open project</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd></td><td>Export PNG</td></tr>
+              <tr><td>Alt + drag (Pencil / Eraser)</td><td>Resize brush</td></tr>
+              <tr><td><kbd>Shift</kbd> (Pixel select)</td><td>Remove pixels instead of adding</td></tr>
+              <tr><td><kbd>Shift</kbd> (resizing a selection)</td><td>Scale symmetrically around the center</td></tr>
+              <tr><td>Mouse wheel</td><td>Zoom in / out</td></tr>
+              <tr><td>Middle-drag</td><td>Rotate view</td></tr>
+              <tr><td>Right-drag</td><td>Pan view</td></tr>
+            </tbody>
+          </table>
+
+          <h2>Who is it for?</h2>
+          <p>Mini Pixel is built for game developers, pixel artists, hobbyists, and anyone who wants a fast, free, no-fuss pixel art editor and sprite animation maker that runs entirely in the browser — no downloads, no accounts, no ads getting in the way of drawing.</p>
+
+          <p class="docs-credit">Mini Pixel is developed and maintained by <strong>Time And Time Studio</strong>.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="start-screen" class="start-screen" style="display:none;">
+    <div class="start-card">
+      <div class="start-titlebar"><span class="start-title">Pixel Editor</span></div>
+      <div class="start-card-body">
+        <button class="start-btn" id="start-new">New Project</button>
+        <button class="start-btn" id="start-open">Open Project</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="size-overlay" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-label="New project size">
+      <div class="pmodal-hd"><span class="pmodal-title">New Project</span></div>
+      <div class="pmodal-bd">
+        <div class="size-row">
+          <label for="input-width">W<input type="number" id="input-width" value="64" min="1" max="2048"></label>
+          <label for="input-height">H<input type="number" id="input-height" value="64" min="1" max="2048"></label>
+        </div>
+        <p class="size-hint">1 &ndash; 2048 px per side</p>
+      </div>
+      <div class="pmodal-ft">
+        <button type="button" id="size-cancel" class="text-btn">Cancel</button>
+        <button type="button" id="size-create" class="text-btn primary">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <div hidden id="file-store">
+
+    <label for="project-select">Saved projects</label>
+    <select id="project-select"><option value="">Projects</option></select>
+    <label for="project-name">Project name</label>
+    <input type="text" id="project-name" maxlength="40">
+  </div>
+  <script src="/legacy-storage-migration.js"></script><script src="/json-state.js"></script><script src="../shared/app-input.js"></script>
+  <script src="../shared/save-dialog.js"></script>
+  <script src="../shared/open-dialog.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

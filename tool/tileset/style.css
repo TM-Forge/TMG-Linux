@@ -1,0 +1,9 @@
+#sheetTitle{font-size:12px;color:var(--tm-muted);max-width:160px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.snap-control{display:flex;gap:6px;align-items:center;font-size:11px;color:var(--tm-muted);margin-top:12px}
+#selectionName{margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#imageList{display:flex;flex-direction:column;gap:4px}#imageList button{height:auto;min-height:36px;justify-content:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere}
+#imageList img{width:26px;height:26px;object-fit:contain;image-rendering:pixelated;flex-shrink:0}
+#imageList button.active{border-color:var(--tm-orange);background:var(--tm-active)}
+#sheetPreset{margin-bottom:10px}
+
+.snap-control input { accent-color:var(--tm-orange); }

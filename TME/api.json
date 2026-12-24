@@ -1,0 +1,519 @@
+{
+  "name": "TME API",
+  "description": "Time Mini Engine (TEMF) runtime API reference - extracted directly from runtime source code",
+  "items": [
+    {
+      "name": "setGame",
+      "type": "function",
+      "category": "Game Loop",
+      "signature": "setGame(gameObj: Object): void",
+      "parameters": [
+        {
+          "name": "gameObj",
+          "type": "Object",
+          "required": true,
+          "description": "Object containing update(dt) and draw() functions"
+        }
+      ],
+      "returnType": "void",
+      "description": "Register the game's update and draw functions. Safe to call before or after engine initialization. Always updates TEMF._game and triggers bootstrap if not already started."
+    },
+    {
+      "name": "fps",
+      "type": "function",
+      "category": "Game Loop",
+      "signature": "fps(fpsValue: number): void",
+      "parameters": [
+        {
+          "name": "fpsValue",
+          "type": "number",
+          "required": true,
+          "description": "Target frames per second (e.g., 60, 30)"
+        }
+      ],
+      "returnType": "void",
+      "description": "Set the target frame rate for the game loop. Updates TEMF._step internally. Default is 60 FPS."
+    },
+    {
+      "name": "getCanvasSize",
+      "type": "function",
+      "category": "Render",
+      "signature": "getCanvasSize(): Object",
+      "parameters": [],
+      "returnType": "Object",
+      "description": "Get the current canvas dimensions including device pixel ratio (DPR).",
+      "returns": {
+        "type": "Object",
+        "description": "Object containing width and height properties",
+        "members": [
+          {
+            "name": "width",
+            "type": "number",
+            "description": "Canvas width in pixels (including DPR multiplier)"
+          },
+          {
+            "name": "height",
+            "type": "number",
+            "description": "Canvas height in pixels (including DPR multiplier)"
+          }
+        ]
+      }
+    },
+    {
+      "name": "requestFullscreen",
+      "type": "function",
+      "category": "Fullscreen",
+      "signature": "requestFullscreen(): void",
+      "parameters": [],
+      "returnType": "void",
+      "description": "Request fullscreen mode for the document. Supports standard and vendor-prefixed APIs (webkit, ms)."
+    },
+    {
+      "name": "exitFullscreen",
+      "type": "function",
+      "category": "Fullscreen",
+      "signature": "exitFullscreen(): void",
+      "parameters": [],
+      "returnType": "void",
+      "description": "Exit fullscreen mode. Supports standard and vendor-prefixed APIs (webkit, ms)."
+    },
+    {
+      "name": "setFullscreenCallback",
+      "type": "function",
+      "category": "Fullscreen",
+      "signature": "setFullscreenCallback(callback: Function): void",
+      "parameters": [
+        {
+          "name": "callback",
+          "type": "Function",
+          "required": true,
+          "description": "Function to call when fullscreen state changes"
+        }
+      ],
+      "returnType": "void",
+      "description": "Set a callback function that executes when the fullscreen state changes (entering or exiting)."
+    },
+    {
+      "name": "hasTabSwitched",
+      "type": "function",
+      "category": "Visibility",
+      "signature": "hasTabSwitched(reset?: boolean): boolean",
+      "parameters": [
+        {
+          "name": "reset",
+          "type": "boolean",
+          "required": false,
+          "description": "If false, reset the tab-switched flag to false"
+        }
+      ],
+      "returnType": "boolean",
+      "description": "Check if the user has switched away from the browser tab at least once since page load. Returns true if tab was switched. Pass false to reset the flag."
+    },
+    {
+      "name": "unload",
+      "type": "function",
+      "category": "Preload",
+      "signature": "unload(path: string): void",
+      "parameters": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "Path to the resource to unload (image or BGM)"
+        }
+      ],
+      "returnType": "void",
+      "description": "Unload a loaded image or BGM resource to free memory. Throws error if trying to unload SFX or non-existent resource. Deletes texture from GPU cache for images."
+    },
+    {
+      "name": "rect",
+      "type": "function",
+      "category": "Render",
+      "signature": "rect(x: number, y: number, width: number, height: number, color: string, rotation?: number, scale?: number, alpha?: number): void",
+      "parameters": [
+        {
+          "name": "x",
+          "type": "number",
+          "required": true,
+          "description": "X coordinate of the rectangle's top-left corner"
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "required": true,
+          "description": "Y coordinate of the rectangle's top-left corner"
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "required": true,
+          "description": "Width of the rectangle in pixels"
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "required": true,
+          "description": "Height of the rectangle in pixels"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "required": true,
+          "description": "Color in hex format: '#rrggbb' or '#rrggbbaa'"
+        },
+        {
+          "name": "rotation",
+          "type": "number",
+          "required": false,
+          "description": "Rotation angle in degrees (default: 0)"
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "required": false,
+          "description": "Scale multiplier (default: 1)"
+        },
+        {
+          "name": "alpha",
+          "type": "number",
+          "required": false,
+          "description": "Opacity value 0-1 (default: from color alpha or 1)"
+        }
+      ],
+      "returnType": "void",
+      "description": "Draw a rectangle with optional rotation, scale, and alpha. Supports up to 1024 rectangles per frame. Draw order matches call order for proper layering."
+    },
+    {
+      "name": "image",
+      "type": "function",
+      "category": "Render",
+      "signature": "image(path: string, x: number, y: number, rotation?: number, scale?: number, alpha?: number, cropX?: number, cropY?: number, cropEndX?: number, cropEndY?: number): void",
+      "parameters": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "Path to the image file"
+        },
+        {
+          "name": "x",
+          "type": "number",
+          "required": true,
+          "description": "X coordinate of the image's top-left corner"
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "required": true,
+          "description": "Y coordinate of the image's top-left corner"
+        },
+        {
+          "name": "rotation",
+          "type": "number",
+          "required": false,
+          "description": "Rotation angle in degrees (default: 0)"
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "required": false,
+          "description": "Scale multiplier (default: 1)"
+        },
+        {
+          "name": "alpha",
+          "type": "number",
+          "required": false,
+          "description": "Opacity value 0-1 (default: 1)"
+        },
+        {
+          "name": "cropX",
+          "type": "number",
+          "required": false,
+          "description": "Crop start X coordinate (default: 0)"
+        },
+        {
+          "name": "cropY",
+          "type": "number",
+          "required": false,
+          "description": "Crop start Y coordinate (default: 0)"
+        },
+        {
+          "name": "cropEndX",
+          "type": "number",
+          "required": false,
+          "description": "Crop end X coordinate (default: image width)"
+        },
+        {
+          "name": "cropEndY",
+          "type": "number",
+          "required": false,
+          "description": "Crop end Y coordinate (default: image height)"
+        }
+      ],
+      "returnType": "void",
+      "description": "Draw a loaded image with optional transforms and cropping. Images are cached by path with LRU eviction (max 64 textures). Supports up to 1024 images per frame. Missing images use 0x0 fallback for async loading."
+    },
+    {
+      "name": "key",
+      "type": "function",
+      "category": "Input",
+      "signature": "key(key: string | number): boolean",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "string | number",
+          "required": true,
+          "description": "Key name (e.g., 'ArrowLeft', 'SPACE', 'a') or number (0-9 maps to Digit0-Digit9)"
+        }
+      ],
+      "returnType": "boolean",
+      "description": "Check if a key is currently pressed. Supports shorthand names (SPACE, ENTER, ESC, etc.) and full DOM key names. Case-insensitive for single characters."
+    },
+    {
+      "name": "mouse.x",
+      "type": "property",
+      "category": "Input",
+      "signature": "mouse.x: number",
+      "parameters": [],
+      "returnType": "number",
+      "description": "Current X coordinate of the mouse cursor in canvas space (includes DPR scaling)."
+    },
+    {
+      "name": "mouse.y",
+      "type": "property",
+      "category": "Input",
+      "signature": "mouse.y: number",
+      "parameters": [],
+      "returnType": "number",
+      "description": "Current Y coordinate of the mouse cursor in canvas space (includes DPR scaling)."
+    },
+    {
+      "name": "mouse.down",
+      "type": "function",
+      "category": "Input",
+      "signature": "mouse.down(btn?: number): boolean",
+      "parameters": [
+        {
+          "name": "btn",
+          "type": "number",
+          "required": false,
+          "description": "Mouse button index: 0=left, 1=middle/scroll, 2=right (default: 0)"
+        }
+      ],
+      "returnType": "boolean",
+      "description": "Check if a mouse button is currently pressed. Uses pointer events for cross-device compatibility."
+    },
+    {
+      "name": "touch.exists",
+      "type": "function",
+      "category": "Input",
+      "signature": "touch.exists(id: number): boolean",
+      "parameters": [
+        {
+          "name": "id",
+          "type": "number",
+          "required": true,
+          "description": "Touch finger index (0-3)"
+        }
+      ],
+      "returnType": "boolean",
+      "description": "Check if a touch finger is currently active at the given slot index. Returns false if no finger is tracked at that index."
+    },
+    {
+      "name": "touch.down",
+      "type": "function",
+      "category": "Input",
+      "signature": "touch.down(id: number): boolean",
+      "parameters": [
+        {
+          "name": "id",
+          "type": "number",
+          "required": true,
+          "description": "Touch finger index (0-3)"
+        }
+      ],
+      "returnType": "boolean",
+      "description": "Check if a touch finger is currently pressed at the given slot index. Alias for touch.exists()."
+    },
+    {
+      "name": "touch.x",
+      "type": "function",
+      "category": "Input",
+      "signature": "touch.x(id: number): number",
+      "parameters": [
+        {
+          "name": "id",
+          "type": "number",
+          "required": true,
+          "description": "Touch finger index (0-3)"
+        }
+      ],
+      "returnType": "number",
+      "description": "Get the X coordinate of a specific touch finger. Throws error if finger is not active."
+    },
+    {
+      "name": "touch.y",
+      "type": "function",
+      "category": "Input",
+      "signature": "touch.y(id: number): number",
+      "parameters": [
+        {
+          "name": "id",
+          "type": "number",
+          "required": true,
+          "description": "Touch finger index (0-3)"
+        }
+      ],
+      "returnType": "number",
+      "description": "Get the Y coordinate of a specific touch finger. Throws error if finger is not active."
+    },
+    {
+      "name": "audio.play",
+      "type": "function",
+      "category": "Audio",
+      "signature": "audio.play(path: string, type: 'sfx' | 'bgm', loop?: boolean): void",
+      "parameters": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "Path to the audio file"
+        },
+        {
+          "name": "type",
+          "type": "'sfx' | 'bgm'",
+          "required": true,
+          "description": "Audio type: 'sfx' for sound effects, 'bgm' for background music"
+        },
+        {
+          "name": "loop",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether to loop the audio (only applies to 'bgm', default: true)"
+        }
+      ],
+      "returnType": "void",
+      "description": "Play an audio file. SFX supports overlapping instances, BGM stops previous instance when playing new one. Auto-initializes AudioContext on first call."
+    },
+    {
+      "name": "audio.stop",
+      "type": "function",
+      "category": "Audio",
+      "signature": "audio.stop(type?: 'sfx' | 'bgm'): void",
+      "parameters": [
+        {
+          "name": "type",
+          "type": "'sfx' | 'bgm'",
+          "required": false,
+          "description": "Type to stop: 'sfx', 'bgm', or omit to stop both"
+        }
+      ],
+      "returnType": "void",
+      "description": "Stop audio playback. Specify type to stop only that category, or omit to stop all audio."
+    },
+    {
+      "name": "audio.pause",
+      "type": "function",
+      "category": "Audio",
+      "signature": "audio.pause(): void",
+      "parameters": [],
+      "returnType": "void",
+      "description": "Pause BGM playback by suspending the AudioContext."
+    },
+    {
+      "name": "audio.resume",
+      "type": "function",
+      "category": "Audio",
+      "signature": "audio.resume(): void",
+      "parameters": [],
+      "returnType": "void",
+      "description": "Resume BGM playback by resuming the AudioContext."
+    },
+    {
+      "name": "audio.volume",
+      "type": "property",
+      "category": "Audio",
+      "signature": "audio.volume: number",
+      "parameters": [],
+      "returnType": "number",
+      "description": "Master volume level (0-1). Affects all audio output."
+    },
+    {
+      "name": "audio.sfxVolume",
+      "type": "property",
+      "category": "Audio",
+      "signature": "audio.sfxVolume: number",
+      "parameters": [],
+      "returnType": "number",
+      "description": "SFX volume level (0-1). Independent of BGM volume."
+    },
+    {
+      "name": "audio.bgmVolume",
+      "type": "property",
+      "category": "Audio",
+      "signature": "audio.bgmVolume: number",
+      "parameters": [],
+      "returnType": "number",
+      "description": "BGM volume level (0-1). Independent of SFX volume."
+    },
+    {
+      "name": "audio.mutedSfx",
+      "type": "property",
+      "category": "Audio",
+      "signature": "audio.mutedSfx: boolean",
+      "parameters": [],
+      "returnType": "boolean",
+      "description": "Mute SFX when true. Sets gain to 0 independently of volume setting."
+    },
+    {
+      "name": "audio.mutedBgm",
+      "type": "property",
+      "category": "Audio",
+      "signature": "audio.mutedBgm: boolean",
+      "parameters": [],
+      "returnType": "boolean",
+      "description": "Mute BGM when true. Sets gain to 0 independently of volume setting."
+    },
+    {
+      "name": "preload",
+      "type": "function",
+      "category": "Preload",
+      "signature": "preload(resources: string | string[] | Object[]): Promise<void>",
+      "parameters": [
+        {
+          "name": "resources",
+          "type": "string | string[] | Object[]",
+          "required": true,
+          "description": "Resources to preload: single path, array of paths, or objects with 'images'/'audio' arrays"
+        }
+      ],
+      "returnType": "Promise<void>",
+      "description": "Preload images and audio files. Images are cached as GPU textures, audio as decoded AudioBuffers. Supports string, array of strings, or objects with 'images'/'audio' properties."
+    },
+    {
+      "name": "checkpreload",
+      "type": "function",
+      "category": "Preload",
+      "signature": "checkpreload(reset?: boolean): boolean",
+      "parameters": [
+        {
+          "name": "reset",
+          "type": "boolean",
+          "required": false,
+          "description": "If false, reset preload state and return false"
+        }
+      ],
+      "returnType": "boolean",
+      "description": "Check if all preloaded resources have finished loading. Returns true when complete. Pass false to reset the preload state for retry logic."
+    },
+    {
+      "name": "preloadfailed",
+      "type": "function",
+      "category": "Preload",
+      "signature": "preloadfailed(): boolean",
+      "parameters": [],
+      "returnType": "boolean",
+      "description": "Check if any preloaded resources failed to load. Returns true if any file in the preload list had errors."
+    }
+  ]
+}

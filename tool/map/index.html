@@ -1,0 +1,38 @@
+<!-- Owner: Time And Time Studio -->
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tile Map — TMG</title><link rel="stylesheet" href="css/tilemap.css"></head><body>
+<div id="app" class="tilemap-editor">
+  <header id="topbar" class="tm-topbar">
+    
+    <nav id="menubar" aria-label="Tile Map menu">
+      <button class="menu-trigger" data-menu="file" aria-expanded="false">File</button>
+      <div class="menu-pop" id="menu-file" hidden><button class="menu-item" id="btnNewMap">New Map</button><button class="menu-item" id="btnOpenMap">Open Maps</button><button class="menu-item" id="btnSaveMap">Save Maps<span class="menu-kbd">Ctrl+S</span></button><span class="menu-sep"></span><button class="menu-item" id="btnRenameMap">Rename Map</button><button class="menu-item" id="btnDuplicateMap">Duplicate Map</button><button class="menu-item" id="btnDeleteMap">Delete Map</button><span class="menu-sep"></span><button class="menu-item" id="btnExport">Export map.tsl</button></div>
+      <button class="menu-trigger" data-menu="edit" aria-expanded="false">Edit</button>
+      <div class="menu-pop" id="menu-edit" hidden><button class="menu-item" id="btnUndo">Undo<span class="menu-kbd">Ctrl+Z</span></button><button class="menu-item" id="btnRedo">Redo<span class="menu-kbd">Ctrl+Y</span></button></div>
+      <button class="menu-trigger" data-menu="view" aria-expanded="false">View</button>
+      <div class="menu-pop" id="menu-view" hidden><button class="menu-item" id="btnGrid">Toggle Grid</button><button class="menu-item" id="btnFit">Fit Map<span class="menu-kbd">F</span></button></div>
+    </nav>
+    <div class="topbar-spacer"></div><span class="tm-label">Map</span><div id="mapDropdown"></div>
+  </header>
+  <main id="main" class="tm-body">
+    <aside id="tools" aria-label="Map tools"><div class="rail-group tool-grid">
+      <button id="toolDraw" class="tool-btn icon-btn active" title="Draw" aria-label="Draw"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m4 16-1 5 5-1L21 7l-4-4Z M14 6l4 4"/></svg></button>
+      <button id="toolErase" class="tool-btn icon-btn" title="Eraser" aria-label="Eraser"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m3 14 10-11 8 8-9 10H9Z M7 10l8 8M12 21h10"/></svg></button>
+      <button id="toolFill" class="tool-btn icon-btn" title="Fill" aria-label="Fill"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m4 13 8-9 8 9-8 8ZM4 13h16M7 2l6 8"/></svg></button>
+      <button id="toolSelect" class="tool-btn icon-btn" title="Select · Ctrl+C / Ctrl+V" aria-label="Select"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2"><rect x="3" y="3" width="18" height="18"/></svg></button>
+      <button id="toolPan" class="tool-btn icon-btn" title="Pan · Shift-drag or middle mouse" aria-label="Pan"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2v20M2 12h20m-14-6 4-4 4 4M6 8l-4 4 4 4m12-8 4 4-4 4m-10 2 4 4 4-4"/></svg></button>
+    </div><span class="rail-rule"></span><span class="rail-caption">TILE MAP</span></aside>
+    <div id="canvasWrap" class="tm-canvas-wrap"><canvas id="mapCanvas" aria-label="Tile map canvas"></canvas></div>
+    <aside id="panel" class="tm-panel right">
+      <section class="panel-section"><h3 class="panel-title">Tile Set</h3><div id="tilesetDropdown"></div><div class="tm-button-row"><button id="btnAddTileset">Import…</button><button id="btnCreateTileset">Create…</button></div><div id="paletteContainer"></div><div class="tm-button-row"><span id="selectedTile" class="tm-muted">No tile selected</span><button id="btnRemoveTileset" title="Remove selected tileset">Remove</button></div><div id="tilesetError" class="tm-error" role="status"></div></section>
+      <section class="panel-section"><h3 class="panel-title">Map Settings</h3>
+        <div class="tm-field"><label for="fieldName">Name</label><input id="fieldName" type="text"></div>
+        <div class="tm-field row"><div><label for="fieldColumns">Columns</label><input id="fieldColumns" type="number" min="1" max="1024"></div><div><label for="fieldRows">Rows</label><input id="fieldRows" type="number" min="1" max="1024"></div></div>
+        <div class="tm-field row"><div><label for="fieldTileWidth">Tile width (px)</label><input id="fieldTileWidth" type="number" min="1" max="512"></div><div><label for="fieldTileHeight">Tile height (px)</label><input id="fieldTileHeight" type="number" min="1" max="512"></div></div>
+        <button id="btnApplySettings" class="tm-full">Apply Settings</button>
+      </section>
+    </aside>
+  </main>
+  <footer class="tm-status"><span id="mapInfo"></span><span class="tm-status-hint">Shift-drag to pan · Ctrl+wheel to zoom</span><span id="cursorInfo">0, 0</span><button id="btnZoomOut" aria-label="Zoom out">−</button><span id="zoomValue">100%</span><button id="btnZoomIn" aria-label="Zoom in">+</button></footer>
+</div>
+<script src="/legacy-storage-migration.js"></script><script src="/json-state.js"></script><script src="../shared/app-input.js"></script><script src="../shared/save-dialog.js"></script><script src="../shared/open-dialog.js"></script><script type="module" src="app.js"></script>
+</body></html>

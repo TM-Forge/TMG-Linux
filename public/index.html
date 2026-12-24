@@ -1,0 +1,237 @@
+<!-- Owner: Time And Time Studio
+     Date: 2026-09-22 20:55 +0700
+     -->
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <style>html,body{background:#0a0a0a;color-scheme:dark}</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TMG</title>
+  <script>
+    // A Spotify sign-in leg (?code= / ?error= / ?spotify=go) must never
+    // paint the editor: the whole flow belongs to the solid page at
+    // /spotify-login.html — it relays 127.0.0.1 back to localhost,
+    // hands the request to Spotify and exchanges the code itself, so
+    // this tab stays one flat colour from open to close. Only the dark
+    // background is painted here, before any element can appear.
+    // See public/spotify-login.html and public/spotify.js.
+    (function () {
+      if (/[?&](code|error)=/.test(location.search) ||
+          /[?&]spotify=go/.test(location.search)) {
+        document.documentElement.style.background = '#1e1e1e';
+        location.replace('/spotify-login.html' + location.search + location.hash);
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="project-settings.css">
+  <script src="/legacy-storage-migration.js"></script><script src="/json-state.js"></script><script src="/tool/shared/app-input.js"></script>
+</head>
+<body>
+  <div id="app" class="app">
+    <!-- Menu Bar -->
+    <div id="menubar" class="menubar">
+      <div class="menubar-items">
+        <div class="menu-item" data-menu="file">File</div>
+        <div class="menu-item" data-menu="edit">Edit</div>
+        <div class="menu-item" data-menu="run">Run</div>
+        <div class="menu-item" data-menu="view">View</div>
+        <div class="menu-item" data-menu="tool">Tool</div>
+        <div class="menu-item" data-menu="help">Help</div>
+      </div>
+      
+    </div>
+
+    <!-- Dropdown Menus -->
+    <div id="dropdown-file" class="dropdown-menu" style="display:none;">
+      <div class="dropdown-item" data-action="save-file">Save</div>
+      <div class="dropdown-item" data-action="project-settings">Build Settings</div>
+      <div class="dropdown-divider"></div>
+      <div class="dropdown-item" data-action="close-project">Close Project</div>
+    </div>
+    <div id="dropdown-edit" class="dropdown-menu" style="display:none;">
+      <div class="dropdown-item" data-action="undo">Undo</div>
+      <div class="dropdown-item" data-action="redo">Redo</div>
+      <div class="dropdown-divider"></div>
+      <div class="dropdown-item" data-action="find">Find</div>
+      <div class="dropdown-item" data-action="replace">Replace</div>
+    </div>
+    <div id="dropdown-run" class="dropdown-menu" style="display:none;">
+      <div class="dropdown-item" data-action="run">Run</div>
+      <div class="dropdown-item" data-action="stop">Stop</div>
+      <div class="dropdown-item" data-action="restart">Restart</div>
+      <div class="dropdown-divider"></div>
+      <div class="dropdown-item" data-action="build">Build</div>
+    </div>
+    <div id="dropdown-view" class="dropdown-menu" style="display:none;">
+      <div class="dropdown-item" data-action="toggle-sidebar">Toggle Sidebar<span class="dropdown-kbd">Ctrl+B</span></div>
+      <div class="dropdown-item" data-action="toggle-bottom">Toggle Bottom Panel<span class="dropdown-kbd">Ctrl+J</span></div>
+      <div class="dropdown-divider"></div>
+      <div class="dropdown-item" data-action="docs-tsl" data-docs="tsl">TSL Docs</div>
+      <div class="dropdown-item" data-action="docs-tme" data-docs="tme">TME Docs</div>
+      <div class="dropdown-item" data-action="docs-api" data-docs="api">API Docs</div>
+      <div class="dropdown-item" data-action="docs-usage" data-docs="usage">Usage Docs</div>
+    </div>
+    <div id="dropdown-tool" class="dropdown-menu" style="display:none;">
+      <div class="dropdown-item" data-action="docs-tool-pixel" data-docs="tool-pixel">Pixel Editor</div>
+      <div class="dropdown-item" data-action="docs-tool-map" data-docs="tool-map">Tile Map</div>
+      <div class="dropdown-item" data-action="docs-tool-tileset" data-docs="tool-tileset">Tile Set</div>
+    </div>
+    <div id="dropdown-help" class="dropdown-menu" style="display:none;">
+      <div class="dropdown-item" data-action="about">About TMG</div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content">
+      <!-- Editor Panel (Left) -->
+      <div id="editor-panel" class="panel editor-panel">
+        <div class="panel-header">
+          <div id="editor-tabs" class="editor-tabs"></div>
+        </div>
+        <div id="editor-container" class="panel-body editor-body">
+          <div id="editor-wrapper" class="editor-wrapper">
+            <div id="line-numbers" class="line-numbers"></div>
+            <div class="editor-code-area">
+              <div id="match-highlight" class="match-highlight"></div>
+              <pre id="syntax-overlay" class="syntax-overlay"><code></code></pre>
+              <textarea id="code-editor" class="code-editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+            </div>
+            <div id="image-preview" class="image-preview">
+              <div class="image-preview-info">
+                <span id="image-preview-info" class="image-preview-info-text"></span>
+                <span class="image-preview-controls">
+                  <button type="button" class="img-zoom-btn" id="img-zoom-out" title="Zoom out">&#8722;</button>
+                  <span class="img-zoom-level" id="img-zoom-level">100%</span>
+                  <button type="button" class="img-zoom-btn" id="img-zoom-in" title="Zoom in">+</button>
+                  <button type="button" class="img-zoom-btn" id="img-zoom-fit" title="Back to fit">Fit</button>
+                </span>
+              </div>
+              <div class="image-preview-stage" id="image-preview-stage">
+                <img id="image-preview-img" draggable="false" alt="">
+              </div>
+            </div>
+          </div>
+          <div id="docs-view" class="docs-view"></div>
+          <div id="editor-placeholder" class="editor-placeholder">
+            Open a file to start editing
+          </div>
+        </div>
+      </div>
+      <div id="editor-resize" class="resize-handle resize-handle-horizontal"></div>
+
+      <!-- Right Panel (Explorer + Preview tabs) -->
+      <div id="right-panel" class="panel right-panel">
+        <div class="panel-header right-panel-header">
+          <div class="right-panel-tabs">
+            <div class="right-tab active" data-right-tab="explorer">Explorer</div>
+            <div class="right-tab" data-right-tab="preview">Preview</div>
+          </div>
+          <div style="flex:1"></div>
+           <button id="explorer-new-file" class="explorer-action-btn" data-tip="New file"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg></button>
+          <button id="explorer-new-folder" class="explorer-action-btn" data-tip="New folder"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg></button>
+          <button id="hot-reload-toggle" class="explorer-action-btn hot-reload-toggle" type="button" data-tip="Hot Reload: Off" style="display:none;"><svg class="hr-icon-off" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg><svg class="hr-icon-on" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></button>
+          <button id="preview-popout" class="explorer-action-btn" type="button" data-tip="Open preview in a separate window" style="display:none;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></button>
+        </div>
+        <div class="right-panel-body">
+          <div id="explorer-tab-content" class="right-tab-content active">
+            <div id="explorer-content" class="panel-body explorer-body">
+              <div class="explorer-empty">No project opened</div>
+            </div>
+          </div>
+          <div id="preview-tab-content" class="right-tab-content">
+            <div class="panel-body preview-body">
+              <div id="preview-placeholder" class="preview-placeholder">
+                No preview available
+              </div>
+              <iframe id="preview-frame" class="preview-frame" style="display:none;"></iframe>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Resize handle for bottom panels -->
+    <div id="bottom-resize" class="resize-handle resize-handle-vertical"></div>
+
+    <!-- Bottom Panel (Output/Console) -->
+    <div id="bottom-panel" class="panel bottom-panel">
+      <div class="panel-header">
+        <div id="bottom-tabs" class="bottom-tabs">
+          <div class="bottom-tab active" data-tab="output">Output</div>
+          <div class="bottom-tab" data-tab="console">Console</div>
+          <div class="bottom-tab" data-tab="profiler">Profiler</div>
+        </div>
+        <div style="flex:1"></div>
+        <button id="output-clear" class="console-clear-btn" title="Clear output">Clear</button>
+        <button id="console-clear" class="console-clear-btn" title="Clear console">Clear</button>
+      </div>
+      <div id="output-content" class="panel-body bottom-body bottom-tab-content active">
+        <div id="output-log" class="output-log"></div>
+      </div>
+      <div id="console-content" class="panel-body bottom-tab-content">
+        <div id="console-log" class="console-log"></div>
+      </div>
+      <div id="profiler-content" class="panel-body bottom-tab-content">
+        <div id="profiler-root" class="profiler-root"></div>
+      </div>
+    </div>
+
+    <!-- Status Bar (bottom, VSCode-style) -->
+    <div id="status-bar" class="status-bar">
+      <span id="status-project-path" class="status-project-path" title="No project">No project</span>
+      <span id="tool-pos" class="status-bar-item tool-status" data-tip="Cursor position"></span>
+      <span id="tool-size" class="status-bar-item tool-status" data-tip="Canvas size"></span>
+      <span id="tool-zoom" class="status-bar-item tool-status" data-tip="Zoom"></span>
+      <span id="tool-rot" class="status-bar-item tool-status" data-tip="Rotation"></span>
+      <span class="status-bar-spacer"></span>
+      <span id="spotify-controls" class="status-bar-item spotify-controls" style="display:none;"><button id="spotify-play" class="spotify-ctrl-btn disabled" type="button" disabled aria-disabled="true" data-tip="Loading"><svg class="sp-icon-play" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21"/></svg><svg class="sp-icon-pause" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></button><button id="spotify-next" class="spotify-ctrl-btn disabled" type="button" disabled aria-disabled="true" data-tip="Loading"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20"/><line x1="19" y1="5" x2="19" y2="19"/></svg></button><button id="spotify-device" class="spotify-ctrl-btn" type="button" data-tip="Playback device"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20"/><circle cx="12" cy="14" r="4"/><circle cx="12" cy="7" r="1"/></svg></button><input id="spotify-volume" class="spotify-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Spotify volume" data-tip="Volume"></span>
+      <span id="status-spotify" class="status-bar-item status-spotify clickable" data-tip="Not connected — click to connect Spotify">Spotify</span>
+      <button id="spotify-fav" class="status-bar-item spotify-fav disabled" type="button" style="display: flex;" disabled aria-disabled="true" data-tip="Loading">Loading</button>
+      <button id="spotify-music" class="status-bar-item spotify-list disabled" type="button" style="display:none;" disabled aria-disabled="true" data-tip="Loading…">Music</button>
+      <button id="spotify-logout" class="status-bar-item spotify-logout" type="button" style="display:none;" data-tip="Sign out of Spotify">Log out</button>
+      <span id="status-clock" class="status-bar-item status-clock"></span>
+    </div>
+  </div>
+
+  <!-- Find Widget -->
+  <div id="find-widget" class="find-widget" style="display:none;">
+    <input type="text" id="find-input" placeholder="Find" class="find-input">
+    <span id="find-count" class="find-count"></span>
+    <span id="find-position" class="find-position"></span>
+    <input type="text" id="replace-input" placeholder="Replace" class="replace-input">
+    <button id="find-next" class="find-btn">Next</button>
+    <button id="find-prev" class="find-btn">Prev</button>
+    <button id="replace-btn" class="find-btn">Replace</button>
+    <button id="replace-all-btn" class="find-btn">Replace All</button>
+    <button id="find-close" class="find-close-btn">&times;</button>
+  </div>
+
+  <script src="icons.js"></script>
+  <script src="project-settings.js"></script>
+  <script src="app.js"></script>
+    <div id="autocomplete-widget" class="autocomplete-widget" style="display:none;">
+      <div id="autocomplete-list" class="autocomplete-list"></div>
+    </div>
+    <div id="signature-widget" class="signature-widget" style="display:none;"></div>
+    <script src="syntax.js"></script>
+  <script src="editor.js"></script>
+  <script src="explorer.js"></script>
+    <script src="preview.js"></script>
+    <script src="profiler.js"></script>
+    <script src="autocomplete.js"></script>
+    <script src="signature-help.js"></script>
+    <script src="hot-reload.js"></script>
+    <script src="spotify.js"></script>
+  <div id="start-screen" class="start-screen" style="display:none;">
+    <div class="start-card">
+      <div class="creating-titlebar"><span class="creating-title">TMG</span></div>
+      <div class="start-card-body">
+        <button class="start-btn" id="start-open-project">Open Project</button>
+        <button class="start-btn" id="start-new-project">New Project</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

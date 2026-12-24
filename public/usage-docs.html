@@ -1,0 +1,150 @@
+<!-- Owner: Time And Time Studio
+     -->
+
+<div class="docs-content">
+<h2>What is TMG</h2>
+    <p>TMG is a browser-based IDE for building games with the TSL language and the TME engine — covering code editing (syntax highlighting, autocomplete, diagnostics), a real-time game preview with Hot Reload, project management, built-in reference docs, and Spotify controls in one place.</p>
+
+    <h2>Getting started</h2>
+    <h3>Install</h3>
+    <p>Extract the TMG bundle and open the extracted folder.</p>
+    <h3>Launch</h3>
+    <ul>
+      <li>Run <code>./run-tmg.sh</code> — your browser opens <code>http://localhost:PORT/</code> automatically</li>
+      <li>It picks the next free port, and takes over the port immediately if TMG is already running there</li>
+      <li>The start screen has only <b>Open Project</b> and <b>New Project</b></li>
+      <li>Flags: <code>-p, --port &lt;n&gt;</code> set port · <code>--no-open</code> skip opening the browser · <code>-v</code> version · <code>-h</code> help</li>
+      <li>Environment: <code>TMG_PORT</code> (default port) · <code>TMG_HOME</code> (data directory, e.g. <code>~/.tmg-studio</code>)</li>
+    </ul>
+
+    <h3>All keyboard shortcuts</h3>
+    <ul>
+      <li><code>Ctrl+S</code> save file (also queues the hot-reload build)</li>
+      <li><code>Ctrl+F</code> find / <code>Ctrl+H</code> find &amp; replace</li>
+      <li><code>F3</code> / <code>Shift+F3</code> next / previous match</li>
+      <li><code>F5</code> run game / <code>Ctrl+Shift+B</code> build</li>
+      <li><code>Ctrl+Z</code> undo / <code>Ctrl+Y</code> or <code>Ctrl+Shift+Z</code> redo</li>
+      <li><code>Ctrl+[</code> / <code>Ctrl+]</code> outdent / indent a line</li>
+      <li><code>Tab</code> / <code>Shift+Tab</code> indent (or accept the autocomplete suggestion)</li>
+      <li><code>↑</code> <code>↓</code> + <code>Enter</code>/<code>Tab</code> pick an autocomplete suggestion / <code>Escape</code> dismiss</li>
+      <li><code>Enter</code> save / <code>Escape</code> cancel in Spotify input dialogs</li>
+      <li><code>Escape</code> close menus, widgets, and dialogs</li>
+    </ul>
+
+    <h2>Build TMG from source</h2>
+    <p>From the TMG source folder, run <code>./build.sh</code>. It copies the sibling <code>../TMA</code> checkout into <code>tma/</code>, applies the TMG integration files, then runs TMA’s own <code>build.sh</code> once for dependency setup, Chromium setup, compilation, and packaging.</p>
+    <ul>
+      <li>The working app is written to <code>tma/build/tmg</code></li>
+      <li>The portable app folder and archive are written under <code>dist/</code></li>
+      <li>A fresh build needs the Chromium source dependencies and network access; later builds reuse the downloaded source and build cache</li>
+    </ul>
+
+    <h2>Projects</h2>
+    <h3>New Project</h3>
+    <p>Enter a project name and location, then press <b>Create</b> — the dialog closes instantly and a blocking overlay shows each setup step (copying TME and TSL) until everything is ready, then the project opens itself.</p>
+    <h3>Open Project</h3>
+    <ul>
+      <li>Pick a folder, or reopen one from <b>Recent</b> (shows full paths, no item limit)</li>
+      <li>This dialog closes only via the <b>×</b> in its header</li>
+    </ul>
+    <h3>While working</h3>
+    <ul>
+      <li><b>Close Project</b> (File menu) returns to the start screen</li>
+      <li>The Explorer auto-syncs with real files every ~2.5 s — edits made outside the app appear without a manual refresh</li>
+      <li>UI state (open tabs, docs views) is remembered per project</li>
+    </ul>
+
+    <h2>Code editor</h2>
+    <ul>
+      <li>Multiple files open as tabs, with line numbers and TSL syntax highlighting</li>
+      <li><b>Autocomplete</b> suggests as you type; <b>Signature help</b> shows function parameters inline</li>
+      <li><b>Find / Replace</b>: via the Edit menu or <code>Ctrl+F</code> / <code>Ctrl+H</code></li>
+      <li><b>Image preview</b>: open an image (png/jpg/...) in a tab and zoom with <b>−</b> / <b>+</b> / <b>Fit</b></li>
+      <li>Create / rename / delete files from the Explorer icon buttons (every button has a tooltip); deletions are confirmed by the app's own dialog, never the browser's</li>
+      <li>Save with File → Save or <code>Ctrl+S</code></li>
+    </ul>
+
+    <h2>Explorer, Preview and Hot Reload</h2>
+    <ul>
+      <li><b>Explorer</b>: the project tree — click a file to open it in a tab; the tree auto-syncs</li>
+      <li><b>New File / New Folder</b>: select a folder, then use the Explorer toolbar. A collapsed folder opens to show the name field. Click empty space in the Explorer first to create at the project root. Press <code>Enter</code> to create or <code>Escape</code> to cancel.</li>
+      <li><b>Preview</b>: live view of the running game</li>
+      <li><b>Pop out</b>: opens the preview in its own separate window (switching back restores it automatically)</li>
+      <li><b>Hot Reload</b> (lightning icon): while enabled, saving (<code>Ctrl+S</code>) builds for you (debounced ~2 s while typing) and reloads the preview</li>
+      <li>Every icon button shows a tooltip on hover</li>
+    </ul>
+
+    <h2>Run and Build</h2>
+    <ul>
+      <li><b>Run</b> (<code>F5</code>) starts the game through the TME CLI — <b>Stop</b> halts it — <b>Restart</b> relaunches</li>
+      <li><b>Build</b> (<code>Ctrl+Shift+B</code>) compiles the project through the TME CLI</li>
+      <li>Output and diagnostics appear in the bottom panel (show/hide via View → Toggle Bottom Panel)</li>
+    </ul>
+
+    <h2>Tile Map and Tile Set</h2>
+    <p>Open <b>Tool → Tile Map</b> to paint maps. File manages maps and exports <code>map.tsl</code>; the left rail selects Draw, Eraser, Fill, Select, or Pan. The right panel contains the tile palette and map dimensions. Choose <b>View → Fit Map</b> (or <code>F</code>) to see the entire grid. Shift-drag or middle-drag pans; Ctrl+wheel zooms around the pointer.</p>
+    <p><b>Import</b> opens the app's file browser. Use <b>Project</b>, <b>Up</b>, or enter a project-relative folder path. File import is limited to the open project, including symbolic links. Copy external images into your project before importing. Choose an image, then set its tile width and height.</p>
+    <p>Open <b>Tool → Tile Set</b> (or <b>Create</b> in Tile Map) to compose a tileset. Set the output image and tile dimensions before placing images; image dimensions must be multiples of the tile size. Use Import to add images. Select moves images; drag the orange corner to resize, or edit X/Y/width/height in the right panel. Pan moves the canvas view; Shift-drag also pans. Snap to tile grid is available. Files are imported through the Import button. <b>File → Save Tile Set</b> saves an editable <code>.tileset.json</code>; <b>Export PNG</b> writes the composed image into the project. To use the image in Tile Map, export the PNG and import it from the Tile Map palette.</p>
+    <p>Tile Set and Tile Map use the same Save/Export dialog as Pixel, starting in <code>.tmg-studio/</code> inside the open project. You can choose another folder in that dialog. Tile Map can save and reopen <code>.tilemap.json</code> files inside the project. The exported <code>map.tsl</code> contains tile IDs; <code>0</code> is an empty cell, and image tiles start at <code>1</code>.</p>
+
+    <p>Unsaved Tile Set work is restored from <code>.tileset-session.json</code>; Tile Map drafts and its tileset palette are restored from <code>.tilemap-session.json</code>. Both files live in the open project root and are skipped by the build. Existing browser drafts are moved into the open project once, then removed from browser storage. Each project keeps its own work. Closing or switching projects waits for pending tool saves.</p>
+
+    <h2>App data files</h2>
+    <p>App preferences, recent projects, and window state are stored in <code>~/.tmg-studio/app-state.json</code>. Spotify connection settings, tokens, and device state are stored in <code>~/.tmg-studio/spotify-state.json</code>. Set <code>TMG_HOME</code> to use a different app data folder. These files are separate from the tool drafts inside each project. Existing browser data is imported once and removed from browser storage only after the JSON files have been saved successfully. Active app state uses JSON files.</p>
+
+    <h2>Exclude files and folders from game builds</h2>
+    <p>Open <b>File → Build Settings</b> to enter excluded files or folders, one path per line, then press <b>Save Settings</b>. This creates or updates <code>.tmeconfig</code> in the game project root. You can also edit its JSON directly:</p>
+    <pre>{
+  "exclude": ["art/source", "tools", "notes.txt", "art/draft.png", "unused.tsl"]
+}</pre>
+    <p>Each listed file is skipped; each listed folder and all its descendants are skipped during TSL compilation and asset copying. Paths match from the project root, so <code>art/source</code> does not exclude <code>art/source-extra</code>. Use file or folder paths without wildcards, absolute paths, or <code>..</code>. The config is optional for existing projects and is never copied into <code>dist/</code>. Use <b>Update → Update TME</b> to install this build support into an existing game project, then use <b>File → Build Settings</b>.</p>
+
+    <h2>View menu and documentation</h2>
+    <ul>
+      <li><b>Toggle Sidebar</b> / <b>Toggle Bottom Panel</b> — show or hide panels</li>
+      <li><b>TSL Docs</b>, <b>TME Docs</b>, <b>API Docs</b>, <b>Usage Docs</b> — open as tabs alongside your files; close with the tab's ×</li>
+      <li>Every reference doc has a topic dropdown at the top of the page</li>
+      <li><b>API Docs</b> includes a command search box and TSL / TME filters</li>
+      <li><b>Help → About TMG</b> shows version info</li>
+    </ul>
+
+    <h2>Update menu</h2>
+    <ul>
+      <li><b>Update TME</b> / <b>Update TSL</b> / <b>Update All</b> — copy the bundled TME and TSL versions into the project; matching engine files are replaced</li>
+    </ul>
+
+    <h2>Status bar</h2>
+    <ul>
+      <li>Left: the full path of the current project</li>
+      <li>Center: a short Spotify status + ▶ ⏭ buttons + the device picker + <b>Favorite</b> + <b>Music</b> + <b>Log out</b> — these appear only while connected, have no dividers, and hover only changes to the text color</li>
+      <li>The Spotify status is one of only four states (hover for full details):
+        <ul>
+          <li><b>Spotify</b> — not connected / signing in / needs reconnect — click to connect</li>
+          <li><b>Song — Artist</b> — playing (never truncated with …, no (paused) suffix) — not a link; click does not open Spotify</li>
+          <li><b>Nothing playing</b> — no playback anywhere — not a link; click does not open Spotify</li>
+          <li><b>Premium required</b> — every 403 from Spotify — click for fix instructions (error clicks never open open.spotify.com)</li>
+        </ul>
+      </li>
+      <li>Right: the clock, ticking every second</li>
+    </ul>
+
+    <h2>Music dialog (the Music button)</h2>
+    <ul>
+      <li>Three libraries in one dialog: <b>Search</b> / <b>Favorites</b> / <b>Playlists</b> — closes only via the <b>×</b> in its header</li>
+      <li><b>Search</b>: type, then click a track — that single song plays and Spotify continues on its own; while the queue holds only that one song the ⏭ button is dimmed and cannot be pressed — it comes back once the song ends and Spotify's autoplay hands over the next track</li>
+      <li><b>Favorites</b>: the clicked song plays first, then the rest of the list in display order, continuously — on the last track ⏭ is disabled until Spotify hands over the next track</li>
+      <li><b>Playlists</b>: plays as the playlist context in order (shuffle is switched off automatically at play time) — on the last track ⏭ is disabled until Spotify hands over the next track</li>
+      <li>Every row has an equal-size cover and a shared song-name column</li>
+      <li>The <b>Favorite</b> button in the status bar saves / unsaves the current track to Your Library instantly (answers from memory first, then confirms with Spotify)</li>
+    </ul>
+
+    <h2>Spotify setup</h2>
+    <ol>
+      <li>Go to <code>developer.spotify.com/dashboard</code> → <b>Create app</b> → enter the exact URI from TMG's dialog in <b>Redirect URIs</b> (required, e.g. <code>http://127.0.0.1:8652</code>) → tick <b>Web API</b> and <b>Web Playback SDK</b> → press <b>Save</b></li>
+      <li>Click the Spotify label in the status bar → paste your <b>Client ID</b> → <b>Save</b> → approve on Spotify's page</li>
+      <li>Play anything in Spotify (phone / desktop / web) — the song appears in the status bar within 15 s</li>
+      <li>The ▶ ⏭ controls, the device picker, and web playback require a <b>Premium</b> account — a free account or any error shows <b>Premium required</b> (click the label for step-by-step fixes)</li>
+      <li>When the app gains new permissions you'll be asked to <b>Reconnect</b> — one click to approve the added scope and continue</li>
+      <li>To disconnect, press <b>Log out</b> in the status bar</li>
+    </ol>
+</div>

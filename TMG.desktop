@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=TMG
+GenericName=Game Editor
+Comment=Game editor for TSL + TME
+Exec=/opt/tmos/apps/tmg/run-tmg.sh
+Icon=tmg
+Terminal=false
+Categories=Development;
+StartupWMClass=TMG
+SingleMainWindow=true
+StartupNotify=true
+X-TMOS-Version=1.0.0

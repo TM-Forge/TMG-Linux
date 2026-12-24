@@ -1,0 +1,380 @@
+{
+  "name": "TME API",
+  "description": "Time Mini Engine (TME) runtime API reference",
+  "items": [
+    {
+      "name": "rect",
+      "signature": "rect(x, y, width, height, color, rotation?, scale?, alpha?)",
+      "description": "Draw a rectangle with optional transforms (rotation: degrees, scale: multiplier, alpha: opacity 0-1)",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "x",
+          "type": "number",
+          "required": true,
+          "description": "X position"
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "required": true,
+          "description": "Y position"
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "required": true,
+          "description": "Width"
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "required": true,
+          "description": "Height"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "required": true,
+          "description": "Color string (e.g. \"#FF5733\")"
+        },
+        {
+          "name": "rotation",
+          "type": "number",
+          "required": false,
+          "description": "Rotation in degrees"
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "required": false,
+          "description": "Scale multiplier"
+        },
+        {
+          "name": "alpha",
+          "type": "number",
+          "required": false,
+          "description": "Opacity 0-1"
+        }
+      ]
+    },
+    {
+      "name": "image",
+      "signature": "image(src, x, y, rotation?, scale?, alpha?, cropX?, cropY?, cropEndX?, cropEndY?)",
+      "description": "Load and draw an image (crop uses start-end coordinates)",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "src",
+          "type": "string",
+          "required": true,
+          "description": "Image file path"
+        },
+        {
+          "name": "x",
+          "type": "number",
+          "required": true,
+          "description": "X position"
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "required": true,
+          "description": "Y position"
+        },
+        {
+          "name": "rotation",
+          "type": "number",
+          "required": false,
+          "description": "Rotation in degrees"
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "required": false,
+          "description": "Scale multiplier"
+        },
+        {
+          "name": "alpha",
+          "type": "number",
+          "required": false,
+          "description": "Opacity 0-1"
+        },
+        {
+          "name": "cropX",
+          "type": "number",
+          "required": false,
+          "description": "Crop start X"
+        },
+        {
+          "name": "cropY",
+          "type": "number",
+          "required": false,
+          "description": "Crop start Y"
+        },
+        {
+          "name": "cropEndX",
+          "type": "number",
+          "required": false,
+          "description": "Crop end X"
+        },
+        {
+          "name": "cropEndY",
+          "type": "number",
+          "required": false,
+          "description": "Crop end Y"
+        }
+      ]
+    },
+    {
+      "name": "getCanvasSize",
+      "signature": "getCanvasSize()",
+      "description": "Get current canvas size (including DPR). Returns object with width and height",
+      "returnDesc": "Returns an object with width and height",
+      "parameters": []
+    },
+    {
+      "name": "key",
+      "signature": "key(keyName)",
+      "description": "Check if a keyboard key is currently pressed",
+      "returnDesc": "Returns true if key is pressed",
+      "parameters": [
+        {
+          "name": "keyName",
+          "type": "string",
+          "required": true,
+          "description": "Key name (e.g. \"ArrowLeft\", \"Space\", \"Enter\")"
+        }
+      ]
+    },
+    {
+      "name": "mouse",
+      "signature": "mouse",
+      "description": "Mouse input with x, y position and button press state",
+      "returnDesc": "Returns an object with x, y, and click state",
+      "parameters": []
+    },
+    {
+      "name": "touch",
+      "signature": "touch",
+      "description": "Touch input with x, y position and finger press state",
+      "returnDesc": "Returns an object with x, y and touch state",
+      "parameters": []
+    },
+    {
+      "name": "audio",
+      "signature": "audio",
+      "description": "Audio controller",
+      "returnDesc": "Returns an audio object",
+      "parameters": []
+    },
+    {
+      "name": "audio.volume",
+      "signature": "audio.volume",
+      "description": "Main volume level 0-1",
+      "returnDesc": "Returns volume level",
+      "parameters": []
+    },
+    {
+      "name": "audio.sfxVolume",
+      "signature": "audio.sfxVolume",
+      "description": "Sound effects volume",
+      "returnDesc": "Returns volume level",
+      "parameters": []
+    },
+    {
+      "name": "audio.bgmVolume",
+      "signature": "audio.bgmVolume",
+      "description": "Background music volume",
+      "returnDesc": "Returns volume level",
+      "parameters": []
+    },
+    {
+      "name": "audio.mutedSfx",
+      "signature": "audio.mutedSfx",
+      "description": "Mute sound effects",
+      "returnDesc": "Returns true/false",
+      "parameters": []
+    },
+    {
+      "name": "audio.mutedBgm",
+      "signature": "audio.mutedBgm",
+      "description": "Mute background music",
+      "returnDesc": "Returns true/false",
+      "parameters": []
+    },
+    {
+      "name": "audio.play",
+      "signature": "audio.play(path, type, loop?)",
+      "description": "Play audio. type: \"sfx\" or \"bgm\". loop: repeat playback",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "Audio file path"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "\"sfx\" or \"bgm\""
+        },
+        {
+          "name": "loop",
+          "type": "boolean",
+          "required": false,
+          "description": "Loop playback"
+        }
+      ]
+    },
+    {
+      "name": "audio.stop",
+      "signature": "audio.stop(typeOrPath?)",
+      "description": "Stop audio. Pass \"bgm\" or \"sfx\" to stop by type, or a file path to stop specific audio. No argument stops all",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "typeOrPath",
+          "type": "string",
+          "required": false,
+          "description": "\"bgm\", \"sfx\", or file path"
+        }
+      ]
+    },
+    {
+      "name": "audio.pause",
+      "signature": "audio.pause()",
+      "description": "Pause all audio playback",
+      "returnDesc": "No return value",
+      "parameters": []
+    },
+    {
+      "name": "audio.resume",
+      "signature": "audio.resume()",
+      "description": "Resume paused audio playback",
+      "returnDesc": "No return value",
+      "parameters": []
+    },
+    {
+      "name": "setGame",
+      "signature": "setGame(gameObj)",
+      "description": "Register the game's update and draw functions",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "gameObj",
+          "type": "Object",
+          "required": true,
+          "description": "Object containing update(dt) and draw() functions"
+        }
+      ]
+    },
+    {
+      "name": "fps",
+      "signature": "fps(value)",
+      "description": "Set target frames per second",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "required": true,
+          "description": "Target FPS (e.g. 60, 30)"
+        }
+      ]
+    },
+    {
+      "name": "requestFullscreen",
+      "signature": "requestFullscreen()",
+      "description": "Enter fullscreen mode",
+      "returnDesc": "No return value",
+      "parameters": []
+    },
+    {
+      "name": "exitFullscreen",
+      "signature": "exitFullscreen()",
+      "description": "Exit fullscreen mode",
+      "returnDesc": "No return value",
+      "parameters": []
+    },
+    {
+      "name": "setFullscreenCallback",
+      "signature": "setFullscreenCallback(callback)",
+      "description": "Set callback function called when exiting fullscreen",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "callback",
+          "type": "function",
+          "required": true,
+          "description": "Function called on fullscreen exit"
+        }
+      ]
+    },
+    {
+      "name": "hasTabSwitched",
+      "signature": "hasTabSwitched(reset?)",
+      "description": "Returns true if player has switched away from the tab. Pass false to reset",
+      "returnDesc": "Returns true if tab was switched",
+      "parameters": [
+        {
+          "name": "reset",
+          "type": "boolean",
+          "required": false,
+          "description": "Pass false to reset the flag"
+        }
+      ]
+    },
+    {
+      "name": "preload",
+      "signature": "preload(resources)",
+      "description": "Load resources in advance. Accepts a string, array, or object with images/audio keys",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "resources",
+          "type": "any",
+          "required": true,
+          "description": "String path, array of paths, or { images: [], audio: [] }"
+        }
+      ]
+    },
+    {
+      "name": "checkpreload",
+      "signature": "checkpreload(reset?)",
+      "description": "Check if all resources finished loading. Pass false to reset",
+      "returnDesc": "Returns true if preload is complete",
+      "parameters": [
+        {
+          "name": "reset",
+          "type": "boolean",
+          "required": false,
+          "description": "Pass false to reset preload state"
+        }
+      ]
+    },
+    {
+      "name": "preloadfailed",
+      "signature": "preloadfailed()",
+      "description": "Check if any files failed to load",
+      "returnDesc": "Returns true if preload failed",
+      "parameters": []
+    },
+    {
+      "name": "unload",
+      "signature": "unload(path)",
+      "description": "Unload loaded resource (image or BGM). Cannot unload SFX",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "Resource file path"
+        }
+      ]
+    }
+  ]
+}

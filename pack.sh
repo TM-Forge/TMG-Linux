@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Owner: Time And Time Studio
+# Date: 2026-10-13 10:50 +0700
+#
+# Packs the whole editor (app + server + desktop files) into one
+# self-contained folder you can copy to another machine:
+#
+#   ./pack.sh                       -> dist/tmg-<version>/  (+ .tar.gz)
+#
+# Bundle layout (flat — the app binary sits next to run-tmg.sh):
+#   run-tmg.sh  tma  content_shell.pak  ...   (shared TMA runtime, no packaged page)
+#   server/  public/  tool/  TME/  TSL/  APP_VERSION  api.json  tsl-api.json
+#   TMG.desktop  favicon.svg
+#
+# Requirements on the target machine: node, curl, a Wayland session,
+# and the usual Chromium runtime libs (GTK3 etc. — same as any Chromium).
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd -- "$ROOT/../.." && pwd)"
+[[ -d "$REPO_ROOT/App/TMA" ]] || REPO_ROOT="$ROOT"
+TMOS_SCRIPTS="$ROOT/scripts"
+[[ -f "$TMOS_SCRIPTS/tma_ui.sh" ]] || TMOS_SCRIPTS="$REPO_ROOT/App/TMA/scripts"
+source "$TMOS_SCRIPTS/tma_ui.sh"
+APP_OUTPUT_DIR="$(tmos_app_output_dir "$ROOT")"
+tma_ui_bootstrap 'TMG PACK' "$REPO_ROOT" "$ROOT/pack.log" "$0" "$@"
+tma_ui_begin 'TMG PACK'
+tma_plan_singleton "action-${BASHPID}-pack" 'TMG PACK'
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+source "$TMOS_SCRIPTS/tma_shared.sh"
+tma_shared_ensure "$REPO_ROOT" >/dev/null || \
+  die "shared TMA runtime is unavailable — publish a TMA-Linux release or set TMA_BIN"
+APP_SRC="$(tma_shared_stage_dir "$REPO_ROOT")" || \
+  die "shared TMA runtime is not built — set TMA_BIN or publish TMA-Linux release"
+
+[[ -x "$APP_SRC/tma" ]] || die "shared TMA binary is missing: $APP_SRC/tma"
+if [[ ! -s "$APP_SRC/libwidevinecdm.so" || ! -s "$APP_SRC/manifest.json" ]]; then
+  printf 'warning: Widevine CDM sidecar is not present in the shared TMA stage; TMG will start without DRM playback\n' >&2
+fi
+
+command -v node >/dev/null || die "node is required to read the version"
+
+VER="$(cat "$ROOT/APP_VERSION")"
+NAME="tmg-$VER"
+DIST="$APP_OUTPUT_DIR"
+OUT="$DIST/$NAME"
+
+printf 'Packing %s …\n' "$NAME"
+rm -rf "$OUT"
+mkdir -p "$OUT"
+
+# --- app (Chromium shell, flat) --------------------------------------------
+cp -a "$APP_SRC/." "$OUT/"
+rm -f -- "$OUT/browser.svg" "$OUT/tmb.svg" "$OUT/tmg.svg" "$OUT/tmg"
+rm -f "$OUT/content_shell.log"
+
+# --- server + UI + metadata -------------------------------------------------
+# server/paths.js resolves everything from the bundle root. Include the
+# bundled TME/TSL templates so project creation works without a network.
+cp -a "$ROOT/server"        "$OUT/server"
+cp -a "$ROOT/public"        "$OUT/public"
+cp -a "$ROOT/tool"          "$OUT/tool"
+cp -a "$ROOT/TME"           "$OUT/TME"
+cp -a "$ROOT/TSL"           "$OUT/TSL"
+rm -rf "$OUT/TME/.git" "$OUT/TME/website" "$OUT/TSL/.git" "$OUT/TSL/website"
+rm -rf "$OUT/TME/TSL" "$OUT/TME/node_modules"
+cp "$ROOT/APP_VERSION"     "$OUT/APP_VERSION"
+cp "$ROOT/api.json"         "$OUT/api.json"
+cp "$ROOT/tsl-api.json"     "$OUT/tsl-api.json"
+cp "$ROOT/run-tmg.sh"       "$OUT/run-tmg.sh"
+cp "$ROOT/TMG.desktop"      "$OUT/TMG.desktop"
+cp "$ROOT/public/favicon.svg" "$OUT/favicon.svg"
+cp "$TMOS_SCRIPTS/app-process.cjs" "$TMOS_SCRIPTS/managed_app_lifecycle.sh" "$OUT/"
+
+chmod +x "$OUT/run-tmg.sh" "$OUT/tma"
+
+node "$TMOS_SCRIPTS/prepare_app_bundle.cjs" "$OUT" tmg "$VER"
+command -v desktop-file-validate >/dev/null && desktop-file-validate "$OUT/TMG.desktop"
+
+# --- tarball for moving -----------------------------------------------------
+tar -C "$DIST" -czf "$DIST/$NAME.tar.gz" "$NAME"
+
+printf '\n  folder    %s  (%s)\n' "$OUT"   "$(du -sh --apparent-size "$OUT" | cut -f1)"
+printf '  tarball   %s  (%s)\n' "$DIST/$NAME.tar.gz" "$(du -sh "$DIST/$NAME.tar.gz" | cut -f1)"
+printf '\nOn the other machine:\n'
+printf '  1. untar, then run:      ./run-tmg.sh\n'
+printf '  2. desktop launcher is ready for /opt/tmos/apps/tmg/\n'

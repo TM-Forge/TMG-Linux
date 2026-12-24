@@ -1,0 +1,120 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const { test } = require('node:test');
+const root = path.resolve(__dirname, '..');
+const { launchChromium } = require(path.join(root,'TME/tests/chromium.cjs'));
+const api = require(path.join(root,'server/tme-api'));
+const source = fs.readFileSync(path.join(root,'public/app.js'),'utf8');
+const docs = source.slice(source.indexOf('function initDocsView()'));
+const escape = source.slice(source.indexOf('function escapeHtml(s)'),source.indexOf('function initDocsView()'));
+const counts = {};
+const server = http.createServer(async (req,res) => {
+  const pathname = new URL(req.url,'http://localhost').pathname;
+  counts[pathname]=(counts[pathname]||0)+1;
+  if(pathname==='/test.html') {
+    res.setHeader('Content-Type','text/html');
+    res.end(`<!doctype html><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
+      <div class="panel-header" style="height:36px"><div id="editor-tabs" class="editor-tabs"></div></div><div style="position:relative;height:calc(100vh - 36px)">
+      <div id="editor-wrapper"></div><div id="editor-placeholder"></div><div id="line-numbers"></div><textarea id="code-editor"></textarea><div id="docs-view" class="docs-view"></div></div>
+      <script>function saveUIState(){};window.editor={currentFile:null};window.currentProjectPath=null;${escape}${docs};initDocsView();</script>`);return;
+  }
+  if(pathname==='/api/tsl-api/items'||pathname==='/api/tme-api/items') {
+    res.setHeader('Content-Type','application/json');
+    res.end(JSON.stringify({items:pathname.includes('tsl-api')?api.getTslApiItems():api.getTmeApiItems()}));return;
+  }
+  if(pathname==='/api/state'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({values:{},revision:{app:0,spotify:0}}));return;}
+  if(pathname==='/api/project/current'){res.setHeader('Content-Type','application/json');res.end('{"project":null}');return;}
+  const filename = path.join(root,pathname.startsWith('/tool/')?pathname.slice(1):'public'+pathname);
+  if(!fs.existsSync(filename)||!fs.statSync(filename).isFile()){res.writeHead(404).end();return;}
+  const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.ttf':'font/ttf'};
+  res.setHeader('Content-Type',types[path.extname(filename)]||'application/octet-stream');
+  // Force overlapping requests during the rapid-switch test.
+  if(pathname==='/docs/tsl.json') await new Promise(resolve=>setTimeout(resolve,100));
+  res.end(fs.readFileSync(filename));
+});
+test('docs reuse loaded pages below fixed toolbars and tools retain their state', async t => {
+  if (!process.env.TMG_CHROMIUM) { t.skip('Set TMG_CHROMIUM to a Chromium executable (Node 22+).'); return; }
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const browser=await launchChromium(process.env.TMG_CHROMIUM);
+  let page;
+  try{
+    page=await browser.page();
+    await page.send('Emulation.setDeviceMetricsOverride',{width:1200,height:850,deviceScaleFactor:1,mobile:false});
+    await page.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/test.html`});
+    await page.waitFor('typeof window.showDocs === "function"');
+    await page.evaluate(`Promise.all([showDocs('tsl'),showDocs('tsl'),showDocs('tme')])`);
+    assert.equal(counts['/docs/tsl.json'],1);assert.equal(counts['/docs/tme.json'],1);
+    assert.equal(await page.evaluate(`document.querySelector('.docs-page:not([hidden])').dataset.docsType`),'tme');
+    for(const type of ['tsl','tme','usage']) {
+      await page.evaluate(`showDocs('${type}')`);
+      const result=await page.evaluate(`(()=>{
+        const pane=document.querySelector('.docs-page:not([hidden])'),bar=pane.querySelector('.docs-topic-bar'),body=pane.querySelector('.docs-page-body');
+        window.savedPane=pane;window.savedBody=body;
+        pane.querySelectorAll('.custom-dropdown-item')[1].click();
+        body.scrollTop=300;
+        window.savedScroll=body.scrollTop;window.savedTopic=pane.querySelector('.custom-dropdown-btn').textContent;
+        return {barBottom:bar.getBoundingClientRect().bottom,bodyTop:body.getBoundingClientRect().top,overflow:getComputedStyle(document.getElementById('docs-view')).overflow,scroll:body.scrollTop};
+      })()`);
+      assert.ok(result.bodyTop>=result.barBottom);assert.equal(result.overflow,'hidden');assert.ok(result.scroll>0);
+      await page.evaluate(`showDocs('api')`);await page.evaluate(`showDocs('${type}')`);
+      assert.equal(await page.evaluate(`document.querySelector('.docs-page:not([hidden])')===savedPane && savedBody.scrollTop===savedScroll && savedPane.querySelector('.custom-dropdown-btn').textContent===savedTopic`),true,type+' kept DOM, topic and scroll');
+    }
+    assert.equal(counts['/usage-docs.html'],1);assert.equal(counts['/api/tsl-api/items'],1);assert.equal(counts['/api/tme-api/items'],1);
+    await page.evaluate(`showDocs('api')`);
+    await page.evaluate(`(()=>{const pane=document.querySelector('.docs-page:not([hidden])');pane.querySelector('[data-filter="tme"]').click();const search=pane.querySelector('#api-search');search.value='key';search.dispatchEvent(new Event('input'));})()`);
+    assert.equal(await page.evaluate(`Array.from(document.querySelectorAll('.docs-page:not([hidden]) .api-entry:not([hidden])')).every(e=>e.dataset.section==='tme'&&e.dataset.search.includes('key'))`),true);
+    await page.evaluate(`showDocs('usage')`);await page.evaluate(`showDocs('api')`);
+    assert.deepEqual(await page.evaluate(`(()=>{const p=document.querySelector('.docs-page:not([hidden])');return [p.querySelector('#api-search').value,p.querySelector('.api-filter-btn.active').dataset.filter,p.querySelector('.docs-page-body').getBoundingClientRect().top>=p.querySelector('.docs-topic-bar').getBoundingClientRect().bottom]})()`),['key','tme',true]);
+    await page.evaluate(`showDocs('tsl')`);await page.evaluate(`document.querySelector('#docs-tab-tsl .editor-tab-close').click();showDocs('tsl')`);
+    assert.equal(counts['/docs/tsl.json'],1);
+    console.log('Docs: one fetch per page, concurrent loads, scroll/topic/search/filter retention and toolbar layout passed.');
+    await page.evaluate(`showDocs('tool-pixel')`);
+    await page.waitFor(`document.querySelector('[data-docs-type="tool-pixel"] iframe')?.contentDocument?.querySelector('#topbar')`);
+    await page.evaluate(`window.pixelWindow=document.querySelector('[data-docs-type="tool-pixel"] iframe').contentWindow;pixelWindow.cacheMarker=123`);
+    await page.evaluate(`showDocs('tool-map')`);
+    await page.waitFor(`document.querySelector('[data-docs-type="tool-map"] iframe')?.contentDocument?.querySelector('.tm-dropdown-trigger')`);
+    const styles=await page.evaluate(`(()=>{
+      const frame=document.querySelector('[data-docs-type="tool-map"] iframe');window.mapWindow=frame.contentWindow;const d=frame.contentDocument,w=mapWindow;
+      const p=pixelWindow.document;
+      return {mapAccent:w.getComputedStyle(d.documentElement).getPropertyValue('--tm-orange').trim(),pixelAccent:pixelWindow.getComputedStyle(p.documentElement).getPropertyValue('--accent').trim(),mapPanel:w.getComputedStyle(d.querySelector('.tm-panel')).backgroundColor,pixelPanel:pixelWindow.getComputedStyle(p.querySelector('#panel')).backgroundColor,mapFont:w.getComputedStyle(d.querySelector('.tilemap-editor')).fontFamily,pixelFont:pixelWindow.getComputedStyle(p.body).fontFamily,topbar:d.querySelector('.tm-topbar').getBoundingClientRect().height};
+    })()`);
+    assert.equal(styles.mapAccent,styles.pixelAccent);assert.equal(styles.mapPanel,styles.pixelPanel);assert.equal(styles.mapFont,styles.pixelFont);assert.equal(styles.topbar,40);
+    await page.evaluate(`mapWindow.document.querySelector('#mapDropdown button').click()`);
+    assert.equal(await page.evaluate(`(()=>{const d=mapWindow.document,l=d.querySelector('.tm-dropdown-list'),r=l.getBoundingClientRect();return mapWindow.getComputedStyle(l).position==='fixed'&&r.bottom<=mapWindow.innerHeight&&d.elementFromPoint(r.left+10,r.top+10)?.closest('.tm-dropdown-list')===l})()`),true);
+    await page.evaluate(`mapWindow.document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));mapWindow.document.querySelector('#btnNewMap').click()`);
+    await page.waitFor(`mapWindow.document.querySelector('.tm-modal [data-id="name"]')`);
+    await page.evaluate(`mapWindow.document.querySelector('[data-id="name"]').value='Cache Test';mapWindow.document.querySelector('[data-act="ok"]').click()`);
+    await page.waitFor(`mapWindow.document.getElementById('fieldName').value==='Cache Test'`);
+    await page.evaluate(`mapWindow.document.getElementById('fieldName').value='Unsaved selection';showDocs('tool-pixel')`);
+    assert.equal(await page.evaluate(`document.querySelector('[data-docs-type="tool-pixel"] iframe').contentWindow===pixelWindow && pixelWindow.cacheMarker===123`),true);
+    await page.evaluate(`showDocs('tool-map')`);
+    assert.equal(await page.evaluate(`document.querySelector('[data-docs-type="tool-map"] iframe').contentWindow===mapWindow && mapWindow.document.getElementById('fieldName').value==='Unsaved selection'`),true);
+    assert.equal(counts['/tool/map/index.html'],1);assert.equal(counts['/tool/pixel/index.html'],1);
+    console.log('Tools: iframe reuse, Tile Map theme parity with Pixel, dropdown placement and map creation passed.');
+    await page.evaluate(`onAllTabsClosed()`);
+    assert.equal(await page.evaluate(`document.querySelectorAll('.docs-page').length`),0);
+    await page.evaluate(`showDocs('tsl')`);assert.equal(counts['/docs/tsl.json'],1);
+    assert.deepEqual(page.errors,[]);
+    console.log('Project cleanup and cached data reuse after resetting tabs passed.');
+    // Rejected requests must be retryable instead of becoming a cached error.
+    await page.send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/test.html`});
+    await page.waitFor('typeof window.showDocs === "function"');
+    await page.evaluate(`(() => {const original=fetch;let fail=true;window.fetch=(url,...args)=>{
+      if(url==='/docs/tme.json'&&fail){fail=false;return Promise.resolve(new Response('temporary failure',{status:503}));}
+      return original(url,...args);
+    };})()`);
+    await page.evaluate(`showDocs('tme')`);
+    assert.ok(await page.evaluate(`Boolean(document.querySelector('.docs-load-error'))`));
+    await page.evaluate(`showDocs('tme')`);
+    assert.equal(await page.evaluate(`Boolean(document.querySelector('.docs-load-error'))`),false);
+    // A pending old project load must never replace the new visible page.
+    await page.evaluate(`(async()=>{const pending=showDocs('tsl');onAllTabsClosed();await showDocs('usage');await pending;})()`);
+    assert.equal(await page.evaluate(`document.querySelector('.docs-page:not([hidden])').dataset.docsType`),'usage');
+    assert.equal(await page.evaluate(`document.querySelectorAll('.docs-page').length`),1);
+    assert.deepEqual(page.errors,[]);
+    console.log('Retry after failure and project-switch race passed.');
+  }finally{await page?.close();await browser.close();await new Promise(resolve=>server.close(resolve));}
+});

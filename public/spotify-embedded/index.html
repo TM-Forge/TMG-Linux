@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Spotify Embedded Player</title>
+  </head>
+  <body>
+    <script>
+/* TMG: Blink logs "It is recommended that a robustness level be
+   specified..." when requestMediaKeySystemAccess() runs with an empty
+   robustness — which index.js below does. Fill the standard software
+   level first; if a platform rejects it, the untouched request
+   retries so playback can never break because of this. */
+(function () {
+  try {
+    var orig = Navigator.prototype.requestMediaKeySystemAccess;
+    if (typeof orig !== 'function') return;
+    Navigator.prototype.requestMediaKeySystemAccess = function (ks, configs) {
+      var patched = configs;
+      try {
+        patched = configs.map(function (c) {
+          function fill(caps) {
+            return (caps || []).map(function (m) {
+              return m && !m.robustness ? Object.assign({}, m, { robustness: 'SW_SECURE_CRYPTO' }) : m;
+            });
+          }
+          var n = Object.assign({}, c);
+          if (c.audioCapabilities) n.audioCapabilities = fill(c.audioCapabilities);
+          if (c.videoCapabilities) n.videoCapabilities = fill(c.videoCapabilities);
+          return n;
+        });
+      } catch (e) {}
+      var self = this;
+      return orig.call(self, ks, patched).catch(function () {
+        return orig.call(self, ks, configs);
+      });
+    };
+  } catch (e) {}
+})();
+</script>
+<script src="/legacy-storage-migration.js"></script><script src="/json-state.js"></script>
+<script>window.TmgJsonState.ready.then(function () { var sdk=document.createElement('script');sdk.src='index.js';document.body.appendChild(sdk); }).catch(function () {});</script>
+  </body>
+</html>

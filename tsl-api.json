@@ -1,0 +1,521 @@
+{
+  "name": "TSL API",
+  "description": "Time Scripting Language (TSL) API reference",
+  "items": [
+    {
+      "name": "print",
+      "signature": "print(value)",
+      "description": "Display a value on screen",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "any",
+          "required": true,
+          "description": "Value to display"
+        }
+      ]
+    },
+    {
+      "name": "set",
+      "signature": "set name = value",
+      "description": "Declare a variable (generates let in JS)",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "Variable name"
+        },
+        {
+          "name": "value",
+          "type": "any",
+          "required": true,
+          "description": "Value to assign"
+        }
+      ]
+    },
+    {
+      "name": "if",
+      "signature": "if condition:",
+      "description": "Conditional if statement",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "condition",
+          "type": "boolean",
+          "required": true,
+          "description": "Condition to check"
+        }
+      ]
+    },
+    {
+      "name": "else",
+      "signature": "else:",
+      "description": "Alternate branch when if is false",
+      "returnDesc": "No return value",
+      "parameters": []
+    },
+    {
+      "name": "for",
+      "signature": "for var in list:",
+      "description": "For loop iterating over a list",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "var",
+          "type": "string",
+          "required": true,
+          "description": "Loop variable name"
+        },
+        {
+          "name": "list",
+          "type": "array",
+          "required": true,
+          "description": "List to iterate over"
+        }
+      ]
+    },
+    {
+      "name": "in",
+      "signature": "var in list",
+      "description": "Used in for loop or membership test",
+      "returnDesc": "No return value",
+      "parameters": []
+    },
+    {
+      "name": "while",
+      "signature": "while condition:",
+      "description": "While loop repeating while condition is true",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "condition",
+          "type": "boolean",
+          "required": true,
+          "description": "Condition to check"
+        }
+      ]
+    },
+    {
+      "name": "function",
+      "signature": "function name(params):",
+      "description": "Declare a function",
+      "returnDesc": "No return value",
+      "parameters": []
+    },
+    {
+      "name": "public",
+      "signature": "public function name(params):",
+      "description": "Public function accessible by other .tsl files",
+      "returnDesc": "No return value",
+      "parameters": []
+    },
+    {
+      "name": "return",
+      "signature": "return value",
+      "description": "Return a value from a function",
+      "returnDesc": "Returns the specified value",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "any",
+          "required": false,
+          "description": "Value to return"
+        }
+      ]
+    },
+    {
+      "name": "break",
+      "signature": "break",
+      "description": "Exit a loop",
+      "returnDesc": "No return value",
+      "parameters": []
+    },
+    {
+      "name": "continue",
+      "signature": "continue",
+      "description": "Skip to next loop iteration",
+      "returnDesc": "No return value",
+      "parameters": []
+    },
+    {
+      "name": "pass",
+      "signature": "pass",
+      "description": "Empty statement, placeholder for empty blocks",
+      "returnDesc": "No return value",
+      "parameters": []
+    },
+    {
+      "name": "true",
+      "signature": "true",
+      "description": "Boolean true literal",
+      "returnDesc": "Returns a boolean",
+      "parameters": []
+    },
+    {
+      "name": "false",
+      "signature": "false",
+      "description": "Boolean false literal",
+      "returnDesc": "Returns a boolean",
+      "parameters": []
+    },
+    {
+      "name": "null",
+      "signature": "null",
+      "description": "Null literal",
+      "returnDesc": "Returns null",
+      "parameters": []
+    },
+    {
+      "name": "and",
+      "signature": "a and b",
+      "description": "Logical AND",
+      "returnDesc": "Returns a boolean",
+      "parameters": []
+    },
+    {
+      "name": "or",
+      "signature": "a or b",
+      "description": "Logical OR",
+      "returnDesc": "Returns a boolean",
+      "parameters": []
+    },
+    {
+      "name": "not",
+      "signature": "not a",
+      "description": "Logical NOT (inverts value)",
+      "returnDesc": "Returns a boolean",
+      "parameters": []
+    },
+    {
+      "name": "range",
+      "signature": "range(stop) or range(start, stop)",
+      "description": "Generate a sequence of numbers",
+      "returnDesc": "Returns an array",
+      "parameters": [
+        {
+          "name": "stop",
+          "type": "number",
+          "required": true,
+          "description": "End point (exclusive)"
+        }
+      ]
+    },
+    {
+      "name": "abs",
+      "signature": "abs(number)",
+      "description": "Get absolute value",
+      "returnDesc": "Returns a number",
+      "parameters": [
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "Number"
+        }
+      ]
+    },
+    {
+      "name": "sqrt",
+      "signature": "sqrt(number)",
+      "description": "Get square root",
+      "returnDesc": "Returns a number",
+      "parameters": [
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "Number"
+        }
+      ]
+    },
+    {
+      "name": "pow",
+      "signature": "pow(base, exponent)",
+      "description": "Power function",
+      "returnDesc": "Returns a number",
+      "parameters": [
+        {
+          "name": "base",
+          "type": "number",
+          "required": true,
+          "description": "Base number"
+        },
+        {
+          "name": "exponent",
+          "type": "number",
+          "required": true,
+          "description": "Exponent"
+        }
+      ]
+    },
+    {
+      "name": "floor",
+      "signature": "floor(number)",
+      "description": "Round down to nearest integer",
+      "returnDesc": "Returns a number",
+      "parameters": [
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "Number"
+        }
+      ]
+    },
+    {
+      "name": "ceil",
+      "signature": "ceil(number)",
+      "description": "Round up to nearest integer",
+      "returnDesc": "Returns a number",
+      "parameters": [
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "Number"
+        }
+      ]
+    },
+    {
+      "name": "round",
+      "signature": "round(number)",
+      "description": "Round to nearest integer",
+      "returnDesc": "Returns a number",
+      "parameters": [
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "Number"
+        }
+      ]
+    },
+    {
+      "name": "min",
+      "signature": "min(a, b)",
+      "description": "Get minimum of two values",
+      "returnDesc": "Returns a number",
+      "parameters": [
+        {
+          "name": "a",
+          "type": "number",
+          "required": true,
+          "description": "First value"
+        },
+        {
+          "name": "b",
+          "type": "number",
+          "required": true,
+          "description": "Second value"
+        }
+      ]
+    },
+    {
+      "name": "max",
+      "signature": "max(a, b)",
+      "description": "Get maximum of two values",
+      "returnDesc": "Returns a number",
+      "parameters": [
+        {
+          "name": "a",
+          "type": "number",
+          "required": true,
+          "description": "First value"
+        },
+        {
+          "name": "b",
+          "type": "number",
+          "required": true,
+          "description": "Second value"
+        }
+      ]
+    },
+    {
+      "name": "sin",
+      "signature": "sin(radians)",
+      "description": "Sine function (accepts radians)",
+      "returnDesc": "Returns a number",
+      "parameters": [
+        {
+          "name": "radians",
+          "type": "number",
+          "required": true,
+          "description": "Angle in radians"
+        }
+      ]
+    },
+    {
+      "name": "cos",
+      "signature": "cos(radians)",
+      "description": "Cosine function (accepts radians)",
+      "returnDesc": "Returns a number",
+      "parameters": [
+        {
+          "name": "radians",
+          "type": "number",
+          "required": true,
+          "description": "Angle in radians"
+        }
+      ]
+    },
+    {
+      "name": "tan",
+      "signature": "tan(radians)",
+      "description": "Tangent function (accepts radians)",
+      "returnDesc": "Returns a number",
+      "parameters": [
+        {
+          "name": "radians",
+          "type": "number",
+          "required": true,
+          "description": "Angle in radians"
+        }
+      ]
+    },
+    {
+      "name": "log",
+      "signature": "log(number)",
+      "description": "Natural logarithm",
+      "returnDesc": "Returns a number",
+      "parameters": [
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "Number"
+        }
+      ]
+    },
+    {
+      "name": "exp",
+      "signature": "exp(number)",
+      "description": "Exponential function (e^x)",
+      "returnDesc": "Returns a number",
+      "parameters": [
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "Number"
+        }
+      ]
+    },
+    {
+      "name": "random",
+      "signature": "random()",
+      "description": "Random number between 0 and 1",
+      "returnDesc": "Returns a number",
+      "parameters": []
+    },
+    {
+      "name": "PI",
+      "signature": "PI",
+      "description": "PI constant (3.14159...)",
+      "returnDesc": "Returns a number",
+      "parameters": []
+    },
+    {
+      "name": "length",
+      "signature": "array.length",
+      "description": "Length of an array or string",
+      "returnDesc": "Returns a number",
+      "parameters": []
+    },
+    {
+      "name": "append",
+      "signature": "array.append(value)",
+      "description": "Add element to end of array (converts to push in JS)",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "any",
+          "required": true,
+          "description": "Value to add"
+        }
+      ]
+    },
+    {
+      "name": "keys",
+      "signature": "object.keys()",
+      "description": "Get all keys of an object",
+      "returnDesc": "Returns an array of keys",
+      "parameters": []
+    },
+    {
+      "name": "values",
+      "signature": "object.values()",
+      "description": "Get all values of an object",
+      "returnDesc": "Returns an array of values",
+      "parameters": []
+    },
+    {
+      "name": "wait",
+      "signature": "wait(ms)",
+      "description": "Pause execution for the given milliseconds before running the next statement (inside function or task)",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "ms",
+          "type": "number",
+          "required": true,
+          "description": "Delay in milliseconds (e.g. 1000 = 1 second)"
+        }
+      ]
+    },
+    {
+      "name": "task",
+      "signature": "task name(params):",
+      "description": "Declare a non-blocking background function that runs asynchronously without waiting for completion",
+      "returnDesc": "Returns a Promise immediately while running in the background",
+      "parameters": []
+    },
+    {
+      "name": "createThread",
+      "signature": "createThread(id, handler)",
+      "description": "Create a Web Worker on CPU thread slot id (1..threadCount()-1; 0 is main thread). Throws if out of range or already running.",
+      "returnDesc": "Returns { id, isMain: false, status: 'running' }",
+      "parameters": [
+        { "name": "id", "type": "number", "required": true, "description": "Thread slot number (1 to threadCount()-1)" },
+        { "name": "handler", "type": "function", "required": true, "description": "Function(data, reply) running on the worker thread" }
+      ]
+    },
+    {
+      "name": "send",
+      "signature": "send(id, data, onReply)",
+      "description": "Send a command or data to thread slot id without blocking the main thread",
+      "returnDesc": "No return value",
+      "parameters": [
+        { "name": "id", "type": "number|object", "required": true, "description": "Thread slot number (e.g. 1) or handle from createThread()" },
+        { "name": "data", "type": "any", "required": true, "description": "Data or command payload to send" },
+        { "name": "onReply", "type": "function", "required": false, "description": "Optional callback receiving the worker reply" }
+      ]
+    },
+    {
+      "name": "listThreads",
+      "signature": "listThreads()",
+      "description": "List all available CPU thread slots (0 = main thread with isMain: true, 1..N-1 = worker slots with status 'idle' or 'running')",
+      "returnDesc": "Returns array of { id, isMain, status }",
+      "parameters": []
+    },
+    {
+      "name": "stopThread",
+      "signature": "stopThread(id)",
+      "description": "Terminate worker thread slot id and mark it idle",
+      "returnDesc": "Returns boolean",
+      "parameters": [
+        { "name": "id", "type": "number|object", "required": true, "description": "Thread slot number or handle" }
+      ]
+    },
+    {
+      "name": "daw",
+      "signature": "daw",
+      "description": "Worker thread persistent storage object (alias for self). Store data like daw.map = data.map to keep it across send() calls.",
+      "returnDesc": "Worker global scope object",
+      "parameters": []
+    }
+  ]
+}
