@@ -36,7 +36,7 @@ TMG-Linux รวมเซิร์ฟเวอร์โปรเจกต์ Nod
 
 workflow ของ GitHub Actions จะติดตั้ง Node.js ดึง release asset ล่าสุดของ TMA-Linux โดยอัตโนมัติ แพ็ก TMG รอบ runtime นั้น แล้ว สร้าง release ไม่มีการ build Chromium ใน repo นี้
 
-- repository: `https://github.com/TM-Gamine/TMG-Linux`
+- repository: `https://github.com/TM-Forge/TMG-Linux`
 - workflow: `.github/workflows/build-release.yml`
 - trigger: `workflow_dispatch` หรือ push tag `v*`
 - asset ที่ได้: `tmg-linux-<version>.tar.gz` พร้อม `.sha256`
@@ -60,12 +60,12 @@ workflow ของ GitHub Actions จะติดตั้ง Node.js ดึง 
 
 ## repo ที่เกี่ยวข้อง
 
-- [TMA-Linux](https://github.com/TM-Gamine/TMA-Linux)
-- [TMA-Windows](https://github.com/TM-Gamine/TMA-Windows)
-- [TMB-Linux](https://github.com/TM-Gamine/TMB-Linux)
-- [TML-Linux](https://github.com/TM-Gamine/TML-Linux)
-- [TMS-Linux](https://github.com/TM-Gamine/TMS-Linux)
-- [TMSystem](https://github.com/TM-Gamine/TMSystem)
+- [TMA-Linux](https://github.com/TM-Forge/TMA-Linux)
+- [TMA-Windows](https://github.com/TM-Forge/TMA-Windows)
+- [TMB-Linux](https://github.com/TM-Forge/TMB-Linux)
+- [TML-Linux](https://github.com/TM-Forge/TML-Linux)
+- [TMS-Linux](https://github.com/TM-Forge/TMS-Linux)
+- [TMSystem](https://github.com/TM-Forge/TMSystem)
 
 ## สัญญาอนุญาต
 
