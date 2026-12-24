@@ -26,7 +26,8 @@ TMG-Linux รวมเซิร์ฟเวอร์โปรเจกต์ Nod
 ## วิธีรัน
 
 ```bash
-./run-tmg.sh
+./install.sh          # ติดตั้งไปที่ ~/TMWorks/tmg และแทนที่ของเดิมถ้ามีอยู่แล้ว
+~/TMWorks/tmg/run-tmg.sh
 ```
 
 ตัว launcher จะเริ่มเซิร์ฟเวอร์ Node รอ `/api/health` แล้วเปิดหน้าต่าง TMA ด้วย `--app-id TMG --open-url`
@@ -44,7 +45,7 @@ workflow ของ GitHub Actions จะติดตั้ง Node.js ดึง 
 
 ## asset ของ release
 
-`tmg-linux-<version>.tar.gz` มี bundle `tmg-<version>/` ที่รันได้ ประกอบด้วย TMA runtime, `server/`, `public/`, `tool/`, `TME/`, `TSL/`, launcher และข้อมูล desktop
+`tmg-linux-<version>.tar.gz` มี bundle `tmg-<version>/` ที่รันได้ ประกอบด้วย TMA runtime, `server/`, `public/`, `tool/`, `TME/`, `TSL/`, launcher, ข้อมูล desktop และ `install.sh` สำหรับติดตั้งไปที่ `~/TMWorks/tmg`
 
 ## การตั้งค่า
 
