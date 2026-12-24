@@ -30,9 +30,9 @@ tma_plan_singleton "action-${BASHPID}-pack" 'TMG PACK'
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 source "$TMOS_SCRIPTS/tma_shared.sh"
 tma_shared_ensure "$REPO_ROOT" >/dev/null || \
-  die "shared TMA runtime is unavailable — publish a TMA-Linux release or set TMA_BIN"
+  die "shared TMA runtime is unavailable — publish a TMA-Linux release first"
 APP_SRC="$(tma_shared_stage_dir "$REPO_ROOT")" || \
-  die "shared TMA runtime is not built — set TMA_BIN or publish TMA-Linux release"
+  die "shared TMA runtime is not built — publish a TMA-Linux release first"
 
 [[ -x "$APP_SRC/tma" ]] || die "shared TMA binary is missing: $APP_SRC/tma"
 if [[ ! -s "$APP_SRC/libwidevinecdm.so" || ! -s "$APP_SRC/manifest.json" ]]; then

@@ -55,8 +55,6 @@ workflow ของ GitHub Actions จะติดตั้ง Node.js ดึง 
 |---|---|---|
 | `TMG_PORT` | `8652` | พอร์ต HTTP ของเซิร์ฟเวอร์ TMG |
 | `TMG_HOME` | `~/.tmg-studio` | ตำแหน่งเก็บข้อมูล TMG |
-| `TMA_BIN` | release ที่ดึงมา | ระบุตำแหน่ง shared TMA binary เอง |
-| `TMA_RELEASE_TAG` | `latest` | tag ของ TMA-Linux ที่จะดึง |
 
 ## repo ที่เกี่ยวข้อง
 

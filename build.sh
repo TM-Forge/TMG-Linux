@@ -19,7 +19,6 @@ case "${1:-}" in
   '') [[ $# -eq 0 ]] || die "usage: ./build.sh" ;;
   *) die "usage: ./build.sh" ;;
 esac
-tma_shared_ensure "$REPO_ROOT" >/dev/null || die "shared TMA runtime is unavailable"
 log "Packing TMG (shared TMA runtime)"
 "$ROOT/pack.sh"
 VER="$(cat "$ROOT/APP_VERSION")"

@@ -20,7 +20,6 @@ jobs:
       TMOS_APP_WORK_ROOT: ${{ github.workspace }}/.tmos-ci/TMOS-data/work/apps
       TMOS_APP_OUTPUT_ROOT: ${{ github.workspace }}/.tmos-ci/TMOS-data/output/apps
       GITHUB_TOKEN: ${{ github.token }}
-      TMA_WINDOWS_RELEASE_TAG: latest
     steps:
       - name: Checkout TMG-Linux
         uses: actions/checkout@v4
