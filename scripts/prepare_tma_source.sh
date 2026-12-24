@@ -29,9 +29,6 @@ cp -a "$SOURCE/scripts" "$STAGE/scripts"
 cp -a "$SOURCE/tma" "$STAGE/tma"
 cp -a "$ROOT/tma-overlay/." "$STAGE/"
 
-# Keep the sibling source GN arguments on separate lines.
-sed -i '/^tma_startup_url = /s/)\\"tma_min_width = /)\\"\ntma_min_width = /' "$STAGE/scripts/setup_chromium.sh"
-
 # Run TMG's renderer visibility hook during TMA setup, before gn gen.
 [[ "$(grep -Fxc 'log "gn gen $TMA_OUT"' "$STAGE/scripts/setup_chromium.sh")" -eq 1 ]] \
   || die "could not find TMA's GN generation point"
