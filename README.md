@@ -45,7 +45,9 @@ workflow ของ GitHub Actions จะติดตั้ง Node.js ดึง 
 
 ## asset ของ release
 
-`tmg-linux-<version>.tar.gz` มี bundle `tmg-<version>/` ที่รันได้ ประกอบด้วย TMA runtime, `server/`, `public/`, `tool/`, `TME/`, `TSL/`, launcher, ข้อมูล desktop และ `install.sh` สำหรับติดตั้งไปที่ `~/TMWorks/tmg`
+`tmg-linux-<version>.tar.gz` มี bundle `tmg-<version>/` ที่รันได้ ประกอบด้วย TMA runtime, `tma-windows/` สำหรับ Export Windows, `server/`, `public/`, `tool/`, `TME/`, `TSL/`, launcher, ข้อมูล desktop และ `install.sh` สำหรับติดตั้งไปที่ `~/TMWorks/tmg`
+
+ในแอปสามารถใช้เมนู **Export → Export Windows / Export Linux** เพื่อ build เกมแล้วแพ็กเป็นโฟลเดอร์และไฟล์ archive ไว้ใน `exports/` ของโปรเจกต์ โดยใช้ TMA runtime ที่ฝังมาในตัว TMG
 
 ## การตั้งค่า
 

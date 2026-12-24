@@ -55,6 +55,13 @@ cp -a "$APP_SRC/." "$OUT/"
 rm -f -- "$OUT/browser.svg" "$OUT/tmb.svg" "$OUT/tmg.svg" "$OUT/tmg"
 rm -f "$OUT/content_shell.log"
 
+# --- Windows TMA shell for Export Windows -----------------------------------
+TMA_WINDOWS_STAGE="$("$TMOS_SCRIPTS/fetch_tma_windows.sh")"
+[[ -f "$TMA_WINDOWS_STAGE/tma.exe" ]] || die "TMA Windows runtime is missing tma.exe"
+rm -rf "$OUT/tma-windows"
+cp -a "$TMA_WINDOWS_STAGE" "$OUT/tma-windows"
+rm -f "$OUT/tma-windows/install.bat"
+
 # --- server + UI + metadata -------------------------------------------------
 # server/paths.js resolves everything from the bundle root. Include the
 # bundled TME/TSL templates so project creation works without a network.

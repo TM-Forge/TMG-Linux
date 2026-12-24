@@ -509,6 +509,12 @@ function handleMenuAction(action) {
     case 'build':
       buildProject();
       break;
+    case 'export-windows':
+      exportGame('windows');
+      break;
+    case 'export-linux':
+      exportGame('linux');
+      break;
     case 'close-project':
       closeProject();
       break;
@@ -1222,6 +1228,51 @@ function doBuildProject() {
     }
   }, () => {}, (err) => {
     addOutput('Build connection error.', 'stderr');
+  });
+}
+
+function exportGame(platform) {
+  if (!window.currentProjectPath) {
+    addOutput('No project open. Please open a project first.', 'stderr');
+    return;
+  }
+  checkCurrentFileErrors().then(errors => {
+    if (errors.length > 0) {
+      addOutput('Cannot export: ' + errors.length + ' error(s). Fix errors first.', 'stderr');
+      for (const e of errors) {
+        addOutput(e.filename + ':' + e.line + ' — ' + e.message, 'stderr');
+      }
+      return;
+    }
+    doExportGame(platform);
+  });
+}
+
+function doExportGame(platform) {
+  const label = platform === 'windows' ? 'EXPORT WINDOWS' : 'EXPORT LINUX';
+  addOutput(label, 'info');
+  addOutput('Building and packaging ' + platform + ' export...', 'info');
+  postSSE('/api/export', { project: window.currentProjectPath, platform }, (data) => {
+    if (data.type === 'stdout') {
+      addOutput(data.data, 'stdout');
+    } else if (data.type === 'stderr') {
+      addOutput(data.data, 'stderr');
+    } else if (data.type === 'info') {
+      addOutput(data.data, 'info');
+    } else if (data.type === 'error') {
+      addOutput(data.data, 'stderr');
+      addOutput(label + ' FAILED', 'error');
+    } else if (data.type === 'end') {
+      const result = JSON.parse(data.data);
+      if (result.success) {
+        addOutput('Export successful: ' + result.directory, 'stdout');
+        if (result.archive) addOutput('Archive: ' + result.archive, 'stdout');
+      } else {
+        addOutput('Export failed.', 'stderr');
+      }
+    }
+  }, () => {}, (err) => {
+    addOutput('Export connection error.', 'stderr');
   });
 }
 

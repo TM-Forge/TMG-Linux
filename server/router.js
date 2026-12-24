@@ -19,6 +19,7 @@ const tslSymbols = require('./tsl-symbols');
 const tmeApi = require('./tme-api');
 const tmeBuild = require('./build');
 const gameRunner = require('./game-runner');
+const gameExport = require('./game-export');
 const assetManager = require('./asset-manager');
 const { getPublic, getRoot } = require('./paths');
 
@@ -897,6 +898,59 @@ route('POST', '/api/build', async (req, res) => {
     processManager.setExternalPid('build', buildProcess || null);
   } catch (e) {
     sendError(res, 500, e.message);
+  }
+});
+
+route('POST', '/api/export', async (req, res) => {
+  try {
+    const body = await readBody(req);
+    const project = requireProject(body.project);
+    const platform = String(body.platform || '').toLowerCase();
+    if (platform !== 'linux' && platform !== 'windows') {
+      return sendError(res, 400, 'Unsupported export platform: ' + platform);
+    }
+
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      'Connection': 'keep-alive'
+    });
+    const send = (data, type) => {
+      res.write('data: ' + JSON.stringify({ type, data }) + '\n\n');
+    };
+
+    processManager.registerExternal('export', 'tme export ' + platform);
+    send('Building project before export...', 'info');
+    const buildProcess = tmeBuild.runBuild(
+      project,
+      (data) => send(data, 'stdout'),
+      (data) => send(data, 'stderr'),
+      (err, result) => {
+        if (err) {
+          processManager.markExternalDone('export', false, result ? result.code : null);
+          send(err.message || 'Build failed', 'error');
+          send(JSON.stringify({ success: false, code: result ? result.code : null }), 'end');
+          res.end();
+          return;
+        }
+        try {
+          const exported = gameExport.exportGame(project, platform, {
+            root: getRoot(),
+            onLog: (message) => send(message, 'info')
+          });
+          processManager.markExternalDone('export', true, 0);
+          send(JSON.stringify({ success: true, ...exported }), 'end');
+        } catch (exportError) {
+          processManager.markExternalDone('export', false, null);
+          send(exportError.message || 'Export failed', 'error');
+          send(JSON.stringify({ success: false }), 'end');
+        }
+        res.end();
+      }
+    );
+    processManager.setExternalPid('export', buildProcess || null);
+  } catch (e) {
+    sendError(res, e.statusCode || 500, e.message);
   }
 });
 
