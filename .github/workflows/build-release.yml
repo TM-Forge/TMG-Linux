@@ -16,9 +16,9 @@ jobs:
     env:
       TMOS_CLI_SESSION: '1'
       TMOS_SOURCE_ROOT: ${{ github.workspace }}
-      TMOS_DATA_ROOT: ${{ runner.temp }}/TMOS-data
-      TMOS_APP_WORK_ROOT: ${{ runner.temp }}/TMOS-data/work/apps
-      TMOS_APP_OUTPUT_ROOT: ${{ runner.temp }}/TMOS-data/output/apps
+      TMOS_DATA_ROOT: ${{ github.workspace }}/.tmos-ci/TMOS-data
+      TMOS_APP_WORK_ROOT: ${{ github.workspace }}/.tmos-ci/TMOS-data/work/apps
+      TMOS_APP_OUTPUT_ROOT: ${{ github.workspace }}/.tmos-ci/TMOS-data/output/apps
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout TMG-Linux
