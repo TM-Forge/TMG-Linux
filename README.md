@@ -38,7 +38,7 @@ workflow ของ GitHub Actions จะติดตั้ง Node.js ดึง 
 
 - repository: `https://github.com/TM-Forge/TMG-Linux`
 - workflow: `.github/workflows/build-release.yml`
-- trigger: `workflow_dispatch` หรือ push tag `v*`
+- trigger: `workflow_dispatch` (สั่ง build เองผ่าน GitHub Actions)
 - asset ที่ได้: `tmg-linux-<version>.tar.gz` พร้อม `.sha256`
 
 ในเครื่องสามารถใช้ `./build.sh` ซึ่งจะดึง TMA จาก release ของ TMA-Linux เมื่อไม่มี staged TMA binary
