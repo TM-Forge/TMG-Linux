@@ -24,12 +24,12 @@ import("//tma/tma_config.gni")
 assert(is_linux, "TMA only supports Linux.")
 assert(toolkit_views, "TMA requires the views toolkit (USE_AURA on Linux).")
 assert(ozone_platform_wayland, "TMA requires the Ozone Wayland platform.")
-assert(tma_version != "", "version in tma.conf is empty.")
+assert(tma_version != "", "APP_VERSION is empty.")
 assert(tma_chromium_version != "",
        "CHROMIUM_VERSION is empty; --version has nothing to report.")
 
 # The character check (letters, digits, '.', '_', '-') lives in
-# scripts/tma_conf.sh, where it can name the offending value; GN has no string
+# the setup script, where it can name the offending value; GN has no string
 # method syntax to express it, so only the empty case is asserted here.
 
 config("tma_warnings") {
@@ -39,7 +39,7 @@ config("tma_warnings") {
 }
 
 # Application identity inlined as preprocessor defines. The binary name is
-# locked to "tma"; the version comes from tma.conf.
+# locked to "tma"; the version comes from APP_VERSION.
 config("tma_identity") {
   defines = [
     "TMA_APP_NAME=\"tma\"",

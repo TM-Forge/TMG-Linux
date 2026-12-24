@@ -21,7 +21,7 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 [[ -f "$ROOT/tma-overlay/scripts/tmg_cdm_renderer_visibility.sh" ]] || die "TMG renderer hook is missing"
 [[ -f "$ROOT/tma-overlay/scripts/tmg_stage_widevine_cdm.sh" ]] || die "TMG Widevine hook is missing"
 
-for file in CHROMIUM_VERSION Makefile build.sh tma.conf; do
+for file in CHROMIUM_VERSION Makefile build.sh; do
   [[ -f "$SOURCE/$file" ]] || die "TMA source file is missing: $SOURCE/$file"
   cp -a "$SOURCE/$file" "$STAGE/"
 done
