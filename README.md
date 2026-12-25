@@ -13,7 +13,7 @@ TMG-Linux รวมเซิร์ฟเวอร์โปรเจกต์ Nod
 - สร้าง/เปิด/ตั้งค่าโปรเจกต์ มี file explorer และเทมเพลต TME/TSL ในตัว
 - เครื่องมือ Pixel editor, Tile map และ Tileset
 - Profiler วัด FPS, CPU, RAM, GPU และเวลาแยกตามฟังก์ชัน
-- ใช้ shared TMA และ Widevine sidecar เมื่อมี
+- ใช้ shared TMA
 - ทำงานที่ localhost พอร์ต `8652` (`TMG_PORT`)
 
 ## ความต้องการ

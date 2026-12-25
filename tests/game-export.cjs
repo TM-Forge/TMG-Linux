@@ -13,9 +13,6 @@ function mkRuntime(root) {
   for (const file of ['content_shell.pak', 'icudtl.dat', 'snapshot_blob.bin', 'v8_context_snapshot.bin', 'libvulkan.so.1']) {
     fs.writeFileSync(path.join(root, file), file);
   }
-  fs.mkdirSync(path.join(root, 'WidevineCdm/_platform_specific/linux_x64'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'WidevineCdm/manifest.json'), '{}');
-  fs.writeFileSync(path.join(root, 'WidevineCdm/_platform_specific/linux_x64/libwidevinecdm.so'), 'cdm');
   const win = path.join(root, 'tma-windows');
   fs.mkdirSync(win, { recursive: true });
   fs.writeFileSync(path.join(win, 'tma.exe'), 'fake-pe');
@@ -50,7 +47,6 @@ test('exports a Linux game with embedded TMA-Linux runtime and launcher', t => {
   assert.equal(first.slug, 'sky-run');
   assert.ok(fs.existsSync(path.join(first.directory, 'tma')));
   assert.ok(fs.existsSync(path.join(first.directory, 'content_shell.pak')));
-  assert.ok(fs.existsSync(path.join(first.directory, 'WidevineCdm/manifest.json')));
   assert.ok(fs.existsSync(path.join(first.directory, 'launch.cjs')));
   assert.ok(fs.existsSync(path.join(first.directory, 'run.sh')));
   assert.ok(fs.existsSync(path.join(first.directory, 'install.sh')));

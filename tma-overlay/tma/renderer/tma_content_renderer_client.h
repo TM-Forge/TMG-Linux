@@ -14,12 +14,6 @@ class TmaContentRendererClient : public content::ShellContentRendererClient {
       blink::URLLoaderThrottleProviderType provider_type) override;
   std::unique_ptr<blink::WebSocketHandshakeThrottleProvider>
   CreateWebSocketHandshakeThrottleProvider() override;
-
-#if BUILDFLAG(ENABLE_MOJO_CDM)
-  std::unique_ptr<media::KeySystemSupportRegistration> GetSupportedKeySystems(
-      content::RenderFrame* render_frame,
-      media::GetSupportedKeySystemsCB cb) override;
-#endif
 };
 }  // namespace tma
 #endif

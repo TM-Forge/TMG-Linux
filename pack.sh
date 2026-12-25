@@ -35,9 +35,6 @@ APP_SRC="$(tma_shared_stage_dir "$REPO_ROOT")" || \
   die "shared TMA runtime is not built — publish a TMA-Linux release first"
 
 [[ -x "$APP_SRC/tma" ]] || die "shared TMA binary is missing: $APP_SRC/tma"
-if [[ ! -s "$APP_SRC/libwidevinecdm.so" || ! -s "$APP_SRC/manifest.json" ]]; then
-  printf 'warning: Widevine CDM sidecar is not present in the shared TMA stage; TMG will start without DRM playback\n' >&2
-fi
 
 command -v node >/dev/null || die "node is required to read the version"
 

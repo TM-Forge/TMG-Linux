@@ -34,8 +34,7 @@ class TmaMainDelegate : public content::ShellMainDelegate {
  private:
   // Kept here rather than in ShellMainDelegate's own content_client_ member:
   // that one is private upstream, and the shell's client is replaced by
-  // TmaContentClient (which registers the Widevine CDM when one is shipped
-  // next to the binary — see tma/browser/tma_content_client.h).
+  // TmaContentClient — see tma/browser/tma_content_client.h.
   std::unique_ptr<content::ContentClient> tma_content_client_;
   std::unique_ptr<content::ContentRendererClient> tma_renderer_client_;
 };

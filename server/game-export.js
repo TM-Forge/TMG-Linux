@@ -15,11 +15,9 @@ const LINUX_RUNTIME_FILES = [
   'snapshot_blob.bin',
   'v8_context_snapshot.bin',
   'libvulkan.so.1',
-  'libwidevinecdm.so',
-  'manifest.json',
 ];
 
-const LINUX_RUNTIME_DIRS = ['WidevineCdm'];
+const LINUX_RUNTIME_DIRS = [];
 const WINDOWS_SKIP = new Set(['tma.exe', 'install.bat']);
 
 function sanitizeName(value) {
