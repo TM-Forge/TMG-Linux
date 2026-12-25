@@ -127,8 +127,6 @@ void TmaPlatformDelegate::SetContents(content::Shell* shell) {
 
   shell_data.fullscreen_observer =
       std::make_unique<TmaFullscreenObserver>(shell->web_contents(), widget);
-  shell_data.spotify_login_filter =
-      std::make_unique<TmaSpotifyLoginFilter>(shell->web_contents());
 }
 
 void TmaPlatformDelegate::ResizeWebContent(content::Shell* shell,
@@ -161,7 +159,6 @@ bool TmaPlatformDelegate::DestroyShell(content::Shell* shell) {
   // |shell_data| after this call. The observer holds a pointer to the widget,
   // so it goes first.
   shell_data.fullscreen_observer.reset();
-  shell_data.spotify_login_filter.reset();
   shell_data.window_widget->CloseNow();
   return true;
 }

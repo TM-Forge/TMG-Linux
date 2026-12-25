@@ -9,22 +9,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TMG</title>
-  <script>
-    // A Spotify sign-in leg (?code= / ?error= / ?spotify=go) must never
-    // paint the editor: the whole flow belongs to the solid page at
-    // /spotify-login.html — it relays 127.0.0.1 back to localhost,
-    // hands the request to Spotify and exchanges the code itself, so
-    // this tab stays one flat colour from open to close. Only the dark
-    // background is painted here, before any element can appear.
-    // See public/spotify-login.html and public/spotify.js.
-    (function () {
-      if (/[?&](code|error)=/.test(location.search) ||
-          /[?&]spotify=go/.test(location.search)) {
-        document.documentElement.style.background = '#1e1e1e';
-        location.replace('/spotify-login.html' + location.search + location.hash);
-      }
-    })();
-  </script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="project-settings.css">
   <script src="/legacy-storage-migration.js"></script><script src="/json-state.js"></script><script src="/tool/shared/app-input.js"></script>
@@ -191,11 +175,6 @@
       <span id="tool-zoom" class="status-bar-item tool-status" data-tip="Zoom"></span>
       <span id="tool-rot" class="status-bar-item tool-status" data-tip="Rotation"></span>
       <span class="status-bar-spacer"></span>
-      <span id="spotify-controls" class="status-bar-item spotify-controls" style="display:none;"><button id="spotify-play" class="spotify-ctrl-btn disabled" type="button" disabled aria-disabled="true" data-tip="Loading"><svg class="sp-icon-play" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21"/></svg><svg class="sp-icon-pause" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></button><button id="spotify-next" class="spotify-ctrl-btn disabled" type="button" disabled aria-disabled="true" data-tip="Loading"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20"/><line x1="19" y1="5" x2="19" y2="19"/></svg></button><button id="spotify-device" class="spotify-ctrl-btn" type="button" data-tip="Playback device"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20"/><circle cx="12" cy="14" r="4"/><circle cx="12" cy="7" r="1"/></svg></button><input id="spotify-volume" class="spotify-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Spotify volume" data-tip="Volume"></span>
-      <span id="status-spotify" class="status-bar-item status-spotify clickable" data-tip="Not connected — click to connect Spotify">Spotify</span>
-      <button id="spotify-fav" class="status-bar-item spotify-fav disabled" type="button" style="display: flex;" disabled aria-disabled="true" data-tip="Loading">Loading</button>
-      <button id="spotify-music" class="status-bar-item spotify-list disabled" type="button" style="display:none;" disabled aria-disabled="true" data-tip="Loading…">Music</button>
-      <button id="spotify-logout" class="status-bar-item spotify-logout" type="button" style="display:none;" data-tip="Sign out of Spotify">Log out</button>
       <span id="status-clock" class="status-bar-item status-clock"></span>
     </div>
   </div>
@@ -228,7 +207,6 @@
     <script src="autocomplete.js"></script>
     <script src="signature-help.js"></script>
     <script src="hot-reload.js"></script>
-    <script src="spotify.js"></script>
   <div id="start-screen" class="start-screen" style="display:none;">
     <div class="start-card">
       <div class="creating-titlebar"><span class="creating-title">TMG</span></div>

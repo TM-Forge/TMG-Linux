@@ -156,8 +156,6 @@ bool IsAllowedNetworkURL(const GURL& url) {
   }
 
   constexpr std::string_view kAllowedDomains[] = {
-                                                  "spotify.com", "scdn.co",
-                                                  "spotifycdn.com",
                                                   "timeandtime.online"};
   for (std::string_view domain : kAllowedDomains) {
     if (HostMatchesDomain(host, domain))

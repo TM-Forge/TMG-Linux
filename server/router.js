@@ -280,7 +280,7 @@ function readBody(req) {
   });
 }
 
-// App preferences and Spotify state use fixed private JSON files, not file APIs.
+// App preferences use a fixed private JSON file, not file APIs.
 function allowStateRequest(req,res) {
   res.setHeader('Cache-Control','no-store');
   const address=req.socket?.remoteAddress;

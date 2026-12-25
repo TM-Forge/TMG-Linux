@@ -68,8 +68,6 @@ source_set("tma_shell") {
     "browser/tma_frame_view.h",
     "browser/tma_fullscreen.cc",
     "browser/tma_fullscreen.h",
-    "browser/tma_spotify_login_filter.cc",
-    "browser/tma_spotify_login_filter.h",
     "browser/tma_network_allowlist.cc",
     "browser/tma_network_allowlist.h",
     "browser/tma_metrics.h",

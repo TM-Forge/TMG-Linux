@@ -16,8 +16,8 @@ namespace tma {
 // untouched (content/shell/common/shell_content_client.h), so the CDM
 // registry stays empty and requestMediaKeySystemAccess('com.widevine.alpha')
 // answers NotSupported however the media layer was built — which is why a
-// Widevine-enabled binary still could not play Spotify until this class
-// existed. Chrome itself registers from its component installer
+// Widevine-enabled binary still could not play protected media until this
+// class existed. Chrome itself registers from its component installer
 // (chrome/browser/component_updater/widevine_cdm_component_installer.cc);
 // a display shell has no component installer, so the one CDM it can have
 // is the file shipped next to the binary.

@@ -4,7 +4,7 @@ IDE สร้างเกมบนเว็บสำหรับภาษา TSL
 
 ## ภาพรวม
 
-TMG-Linux รวมเซิร์ฟเวอร์โปรเจกต์ Node.js กับหน้าเว็บ editor และหน้าต่างเดสก์ท็อปไว้ด้วยกัน มีระบบแก้โค้ด preview/hot reload จัดการโปรเจกต์ เครื่องมือ pixel/map/tileset profiler และการควบคุม Spotify หน้าต่างเปิดผ่าน shared TMA ที่ดึงจาก release ของ TMA-Linux
+TMG-Linux รวมเซิร์ฟเวอร์โปรเจกต์ Node.js กับหน้าเว็บ editor และหน้าต่างเดสก์ท็อปไว้ด้วยกัน มีระบบแก้โค้ด preview/hot reload จัดการโปรเจกต์ เครื่องมือ pixel/map/tileset profiler หน้าต่างเปิดผ่าน shared TMA ที่ดึงจาก release ของ TMA-Linux
 
 ## ฟีเจอร์
 
@@ -13,7 +13,6 @@ TMG-Linux รวมเซิร์ฟเวอร์โปรเจกต์ Nod
 - สร้าง/เปิด/ตั้งค่าโปรเจกต์ มี file explorer และเทมเพลต TME/TSL ในตัว
 - เครื่องมือ Pixel editor, Tile map และ Tileset
 - Profiler วัด FPS, CPU, RAM, GPU และเวลาแยกตามฟังก์ชัน
-- ควบคุม Spotify และตัวเล่นแบบฝัง
 - ใช้ shared TMA และ Widevine sidecar เมื่อมี
 - ทำงานที่ localhost พอร์ต `8652` (`TMG_PORT`)
 

@@ -183,7 +183,7 @@ std::optional<int> TmaMainDelegate::BasicStartupComplete() {
 content::ContentClient* TmaMainDelegate::CreateContentClient() {
   // ShellMainDelegate::CreateContentClient() would install the stock
   // ShellContentClient, whose AddContentDecryptionModules() does nothing —
-  // no CDM, no EME, no Spotify playback. TmaContentClient is that same
+  // no CDM and no EME playback. TmaContentClient is that same
   // client plus the Widevine registration, and only when the library is
   // actually shipped next to the binary.
   tma_content_client_ = std::make_unique<TmaContentClient>();

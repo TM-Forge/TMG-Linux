@@ -3,7 +3,7 @@
 
 <div class="docs-content">
 <h2>What is TMG</h2>
-    <p>TMG is a browser-based IDE for building games with the TSL language and the TME engine — covering code editing (syntax highlighting, autocomplete, diagnostics), a real-time game preview with Hot Reload, project management, built-in reference docs, and Spotify controls in one place.</p>
+    <p>TMG is a browser-based IDE for building games with the TSL language and the TME engine — covering code editing (syntax highlighting, autocomplete, diagnostics), a real-time game preview with Hot Reload, project management, built-in reference docs, and a performance profiler in one place.</p>
 
     <h2>Getting started</h2>
     <h3>Install</h3>
@@ -27,7 +27,6 @@
       <li><code>Ctrl+[</code> / <code>Ctrl+]</code> outdent / indent a line</li>
       <li><code>Tab</code> / <code>Shift+Tab</code> indent (or accept the autocomplete suggestion)</li>
       <li><code>↑</code> <code>↓</code> + <code>Enter</code>/<code>Tab</code> pick an autocomplete suggestion / <code>Escape</code> dismiss</li>
-      <li><code>Enter</code> save / <code>Escape</code> cancel in Spotify input dialogs</li>
       <li><code>Escape</code> close menus, widgets, and dialogs</li>
     </ul>
 
@@ -90,7 +89,7 @@
     <p>Unsaved Tile Set work is restored from <code>.tileset-session.json</code>; Tile Map drafts and its tileset palette are restored from <code>.tilemap-session.json</code>. Both files live in the open project root and are skipped by the build. Existing browser drafts are moved into the open project once, then removed from browser storage. Each project keeps its own work. Closing or switching projects waits for pending tool saves.</p>
 
     <h2>App data files</h2>
-    <p>App preferences, recent projects, and window state are stored in <code>~/.tmg-studio/app-state.json</code>. Spotify connection settings, tokens, and device state are stored in <code>~/.tmg-studio/spotify-state.json</code>. Set <code>TMG_HOME</code> to use a different app data folder. These files are separate from the tool drafts inside each project. Existing browser data is imported once and removed from browser storage only after the JSON files have been saved successfully. Active app state uses JSON files.</p>
+    <p>App preferences, recent projects, and window state are stored in <code>~/.tmg-studio/app-state.json</code>. Set <code>TMG_HOME</code> to use a different app data folder. These files are separate from the tool drafts inside each project. Existing browser data is imported once and removed from browser storage only after the JSON files have been saved successfully. Active app state uses JSON files.</p>
 
     <h2>Exclude files and folders from game builds</h2>
     <p>Open <b>File → Build Settings</b> to enter excluded files or folders, one path per line, then press <b>Save Settings</b>. This creates or updates <code>.tmeconfig</code> in the game project root. You can also edit its JSON directly:</p>
@@ -116,35 +115,10 @@
     <h2>Status bar</h2>
     <ul>
       <li>Left: the full path of the current project</li>
-      <li>Center: a short Spotify status + ▶ ⏭ buttons + the device picker + <b>Favorite</b> + <b>Music</b> + <b>Log out</b> — these appear only while connected, have no dividers, and hover only changes to the text color</li>
-      <li>The Spotify status is one of only four states (hover for full details):
-        <ul>
-          <li><b>Spotify</b> — not connected / signing in / needs reconnect — click to connect</li>
-          <li><b>Song — Artist</b> — playing (never truncated with …, no (paused) suffix) — not a link; click does not open Spotify</li>
-          <li><b>Nothing playing</b> — no playback anywhere — not a link; click does not open Spotify</li>
-          <li><b>Premium required</b> — every 403 from Spotify — click for fix instructions (error clicks never open open.spotify.com)</li>
-        </ul>
-      </li>
+      <li>Center: tool cursor, size, zoom and rotation values while a tool is open</li>
       <li>Right: the clock, ticking every second</li>
     </ul>
 
-    <h2>Music dialog (the Music button)</h2>
-    <ul>
-      <li>Three libraries in one dialog: <b>Search</b> / <b>Favorites</b> / <b>Playlists</b> — closes only via the <b>×</b> in its header</li>
-      <li><b>Search</b>: type, then click a track — that single song plays and Spotify continues on its own; while the queue holds only that one song the ⏭ button is dimmed and cannot be pressed — it comes back once the song ends and Spotify's autoplay hands over the next track</li>
-      <li><b>Favorites</b>: the clicked song plays first, then the rest of the list in display order, continuously — on the last track ⏭ is disabled until Spotify hands over the next track</li>
-      <li><b>Playlists</b>: plays as the playlist context in order (shuffle is switched off automatically at play time) — on the last track ⏭ is disabled until Spotify hands over the next track</li>
-      <li>Every row has an equal-size cover and a shared song-name column</li>
-      <li>The <b>Favorite</b> button in the status bar saves / unsaves the current track to Your Library instantly (answers from memory first, then confirms with Spotify)</li>
-    </ul>
-
-    <h2>Spotify setup</h2>
-    <ol>
-      <li>Go to <code>developer.spotify.com/dashboard</code> → <b>Create app</b> → enter the exact URI from TMG's dialog in <b>Redirect URIs</b> (required, e.g. <code>http://127.0.0.1:8652</code>) → tick <b>Web API</b> and <b>Web Playback SDK</b> → press <b>Save</b></li>
-      <li>Click the Spotify label in the status bar → paste your <b>Client ID</b> → <b>Save</b> → approve on Spotify's page</li>
-      <li>Play anything in Spotify (phone / desktop / web) — the song appears in the status bar within 15 s</li>
-      <li>The ▶ ⏭ controls, the device picker, and web playback require a <b>Premium</b> account — a free account or any error shows <b>Premium required</b> (click the label for step-by-step fixes)</li>
-      <li>When the app gains new permissions you'll be asked to <b>Reconnect</b> — one click to approve the added scope and continue</li>
-      <li>To disconnect, press <b>Log out</b> in the status bar</li>
-    </ol>
+    <h2>Profiler</h2>
+    <p>Open the <b>Profiler</b> tab in the bottom panel to inspect FPS, draw calls, CPU, RAM and GPU usage. Press <code>F3</code> or click <b>HUD (F3)</b> for the compact overlay; use <b>Pause</b>, <b>Reset Peak</b> and <b>Export JSON</b> to inspect performance data.</p>
 </div>

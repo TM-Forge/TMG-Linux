@@ -5,7 +5,7 @@
     let previous;
     try { previous = window.localStorage; } catch { return null; }
     const changes = {};
-    const owned = key => key && (key.startsWith('tmg-') || key.startsWith('tilemap_') || key === '_spharmony_device_id');
+    const owned = key => key && !key.startsWith('tmg-spotify-') && key !== '_spharmony_device_id' && (key.startsWith('tmg-') || key.startsWith('tilemap_'));
     try {
       for (let index=0;index<previous.length;index++) {
         const key=previous.key(index);

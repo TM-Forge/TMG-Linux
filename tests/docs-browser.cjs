@@ -25,7 +25,7 @@ const server = http.createServer(async (req,res) => {
     res.setHeader('Content-Type','application/json');
     res.end(JSON.stringify({items:pathname.includes('tsl-api')?api.getTslApiItems():api.getTmeApiItems()}));return;
   }
-  if(pathname==='/api/state'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({values:{},revision:{app:0,spotify:0}}));return;}
+  if(pathname==='/api/state'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({values:{},revision:{app:0}}));return;}
   if(pathname==='/api/project/current'){res.setHeader('Content-Type','application/json');res.end('{"project":null}');return;}
   const filename = path.join(root,pathname.startsWith('/tool/')?pathname.slice(1):'public'+pathname);
   if(!fs.existsSync(filename)||!fs.statSync(filename).isFile()){res.writeHead(404).end();return;}

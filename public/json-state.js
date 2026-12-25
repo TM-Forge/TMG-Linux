@@ -3,9 +3,8 @@
   'use strict';
   try { if (window.parent !== window && window.parent.TmgJsonState) { window.TmgJsonState = window.parent.TmgJsonState; return; } } catch {}
   const values = Object.create(null), pending = new Map();
-  const revision = {app:-1,spotify:-1};
+  let revision = -1;
   let sequence=0,timer=null,writing=null,ready,lastError='';
-  const group = key => key.startsWith('tmg-spotify-') || key === '_spharmony_device_id' ? 'spotify' : 'app';
   const keys = () => Object.keys(values).filter(key=>values[key]!==null);
   async function request(url, body) {
     const response=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:new TextEncoder().encode(JSON.stringify(body)).length<60000}:{cache:'no-store'});
@@ -14,17 +13,16 @@
     return data;
   }
   function apply(data) {
-    for (const namespace of ['app','spotify']) {
-      if (data.revision[namespace] < revision[namespace]) continue;
-      const all = new Set([...Object.keys(values),...Object.keys(data.values)]);
-      for (const key of all) {
-        if (group(key)!==namespace || pending.has(key)) continue;
-        const oldValue=values[key]??null,newValue=data.values[key]??null;
-        values[key]=newValue;
-        if (oldValue!==newValue) window.dispatchEvent(new CustomEvent('tmg-json-state-change',{detail:{key,oldValue,newValue}}));
-      }
-      revision[namespace]=data.revision[namespace];
+    const nextRevision = data.revision && Number.isSafeInteger(data.revision.app) ? data.revision.app : 0;
+    if (nextRevision < revision) return;
+    const all = new Set([...Object.keys(values),...Object.keys(data.values)]);
+    for (const key of all) {
+      if (pending.has(key)) continue;
+      const oldValue=values[key]??null,newValue=data.values[key]??null;
+      values[key]=newValue;
+      if (oldValue!==newValue) window.dispatchEvent(new CustomEvent('tmg-json-state-change',{detail:{key,oldValue,newValue}}));
     }
+    revision=nextRevision;
   }
   function report(error) { if(lastError===error.message)return;lastError=error.message;window.dispatchEvent(new CustomEvent('tmg-json-state-error',{detail:error.message})); }
   async function flush() {
