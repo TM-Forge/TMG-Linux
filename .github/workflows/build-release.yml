@@ -43,9 +43,10 @@ jobs:
           @'
           const fs = require('fs');
           const path = require('path');
-          const { exportNative } = require('./server/native/export');
+          const repo = process.cwd();
+          const { exportNative } = require(path.join(repo, 'server', 'native', 'export'));
           const project = process.argv[2];
-          const runtimeDir = path.join('runtimes', fs.readFileSync('RUNTIME_VERSION', 'utf8').trim());
+          const runtimeDir = path.join(repo, 'runtimes', fs.readFileSync(path.join(repo, 'RUNTIME_VERSION'), 'utf8').trim());
           const result = exportNative(project, 'windows', { runtimeDir });
           console.log(result.executable);
           console.log(path.join(result.directory, result.name + '-setup.exe'));
