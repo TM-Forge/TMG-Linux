@@ -31,6 +31,8 @@ TMG-Linux รวมเซิร์ฟเวอร์โปรเจกต์ Nod
 
 `install.sh` ติดตั้ง desktop entry ไว้ที่ `~/.local/share/applications/tmg.desktop` (พร้อมไอคอนใน `~/.local/share/icons/hicolor/scalable/apps/tmg.svg`) โดยชี้ `Exec` มาที่ตำแหน่งที่ติดตั้งจริง ทำให้ค้นหาเจอในเมนูแอป (Super)
 
+`install.sh` ยังติดตั้ง Node.js ล่าสุดผ่าน `dnf install -y nodejs` ให้ด้วย (ต้องยืนยันสิทธิ์ผู้ดูแลระบบ)
+
 ตัว launcher จะเริ่มเซิร์ฟเวอร์ Node รอ `/api/health` แล้วเปิดหน้าต่าง TMA ด้วย `--app-id TMG --size 1280x720 --open-url`
 
 ## build บน GitHub
