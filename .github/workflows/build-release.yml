@@ -7,6 +7,72 @@ permissions:
   contents: write
 
 jobs:
+  windows-setup-test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout TMG-Linux
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Fetch TMR templates
+        shell: bash
+        run: ./scripts/fetch_tmr.sh
+
+      - name: Export and install a Windows game with setup.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path $env:RUNNER_TEMP 'tmg-win-setup-ci'
+          if (Test-Path -LiteralPath $work) { Remove-Item -Recurse -Force -LiteralPath $work }
+          $project = Join-Path $work 'project'
+          New-Item -ItemType Directory -Force -Path $project | Out-Null
+          Set-Content -LiteralPath (Join-Path $project '.tmeconfig') -Encoding utf8 -Value '{"native":{"title":"CI Win Game","studioName":"Studio Name","appId":"com.example.ciwingame","versionName":"1.0.0","versionCode":1}}'
+          Set-Content -LiteralPath (Join-Path $project 'game.tsl') -Encoding utf8 -Value @'
+          function update(dt):
+            pass
+          function draw():
+            rect(0, 0, 10, 10, "#ff8c00")
+          setGame({update: update, draw: draw})
+          '@
+          $exporter = Join-Path $work 'export.cjs'
+          @'
+          const fs = require('fs');
+          const path = require('path');
+          const { exportNative } = require('./server/native/export');
+          const project = process.argv[2];
+          const runtimeDir = path.join('runtimes', fs.readFileSync('RUNTIME_VERSION', 'utf8').trim());
+          const result = exportNative(project, 'windows', { runtimeDir });
+          console.log(result.executable);
+          console.log(path.join(result.directory, result.name + '-setup.exe'));
+          '@ | Set-Content -LiteralPath $exporter -Encoding utf8
+          $outputs = & node $exporter $project
+          if ($LASTEXITCODE -ne 0) { throw "native export failed ($LASTEXITCODE)" }
+          $runnable = ($outputs | Select-Object -First 1).Trim()
+          $setup = ($outputs | Select-Object -Last 1).Trim()
+          if (-not (Test-Path -LiteralPath $runnable)) { throw "runnable exe missing: $runnable" }
+          if (-not (Test-Path -LiteralPath $setup)) { throw "setup exe missing: $setup" }
+          $folder = Split-Path -Parent $runnable
+          foreach ($removed in @('setup.ps1', 'setup.bat', 'install.bat')) {
+            if (Test-Path -LiteralPath (Join-Path $folder $removed)) { throw "$removed should not be in the export" }
+          }
+          $profileDir = Join-Path $work 'profile'
+          New-Item -ItemType Directory -Force -Path $profileDir | Out-Null
+          Remove-Item Env:TMFORGE_GAMES_ROOT -ErrorAction SilentlyContinue
+          $env:USERPROFILE = $profileDir
+          $proc = Start-Process -FilePath $setup -ArgumentList '/S', '/no-shortcuts' -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "setup.exe failed ($($proc.ExitCode))" }
+          $installed = Join-Path $profileDir 'Studio Name\project\project.exe'
+          if (-not (Test-Path -LiteralPath $installed)) { throw "installed exe missing: $installed" }
+          $hashExport = (Get-FileHash -Algorithm SHA256 -LiteralPath $runnable).Hash
+          $hashInstalled = (Get-FileHash -Algorithm SHA256 -LiteralPath $installed).Hash
+          if ($hashExport -ne $hashInstalled) { throw 'installed executable differs from exported executable' }
+          Remove-Item -Recurse -Force -LiteralPath $work
+
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

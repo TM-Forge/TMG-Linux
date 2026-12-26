@@ -52,10 +52,10 @@ Outputs go to separate folders so the TMA exports (`exports/<name>-linux`,
   `~/.local/share/applications/<appId>.desktop` (plus an icon in
   `~/.local/share/icons/hicolor/256x256/apps/`) so it appears in the Super /
   application menu; `icon.png` is included when an app icon is configured
-- `exports/<name>-windows-native/install.bat`, `setup.bat`, `setup.ps1` — install
-  the game to `%USERPROFILE%\<Studio Name>\<name>` and create Desktop + Start
-  Menu shortcuts
-- `exports/<name>-windows-native/<name>.exe` — single PE executable
+- `exports/<name>-windows-native/<name>.exe` — runnable single PE executable
+- `exports/<name>-windows-native/<name>-setup.exe` — setup installer (installs
+  to `%USERPROFILE%\<Studio Name>\<name>` and creates Desktop + Start Menu
+  shortcuts; supports `/S [/no-shortcuts]`)
 - `exports/<name>-android-native/<name>.apk` — signed APK
 
 The existing TMA Windows/Linux exports and Export HTML remain available.
@@ -93,7 +93,9 @@ Android requires API 26+ and a Vulkan-capable device.
   TSLB entry. The runtime executable gets the pack and a 24-byte
   `TMRPK1\0\0` footer appended. A root `icon.png` (or `native.icon`) is packed
   as the runtime icon; Windows exports add a PE `.rsrc` section with
-  `VS_VERSION_INFO` (title/version) and the launcher icon resource; Android
+  `VS_VERSION_INFO` (title/version) and the launcher icon resource, and build
+  `<name>-setup.exe` from the `tmr-windows-setup.exe` stub by appending the
+  game executable, a config block and a 48-byte `TMRSU001` footer; Android
   exports patch the binary AXML manifest, replace
   `res/mipmap-*/ic_launcher.png`, and align `.so` files to 16 KB.
 - Sound Tool microphone capture uses the local Node server with PipeWire/PulseAudio

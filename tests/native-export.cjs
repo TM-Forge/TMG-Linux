@@ -23,6 +23,7 @@ const FONT_DIR = path.join(__dirname, '..', 'TME', 'tme', 'templates', 'web', '_
 const RUNTIME_DIR = process.env.TMR_RUNTIME_DIR || '';
 const LINUX_RUNTIME_BIN = process.env.TMR_LINUX_BIN || (RUNTIME_DIR ? path.join(RUNTIME_DIR, 'tmr-linux') : '');
 const WINDOWS_RUNTIME_BIN = process.env.TMR_WINDOWS_BIN || (RUNTIME_DIR ? path.join(RUNTIME_DIR, 'tmr-windows.exe') : '');
+const WINDOWS_SETUP_BIN = process.env.TMR_WINDOWS_SETUP_BIN || (WINDOWS_RUNTIME_BIN ? path.join(path.dirname(WINDOWS_RUNTIME_BIN), 'tmr-windows-setup.exe') : '');
 
 function makePng(width, height, rgba) {
   // Minimal RGBA8 PNG writer for test fixtures.
@@ -123,6 +124,23 @@ function makeProject(extraFiles = {}) {
     fs.writeFileSync(full, data);
   }
   return dir;
+}
+
+function extractSetupPackage(file) {
+  const buf = fs.readFileSync(file);
+  const footer = buf.subarray(buf.length - 48);
+  assert.equal(footer.subarray(0, 8).toString('ascii'), 'TMRSU001');
+  const payloadOffset = Number(footer.readBigUInt64LE(8));
+  const payloadSize = Number(footer.readBigUInt64LE(16));
+  const configOffset = Number(footer.readBigUInt64LE(24));
+  const configSize = Number(footer.readBigUInt64LE(32));
+  assert.ok(payloadOffset + payloadSize <= buf.length);
+  assert.ok(configOffset + configSize <= buf.length);
+  return {
+    buf,
+    payload: buf.subarray(payloadOffset, payloadOffset + payloadSize),
+    config: buf.subarray(configOffset, configOffset + configSize).toString('utf8'),
+  };
 }
 
 function extractPackFromExecutable(file) {
@@ -260,6 +278,7 @@ test('native export writes single-file Linux and Windows executables with pack f
   try {
     fs.writeFileSync(path.join(runtimeDir, 'tmr-linux'), Buffer.from('ELFTEST-BINARY\0\0\0'));
     fs.writeFileSync(path.join(runtimeDir, 'tmr-windows.exe'), makeFakePe());
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-windows-setup.exe'), makeFakePe());
     const linux = exportNative(dir, 'linux', { runtimeDir, fontDir: FONT_DIR });
     const win = exportNative(dir, 'windows', { runtimeDir, fontDir: FONT_DIR, config: {} });
     assert.equal(path.basename(linux.directory), path.basename(dir) + '-linux-native');
@@ -341,6 +360,7 @@ if (fs.existsSync(WINDOWS_RUNTIME_BIN)) {
   const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-win-res-'));
   try {
     fs.writeFileSync(path.join(runtimeDir, 'tmr-windows.exe'), makeFakePe());
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-windows-setup.exe'), makeFakePe());
     fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({ native: { title: 'PE Game', appId: 'com.example.pegame', versionName: '2.3.4', versionCode: 4, icon: 'icon.png' } }));
     const win = exportNative(dir, 'windows', { runtimeDir, fontDir: FONT_DIR });
     const buf = fs.readFileSync(win.executable);
@@ -357,6 +377,7 @@ test('Windows export embeds the real PE template with pack footer', () => {
     const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-win-rt-'));
     try {
       fs.copyFileSync(WINDOWS_RUNTIME_BIN, path.join(runtimeDir, 'tmr-windows.exe'));
+      if (fs.existsSync(WINDOWS_SETUP_BIN)) fs.copyFileSync(WINDOWS_SETUP_BIN, path.join(runtimeDir, 'tmr-windows-setup.exe'));
       const win = exportNative(dir, 'windows', { runtimeDir, fontDir: FONT_DIR });
       const buf = fs.readFileSync(win.executable);
       assert.equal(buf.subarray(0, 2).toString('ascii'), 'MZ');
@@ -436,8 +457,8 @@ test('Linux native export includes install.sh for Super menu desktop entry and i
   }
 });
 
-test('Windows native export writes setup scripts installing under Studio Name', () => {
-  const dir = makeProject();
+test('Windows native export writes runnable exe and setup exe installing under Studio Name', () => {
+  const dir = makeProject({ 'icon.png': makePng(8, 8, Buffer.alloc(8 * 8 * 4, 255)) });
   const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-win-setup-rt-'));
   try {
     fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({
@@ -445,20 +466,24 @@ test('Windows native export writes setup scripts installing under Studio Name', 
       native: { title: 'Win Setup Game', studioName: 'My Studio', appId: 'com.example.winsetup', width: 640, height: 480 },
     }));
     fs.writeFileSync(path.join(runtimeDir, 'tmr-windows.exe'), makeFakePe());
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-windows-setup.exe'), makeFakePe());
     const win = exportNative(dir, 'windows', { runtimeDir, fontDir: FONT_DIR });
     assert.equal(win.config.studioName, 'My Studio');
+    assert.ok(fs.existsSync(path.join(win.directory, win.name + '.exe')));
+    const setupPath = path.join(win.directory, win.name + '-setup.exe');
+    assert.ok(fs.existsSync(setupPath), 'setup exe exists');
     for (const file of ['install.bat', 'setup.bat', 'setup.ps1']) {
-      assert.ok(fs.existsSync(path.join(win.directory, file)), file + ' exists');
+      assert.equal(fs.existsSync(path.join(win.directory, file)), false, file + ' is not emitted');
     }
-    const ps1 = fs.readFileSync(path.join(win.directory, 'setup.ps1'), 'utf8');
-    assert.match(ps1, /\$StudioName = 'My Studio'/);
-    assert.match(ps1, /\$AppTitle = 'Win Setup Game'/);
-    assert.match(ps1, /Join-Path \$env:USERPROFILE \$StudioName/);
-    assert.match(ps1, /TMFORGE_GAMES_ROOT/);
-    const bat = fs.readFileSync(path.join(win.directory, 'install.bat'), 'utf8');
-    assert.match(bat, /setup\.ps1/);
-    const setupBat = fs.readFileSync(path.join(win.directory, 'setup.bat'), 'utf8');
-    assert.match(setupBat, /install\.bat/);
+    const parsed = extractSetupPackage(setupPath);
+    assert.ok(parsed.payload.equals(fs.readFileSync(win.executable)), 'embedded payload is the runnable game exe');
+    assert.match(parsed.config, /^studioName=My Studio$/m);
+    assert.match(parsed.config, new RegExp('^name=' + win.name + '$', 'm'));
+    assert.match(parsed.config, /^title=Win Setup Game$/m);
+    assert.match(parsed.config, new RegExp('^exeName=' + win.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\.exe$', 'm'));
+    assert.match(parsed.config, /^appId=com\.example\.winsetup$/m);
+    assert.ok(parsed.buf.includes(Buffer.from('.rsrc', 'ascii')), 'setup exe has PE resources');
+    assert.ok(parsed.buf.includes(Buffer.from('Win Setup Game Setup', 'utf16le')));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(runtimeDir, { recursive: true, force: true }); }
 });
 
@@ -471,6 +496,7 @@ test('project root icon.png is auto-detected for Linux and Windows native export
     assert.equal(cfg.icon, 'icon.png');
     fs.writeFileSync(path.join(runtimeDir, 'tmr-linux'), Buffer.from('ELFTEST-BINARY\0\0\0'));
     fs.writeFileSync(path.join(runtimeDir, 'tmr-windows.exe'), makeFakePe());
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-windows-setup.exe'), makeFakePe());
     const linux = exportNative(dir, 'linux', { runtimeDir, fontDir: FONT_DIR });
     assert.equal(linux.config.icon, 'icon.png');
     const pack = tmpk.readTmpk(extractPackFromExecutable(linux.executable));

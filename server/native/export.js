@@ -185,35 +185,46 @@ function buildLinuxInstallScript({ name, title, appId, execName, hasIcon, studio
   return script;
 }
 
-function buildWindowsSetupScript({ name, title, appId, execName, studioName }) {
-  const templatePath = path.join(__dirname, 'windows-install.ps1');
-  let script = fs.readFileSync(templatePath, 'utf8');
-  const replacements = {
-    '@APP_NAME@': powershellQuote(name),
-    '@APP_TITLE@': powershellQuote(String(title || name).replace(/[\r\n]+/g, ' ')),
-    '@APP_ID@': powershellQuote(appId),
-    '@EXEC_NAME@': powershellQuote(execName),
-    '@STUDIO_NAME@': powershellQuote(studioName || DEFAULT_STUDIO_NAME),
-  };
-  for (const [token, value] of Object.entries(replacements)) script = script.split(token).join(value);
-  return script;
+const SETUP_MAGIC = Buffer.from('TMRSU001', 'ascii');
+const SETUP_FOOTER_SIZE = 48;
+
+function buildWindowsSetupExe({ stub, gameExe, config, name, fileName, iconBuffer }) {
+  let base = stub;
+  try {
+    base = pe.addResources(stub, {
+      title: `${config.title || name} Setup`,
+      versionName: config.versionName,
+      fileName: `${name}-setup.exe`,
+      iconPng: iconBuffer || null,
+    });
+  } catch (err) {
+    // Older/small stubs may not have room for a new section; the appended
+    // payload footer still works without the extra resources.
+  }
+  const sanitize = (value) => String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
+  const configText = [
+    'studioName=' + sanitize(config.studioName || DEFAULT_STUDIO_NAME),
+    'name=' + sanitize(name),
+    'title=' + sanitize(config.title || name),
+    'exeName=' + sanitize(fileName),
+    'appId=' + sanitize(config.appId || ''),
+    '',
+  ].join('\n');
+  const configBuf = Buffer.from(configText, 'utf8');
+  const payloadOffset = (base.length + 7) & ~7;
+  const configOffset = (payloadOffset + gameExe.length + 7) & ~7;
+  const footerOffset = configOffset + configBuf.length;
+  const out = Buffer.alloc(footerOffset + SETUP_FOOTER_SIZE);
+  base.copy(out, 0);
+  gameExe.copy(out, payloadOffset);
+  configBuf.copy(out, configOffset);
+  SETUP_MAGIC.copy(out, footerOffset);
+  out.writeBigUInt64LE(BigInt(payloadOffset), footerOffset + 8);
+  out.writeBigUInt64LE(BigInt(gameExe.length), footerOffset + 16);
+  out.writeBigUInt64LE(BigInt(configOffset), footerOffset + 24);
+  out.writeBigUInt64LE(BigInt(configBuf.length), footerOffset + 32);
+  return out;
 }
-
-const WINDOWS_INSTALL_BAT = [
-  '@echo off',
-  'setlocal',
-  'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0setup.ps1" %*',
-  'exit /b %errorlevel%',
-  '',
-].join('\r\n');
-
-const WINDOWS_SETUP_BAT = [
-  '@echo off',
-  'setlocal',
-  'call "%~dp0install.bat" %*',
-  'exit /b %errorlevel%',
-  '',
-].join('\r\n');
 
 function writeEmbeddedPack(binary, pack) {
   const aligned = (binary.length + 7) & ~7;
@@ -309,17 +320,24 @@ function exportNative(projectPath, platform, options = {}) {
       fs.chmodSync(installPath, 0o755);
       log(`Wrote install.sh (installs to ~/${config.studioName}/${name})`);
     } else {
-      const setupScript = buildWindowsSetupScript({
+      const setupTemplatePath = options.setupTemplatePath
+        ? path.resolve(options.setupTemplatePath)
+        : path.join(runtimeDir, 'tmr-windows-setup.exe');
+      if (!fs.existsSync(setupTemplatePath)) {
+        throw new Error(`Windows setup template is missing: ${setupTemplatePath}. Run scripts/fetch_tmr.sh to fetch TMR ${readRuntimeVersion(root) || ''}, or set TMR_RUNTIME_DIR.`);
+      }
+      const iconBuffer = config.icon ? fs.readFileSync(path.resolve(project, config.icon)) : null;
+      const setupExe = buildWindowsSetupExe({
+        stub: fs.readFileSync(setupTemplatePath),
+        gameExe: output,
+        config,
         name,
-        title: config.title,
-        appId: config.appId,
-        execName: fileName,
-        studioName: config.studioName,
+        fileName,
+        iconBuffer,
       });
-      fs.writeFileSync(path.join(outDir, 'setup.ps1'), setupScript);
-      fs.writeFileSync(path.join(outDir, 'install.bat'), WINDOWS_INSTALL_BAT);
-      fs.writeFileSync(path.join(outDir, 'setup.bat'), WINDOWS_SETUP_BAT);
-      log(`Wrote Windows setup scripts (installs to %USERPROFILE%\\${config.studioName}\\${name})`);
+      const setupName = `${name}-setup.exe`;
+      fs.writeFileSync(path.join(outDir, setupName), setupExe);
+      log(`Wrote ${setupName} (installs to %USERPROFILE%\\${config.studioName}\\${name})`);
     }
     log(`Embedded ${platform} runtime and game pack`);
     return {
@@ -343,4 +361,5 @@ function exportNative(projectPath, platform, options = {}) {
 module.exports = {
   exportNative, loadNativeConfig, validateNativeSettings, resolveRuntimeDir, readRuntimeVersion,
   writeEmbeddedPack, FOOTER_MAGIC, FOOTER_SIZE, DEFAULT_STUDIO_NAME,
+  buildWindowsSetupExe, SETUP_MAGIC, SETUP_FOOTER_SIZE,
 };

@@ -9,7 +9,7 @@ DEST="$ROOT/runtimes/$VERSION"
 BASE="${TMR_RELEASE_BASE:-https://github.com/TM-Forge/TMG-Runtime/releases/download/v$VERSION}"
 mkdir -p "$DEST"
 
-ASSETS=(tmr-linux tmr-windows.exe tmr-android-template.apk tmr-manifest.json)
+ASSETS=(tmr-linux tmr-windows.exe tmr-windows-setup.exe tmr-android-template.apk tmr-manifest.json)
 # Manifest and all templates must exist for a complete native export; allow
 # callers to opt out of the manifest check if needed.
 for asset in "${ASSETS[@]}"; do
