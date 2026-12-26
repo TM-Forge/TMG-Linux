@@ -23,6 +23,15 @@ jobs:
         shell: bash
         run: ./scripts/fetch_tmr.sh
 
+      - name: Bake Kanit PNG font atlas
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $venv = Join-Path $env:RUNNER_TEMP 'fontenv'
+          python -m venv $venv
+          & (Join-Path $venv 'Scripts\python.exe') -m pip install --quiet -r tools/requirements.txt
+          & (Join-Path $venv 'Scripts\python.exe') tools/bake_font.py
+
       - name: Export and install a Windows game with setup.exe
         shell: pwsh
         run: |
