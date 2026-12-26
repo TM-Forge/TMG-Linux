@@ -20,6 +20,7 @@ test('Open, New and restored projects hold the full loading bar for 500ms; Docs 
   try{
     browser=await launchChromium(process.env.TMG_CHROMIUM);page=await browser.page();
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:850,deviceScaleFactor:1,mobile:false});
+    await page.send('Emulation.setTouchEmulationEnabled',{enabled:false});
     await page.send('Page.addScriptToEvaluateOnNewDocument',{source:`
       window.loadingRecords=[];let active;
       new MutationObserver(()=>{
@@ -31,6 +32,19 @@ test('Open, New and restored projects hold the full loading bar for 500ms; Docs 
     `});
     await page.send('Page.navigate',{url:origin+'/'});
     await page.waitFor(`typeof openProjectDialog==='function' && !document.getElementById('creating-overlay')`);
+    // Open/New modal close X is a 1:1 square whose whole box changes background on hover.
+    for (const opener of ['openProjectDialog()','showNewProjectModal()']) {
+      await page.evaluate(opener);
+      const button = await page.evaluate(`(()=>{const b=document.querySelector('.modal-close');const r=b.getBoundingClientRect();const s=getComputedStyle(b);return {w:r.width,h:r.height,x:r.x+r.width/2,y:r.y+r.height/2,display:s.display,bg:s.backgroundColor};})()`);
+      assert.equal(button.w, button.h, opener+' close X is square: '+JSON.stringify(button));
+      assert.ok(button.w >= 24 && (button.display === 'flex' || button.display === 'inline-flex'), opener+' close X has a real square hit box: '+button.display);
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: button.x, y: button.y });
+      const hoverBg = await page.evaluate(`getComputedStyle(document.querySelector('.modal-close')).backgroundColor`);
+      assert.notEqual(hoverBg, button.bg, opener+' close X background changes on hover');
+      assert.equal(hoverBg, 'rgb(55, 55, 61)', opener+' close X hover uses the active theme background');
+      await page.evaluate(`document.querySelector('.modal-close').click()`);
+      assert.equal(await page.evaluate(`document.querySelectorAll('.modal-close').length`), 0, opener+' close X closes the modal');
+    }
     await page.evaluate(`openProjectDialog()`);
     await page.evaluate(`document.getElementById('open-project-path').value=${JSON.stringify(project)};document.getElementById('open-project-btn').click()`);
     await page.waitFor(`loadingRecords.length===1`);

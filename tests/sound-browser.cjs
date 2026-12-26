@@ -60,6 +60,28 @@ writeBlock();
     await page.waitFor(`document.querySelectorAll('#micSourceSelect option').length>0 && document.getElementById('micSourceSelect').value==='fake-mic'`);
     assert.equal(await page.evaluate(`document.querySelector('#micSourceSelect option').textContent`), 'Fake Microphone');
     assert.equal(await page.evaluate(`document.querySelectorAll('#presetSelect option').length`), 131, 'GM 1-120 + 11 Chinese instruments');
+    // Every select is replaced by the studio-styled custom dropdown while the
+    // native select stays hidden as the source of truth.
+    assert.equal(await page.evaluate(`['presetSelect','micSourceSelect','clipSelect','snapSelect'].every(function(id){var s=document.getElementById(id);var wrap=s&&s.closest('.cselect');var btn=wrap&&wrap.querySelector('.cselect-btn');return !!s&&!!wrap&&!!btn&&btn.dataset.selectId===id&&getComputedStyle(s).display==='none';})`), true, 'all selects use custom dropdowns');
+    assert.equal(await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="micSourceSelect"] .cselect-text').textContent`), 'Fake Microphone');
+    assert.equal(await page.evaluate(`document.getElementById('paneInstrument').hidden===false && document.getElementById('paneClips').hidden===true`), true, 'inspector opens on the instrument tab');
+    // Open the custom preset dropdown and choose an option by clicking it.
+    await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="presetSelect"]').click()`);
+    await page.waitFor(`document.querySelector('.cselect-list') && document.querySelectorAll('.cselect-list .cselect-opt').length===131`);
+    assert.equal(await page.evaluate(`document.querySelector('.cselect-list .cselect-group').textContent`), 'General MIDI 1–120 (no SoundFont)');
+    await page.evaluate(`Array.from(document.querySelectorAll('.cselect-list .cselect-opt')).find(el=>el.textContent.startsWith('Erhu')).click()`);
+    await page.waitFor(`document.getElementById('presetSelect').value==='erhu'`);
+    assert.equal(await page.evaluate(`window.TmgSoundApp.currentInstrumentParams().engine`), 'bowed');
+    assert.match(await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="presetSelect"] .cselect-text').textContent`), /^Erhu/);
+    assert.equal(await page.evaluate(`document.querySelector('.cselect-list')===null`), true, 'choosing closes the dropdown');
+    // Snap dropdown is custom too and syncs to the hidden native select.
+    await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="snapSelect"]').click()`);
+    await page.waitFor(`document.querySelectorAll('.cselect-list .cselect-opt').length===5`);
+    await page.evaluate(`Array.from(document.querySelectorAll('.cselect-list .cselect-opt')).find(el=>el.textContent==='1/4').click()`);
+    assert.equal(await page.evaluate(`document.getElementById('snapSelect').value`), '1', 'custom snap selection updates the native value');
+    assert.equal(await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="snapSelect"] .cselect-text').textContent`), '1/4');
+    await page.evaluate(`(()=>{const s=document.getElementById('snapSelect'); s.value='0.5'; s.dispatchEvent(new Event('change'));})()`);
+    assert.equal(await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="snapSelect"] .cselect-text').textContent`), '1/8');
     // Add notes through the piano roll API and verify persistence + rendering.
     await page.evaluate(`window.TmgSoundApp.addNote(60, 0, 1, 0.9); window.TmgSoundApp.addNote(64, 1, 1, 0.8); window.TmgSoundApp.addNote(67, 2, 2, 0.85); window.TmgSoundApp.renderAll();`);
     assert.equal(await page.evaluate(`window.TmgSoundApp.getActiveTrack().notes.length`), 3);
@@ -71,8 +93,16 @@ writeBlock();
     const audioState = await page.evaluate(`document.getElementById('audioState').textContent`);
     assert.match(audioState, /AudioWorklet/);
     await page.evaluate(`window.TmgSoundApp.liveNoteOn(60, 0.7); window.TmgSoundApp.liveNoteOff(60); window.TmgSoundApp.panicAll();`);
+    // Subtractive instruments get a custom waveform dropdown too.
+    await page.evaluate(`(()=>{const s=document.getElementById('presetSelect'); s.value='gm-21'; s.dispatchEvent(new Event('change'));})()`);
+    await page.waitFor(`document.querySelector('#synthControls .cselect-btn') && document.querySelector('#synthControls .cselect-text')?.textContent==='square'`);
+    await page.evaluate(`document.querySelector('#synthControls .cselect-btn').click()`);
+    await page.waitFor(`document.querySelectorAll('.cselect-list .cselect-opt').length===4`);
+    await page.evaluate(`Array.from(document.querySelectorAll('.cselect-list .cselect-opt')).find(el=>el.textContent==='sine').click()`);
+    await page.waitFor(`window.TmgSoundApp.getActiveTrack().params.waveform==='sine'`);
+    assert.equal(await page.evaluate(`document.querySelector('#synthControls .cselect-text').textContent`), 'sine');
     // Select a Chinese instrument and a custom preset.
-    await page.evaluate(`const s=document.getElementById('presetSelect'); s.value='erhu'; s.dispatchEvent(new Event('change'));`);
+    await page.evaluate(`(()=>{const s=document.getElementById('presetSelect'); s.value='erhu'; s.dispatchEvent(new Event('change'));})()`);
     assert.equal(await page.evaluate(`window.TmgSoundApp.currentInstrumentParams().engine`), 'bowed');
     await page.evaluate(`document.getElementById('customPresetName').value='My Erhu'; document.getElementById('savePresetBtn').click();`);
     assert.ok(await page.evaluate(`window.TmgSoundApp.getActiveTrack().presetId.startsWith('custom:')`));
@@ -83,6 +113,9 @@ writeBlock();
     await page.evaluate(`window.TmgSoundApp.state.song.tracks[0].volume=0.6; window.TmgSoundApp.state.song.tracks[0].pan=-0.3; window.TmgSoundApp.renderAll();`);
     assert.equal(await page.evaluate(`window.TmgSoundApp.getSong().tracks[0].volume`), 0.6);
     // Record a short clip through the Node native capture service (pactl/parec, like TMS).
+    await page.evaluate(`document.querySelector('.inspector-tab[data-tab="clips"]').click()`);
+    assert.equal(await page.evaluate(`document.getElementById('paneClips').hidden===false && document.getElementById('paneInstrument').hidden===true`), true, 'inspector switches to clips and recording');
+    assert.equal(await page.evaluate(`document.getElementById('denoiseWarning').hidden`), true, 'voice denoise warning starts hidden');
     await page.evaluate(`document.getElementById('countInBeats').value='0'; document.getElementById('recordBtn').click();`);
     await page.waitFor(`window.TmgSoundApp.state.audio.recording.active===true`);
     await page.evaluate(`new Promise(r=>setTimeout(r,350))`);
@@ -121,7 +154,9 @@ writeBlock();
     const rawBefore = fs.readFileSync(path.join(project, clipMeta.path));
     await page.evaluate(`document.getElementById('clipDenoise').checked=true; document.getElementById('clipDenoise').dispatchEvent(new Event('change'));`);
     await page.waitFor(`window.TmgSoundApp.selectedClip().denoise===true`);
+    assert.equal(await page.evaluate(`document.getElementById('denoiseWarning').hidden`), false, 'voice denoise warning appears when denoise is enabled');
     assert.ok(fs.readFileSync(path.join(project, clipMeta.path)).equals(rawBefore), 'raw clip is preserved when denoise toggles');
+    assert.equal(await page.evaluate(`document.getElementById('clipGainValue').textContent`), '1.00');
     await page.evaluate(`document.getElementById('exportClipBtn').click()`);
     await page.waitFor(`!!document.getElementById('tmg-save-name')`);
     assert.equal(await page.evaluate(`document.getElementById('tmg-save-name').value`), 'Test-Clip.wav');

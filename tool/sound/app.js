@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Owner: Time And Time Studio
 import { openProjectState } from '../shared/project-state.js';
+import { bindMenus } from '../shared/menus.js';
 import { VoiceDenoiser } from './voice-denoiser.js';
 
 const Core = window.TmgSoundCore;
@@ -579,13 +580,14 @@ function renderSynthControls() {
     row.className = 'control-row';
     const lab = document.createElement('label'); lab.textContent = 'Waveform';
     const sel = document.createElement('select');
+    sel.setAttribute('aria-label', 'Waveform');
     for (const w of ['saw', 'square', 'triangle', 'sine']) {
       const opt = document.createElement('option'); opt.value = w; opt.textContent = w;
       if ((track.params.waveform || effective.waveform) === w) opt.selected = true;
       sel.appendChild(opt);
     }
     sel.onchange = () => { track.params.waveform = sel.value; markDirty(); };
-    row.append(lab, sel);
+    row.append(lab, enhanceSelect(sel));
     box.appendChild(row);
   }
 }
@@ -618,6 +620,7 @@ function renderPresetSelect() {
   sel.value = activeTrack().presetId;
   if (sel.value !== activeTrack().presetId) {
     // Preset id was removed; fall back to GM piano.
+    activeTrack().presetId = 'gm-1';
     sel.value = 'gm-1';
   }
 }
@@ -699,13 +702,25 @@ function renderClipSelect() {
   drawClipWaveform();
 }
 
+function syncClipRangeValues() {
+  const gain = $('clipGain');
+  const pan = $('clipPan');
+  if (gain && $('clipGainValue')) $('clipGainValue').textContent = Number(gain.value).toFixed(2);
+  if (pan && $('clipPanValue')) $('clipPanValue').textContent = Number(pan.value).toFixed(2);
+}
+
 function updateClipControls() {
   const clip = state.song.clips.find(c => c.id === state.selectedClipId);
   const disabled = !clip;
   for (const id of ['clipStartBeat', 'clipOffset', 'clipDuration', 'clipGain', 'clipFadeIn', 'clipFadeOut', 'clipPan', 'clipDenoise']) {
     $(id).disabled = disabled;
   }
-  if (!clip) return;
+  if (!clip) {
+    $('clipDenoise').checked = false;
+    syncClipRangeValues();
+    syncDenoiseWarning();
+    return;
+  }
   if (document.activeElement !== $('clipStartBeat')) $('clipStartBeat').value = clip.startBeat;
   if (document.activeElement !== $('clipOffset')) $('clipOffset').value = clip.offsetSec;
   if (document.activeElement !== $('clipDuration')) $('clipDuration').value = clip.durationSec;
@@ -714,6 +729,8 @@ function updateClipControls() {
   if (document.activeElement !== $('clipFadeOut')) $('clipFadeOut').value = clip.fadeOut;
   if (document.activeElement !== $('clipPan')) $('clipPan').value = clip.pan;
   $('clipDenoise').checked = !!clip.denoise;
+  syncClipRangeValues();
+  syncDenoiseWarning();
 }
 
 function applyClipControls() {
@@ -1385,9 +1402,221 @@ function renderPianoKeys() {
   for (let s = 0; s < semitones; s++) if (isBlackKey(baseMidi + s)) addKey(s, true);
 }
 
+// --------------------------- Custom controls ------------------------------
+// Native selects stay in the DOM (hidden) as the source of truth so existing
+// reading/writing of .value and "change" listeners keeps working, while the
+// visible control is the studio-styled square trigger + fixed popup list.
+function enhanceSelect(select) {
+  if (select._cselect) return select._cselect.wrap;
+  const wrap = document.createElement('span');
+  wrap.className = 'cselect';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'cselect-btn';
+  btn.setAttribute('aria-haspopup', 'listbox');
+  btn.setAttribute('aria-expanded', 'false');
+  if (select.id) btn.dataset.selectId = select.id;
+  const ariaLabel = select.getAttribute('aria-label');
+  if (ariaLabel) btn.setAttribute('aria-label', ariaLabel);
+  const text = document.createElement('span');
+  text.className = 'cselect-text';
+  btn.appendChild(text);
+  if (select.parentNode) select.parentNode.insertBefore(wrap, select);
+  wrap.appendChild(btn);
+  wrap.appendChild(select);
+  select.style.display = 'none';
+  select.setAttribute('tabindex', '-1');
+  select.setAttribute('aria-hidden', 'true');
+
+  const nativeValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+  function syncLabel() {
+    const opt = select.options[select.selectedIndex];
+    text.textContent = opt ? opt.textContent : (select.dataset.placeholder || '—');
+    btn.disabled = !!select.disabled;
+  }
+  Object.defineProperty(select, 'value', {
+    configurable: true,
+    get() { return nativeValue.get.call(select); },
+    set(v) { nativeValue.set.call(select, v); syncLabel(); },
+  });
+  select.addEventListener('change', syncLabel);
+  new MutationObserver(syncLabel).observe(select, {
+    childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled'],
+  });
+  syncLabel();
+
+  let list = null;
+  let items = [];
+  let focusIndex = -1;
+  const ui = { wrap, btn, list: null };
+  select._cselect = ui;
+
+  function buildList() {
+    list = document.createElement('div');
+    list.className = 'cselect-list';
+    list.setAttribute('role', 'listbox');
+    if (ariaLabel) list.setAttribute('aria-label', ariaLabel);
+    items = [];
+    const addOption = (opt) => {
+      const el = document.createElement('div');
+      el.className = 'cselect-opt' + (opt.selected ? ' selected' : '') + (opt.disabled ? ' disabled' : '');
+      el.setAttribute('role', 'option');
+      if (opt.selected) el.setAttribute('aria-selected', 'true');
+      if (opt.disabled) el.setAttribute('aria-disabled', 'true');
+      el.textContent = opt.textContent;
+      el.addEventListener('pointerdown', (e) => e.preventDefault());
+      el.addEventListener('click', () => {
+        if (opt.disabled) return;
+        choose(opt);
+        close();
+        btn.focus();
+      });
+      items.push({ opt, el });
+      list.appendChild(el);
+    };
+    for (const child of Array.from(select.children)) {
+      if (child.tagName === 'OPTGROUP') {
+        const head = document.createElement('div');
+        head.className = 'cselect-group';
+        head.textContent = child.label;
+        list.appendChild(head);
+        for (const opt of Array.from(child.children)) if (opt.tagName === 'OPTION') addOption(opt);
+      } else if (child.tagName === 'OPTION') {
+        addOption(child);
+      }
+    }
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'cselect-group';
+      empty.textContent = 'No options';
+      list.appendChild(empty);
+    }
+  }
+  function choose(opt) {
+    const idx = Array.prototype.indexOf.call(select.options, opt);
+    if (idx < 0 || opt.disabled) return;
+    const changed = select.selectedIndex !== idx;
+    select.selectedIndex = idx;
+    syncLabel();
+    if (changed) select.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function paintFocus() {
+    if (!list) return;
+    items.forEach((item, i) => item.el.classList.toggle('focus', i === focusIndex));
+    if (items[focusIndex]) items[focusIndex].el.scrollIntoView({ block: 'nearest' });
+  }
+  function moveFocus(delta) {
+    if (!items.length) return;
+    let i = focusIndex;
+    for (let step = 0; step < items.length; step++) {
+      i = (i + delta + items.length) % items.length;
+      if (!items[i].opt.disabled) { focusIndex = i; paintFocus(); return; }
+    }
+  }
+  function position() {
+    if (!list) return;
+    const r = btn.getBoundingClientRect();
+    const margin = 6;
+    const below = window.innerHeight - r.bottom - margin;
+    const above = r.top - margin;
+    const space = Math.max(80, below >= above ? below : above);
+    list.style.maxHeight = Math.min(280, space) + 'px';
+    list.style.minWidth = r.width + 'px';
+    const lw = list.offsetWidth;
+    const lh = list.offsetHeight;
+    list.style.left = Math.max(4, Math.min(r.left, window.innerWidth - lw - 4)) + 'px';
+    const placeBelow = below >= lh || below >= above;
+    list.style.top = Math.max(4, placeBelow ? r.bottom + 1 : r.top - lh - 1) + 'px';
+  }
+  function onOutside(e) {
+    if (list && !list.contains(e.target) && !btn.contains(e.target)) close();
+  }
+  function onScroll(e) {
+    if (list && e.target instanceof Node && list.contains(e.target)) return;
+    close();
+  }
+  function close() {
+    if (!list) return;
+    list.remove();
+    list = null;
+    ui.list = null;
+    items = [];
+    btn.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', onOutside, true);
+    window.removeEventListener('resize', close);
+    window.removeEventListener('scroll', onScroll, true);
+  }
+  function open(focusOption) {
+    if (list || select.disabled) return;
+    buildList();
+    document.body.appendChild(list);
+    ui.list = list;
+    position();
+    focusIndex = items.findIndex(item => item.opt === select.options[select.selectedIndex]);
+    if (focusIndex < 0) focusIndex = items.findIndex(item => !item.opt.disabled);
+    if (focusOption) paintFocus();
+    else if (items[focusIndex]) items[focusIndex].el.scrollIntoView({ block: 'nearest' });
+    btn.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', onOutside, true);
+    window.addEventListener('resize', close);
+    window.addEventListener('scroll', onScroll, true);
+  }
+
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (list) close(); else open(false);
+  });
+  btn.addEventListener('focus', () => {
+    if (typeof select.onfocus === 'function') select.onfocus({ target: select });
+  });
+  btn.addEventListener('keydown', (e) => {
+    if (select.disabled) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!list) { open(true); return; }
+      moveFocus(e.key === 'ArrowDown' ? 1 : -1);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (list) {
+        const item = items[focusIndex];
+        if (item && !item.opt.disabled) choose(item.opt);
+        close();
+      } else {
+        open(true);
+      }
+    } else if (e.key === 'Escape' && list) {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    } else if (e.key === 'Tab') {
+      close();
+    }
+  });
+  return wrap;
+}
+
+function showInspectorTab(tab) {
+  document.querySelectorAll('.inspector-tab').forEach(btn => {
+    const active = btn.dataset.tab === tab;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  const showClips = tab === 'clips';
+  const instrument = $('paneInstrument');
+  const clips = $('paneClips');
+  if (instrument) instrument.hidden = showClips;
+  if (clips) clips.hidden = !showClips;
+}
+
+function syncDenoiseWarning() {
+  const on = !!($('denoiseToggle') && $('denoiseToggle').checked) || !!($('clipDenoise') && $('clipDenoise').checked);
+  const warning = $('denoiseWarning');
+  if (warning) warning.hidden = !on;
+}
+
 // ------------------------------- Rendering --------------------------------
 function renderAll() {
-  $('presetSelect').value = activeTrack().presetId;
   $('songNameLabel').textContent = state.song.name;
   $('tempoInput').value = state.song.tempo;
   $('loopToggle').checked = state.song.loop.enabled;
@@ -1443,9 +1672,7 @@ $('auditionBtn').onclick = async () => {
 };
 $('panicBtn').onclick = panicAll;
 
-for (const [id, action] of [['undo', undo], ['redo', redo], ['delete-note', deleteSelectedNote], ['clear-track', () => {
-  pushUndo(); activeTrack().notes = []; markDirty(); renderAll();
-}], ['duplicate-track', () => {
+function duplicateActiveTrack() {
   const src = activeTrack();
   pushUndo();
   const id = 'track-' + Date.now().toString(36);
@@ -1454,8 +1681,9 @@ for (const [id, action] of [['undo', undo], ['redo', redo], ['delete-note', dele
   copy.notes = copy.notes.map((n, i) => ({ ...n, id: id + '-n' + i }));
   state.song.tracks.push(copy);
   state.activeTrackId = id;
-  markDirty(); renderAll();
-}]]) void id;
+  markDirty();
+  renderAll();
+}
 
 $('addTrackBtn').onclick = () => {
   pushUndo();
@@ -1480,7 +1708,7 @@ function onMenuAction(act) {
     case 'new-song': newSong(); break;
     case 'open-song': openSongFile(); break;
     case 'save-song': saveSong(); break;
-    case 'import-wav': $('clipFileInput').click(); break;
+    case 'import-wav': showInspectorTab('clips'); $('clipFileInput').click(); break;
     case 'export-song': exportSongWav(); break;
     case 'export-clip': exportClipWav(); break;
     case 'export-project': exportSongWav(); break;
@@ -1488,32 +1716,19 @@ function onMenuAction(act) {
     case 'redo': redo(); break;
     case 'delete-note': deleteSelectedNote(); break;
     case 'clear-track': pushUndo(); activeTrack().notes = []; markDirty(); renderAll(); break;
-    case 'duplicate-track': $('duplicate-track')?.click?.(); {
-      const src = activeTrack();
-      pushUndo();
-      const id = 'track-' + Date.now().toString(36);
-      const copy = JSON.parse(JSON.stringify(src));
-      copy.id = id; copy.name = src.name + ' Copy';
-      state.song.tracks.push(copy);
-      state.activeTrackId = id;
-      markDirty(); renderAll();
-      break;
-    }
+    case 'duplicate-track': duplicateActiveTrack(); break;
   }
 }
-document.querySelectorAll('.menu-trigger').forEach(btn => {
-  btn.onclick = (e) => {
-    e.stopPropagation();
-    const menu = $( 'menu-' + btn.dataset.menu);
-    const wasOpen = menu && !menu.hidden;
-    document.querySelectorAll('.menu-pop').forEach(m => { m.hidden = true; });
-    if (menu) menu.hidden = wasOpen;
-  };
-});
+bindMenus();
 document.querySelectorAll('.menu-item').forEach(btn => {
-  btn.onclick = (e) => { e.stopPropagation(); document.querySelectorAll('.menu-pop').forEach(m => { m.hidden = true; }); onMenuAction(btn.dataset.act); };
+  btn.addEventListener('click', () => {
+    const act = btn.dataset.act;
+    if (act) onMenuAction(act);
+  });
 });
-document.addEventListener('click', () => document.querySelectorAll('.menu-pop').forEach(m => { m.hidden = true; }));
+document.querySelectorAll('.inspector-tab').forEach(btn => {
+  btn.addEventListener('click', () => showInspectorTab(btn.dataset.tab));
+});
 
 $('playBtn').onclick = () => playSong().catch(err => setStatus('Playback failed: ' + err.message));
 $('stopBtn').onclick = () => { stopPlayback(false); stopClipPreview(); panicAll(); };
@@ -1546,6 +1761,7 @@ $('denoiseToggle').onchange = () => {
   for (const c of state.song.clips) c.denoise = on;
   markDirty();
   renderClipSelect();
+  syncDenoiseWarning();
   if (state.playing) restartPlayback();
   setStatus('Noise reduction ' + (on ? 'enabled on all clips (raw kept)' : 'disabled on all clips'));
 };
@@ -1559,10 +1775,11 @@ $('clipDeleteBtn').onclick = deleteSelectedClip;
 $('exportClipBtn').onclick = () => exportClipWav();
 $('clipDenoise').onchange = () => {
   const clip = selectedClip();
-  if (!clip) return;
+  if (!clip) { syncDenoiseWarning(); return; }
   clip.denoise = $('clipDenoise').checked;
   markDirty();
   drawClipWaveform();
+  syncDenoiseWarning();
   if (state.playing) restartPlayback();
 };
 for (const id of ['clipStartBeat', 'clipOffset', 'clipDuration', 'clipGain', 'clipFadeIn', 'clipFadeOut', 'clipPan']) {
@@ -1578,6 +1795,7 @@ for (const id of ['clipStartBeat', 'clipOffset', 'clipDuration', 'clipGain', 'cl
     clip.pan = Math.max(-1, Math.min(1, Number($('clipPan').value) || 0));
     markDirty();
     drawClipWaveform();
+    syncClipRangeValues();
   };
   $(id).oninput = () => {
     const clip = selectedClip();
@@ -1589,6 +1807,7 @@ for (const id of ['clipStartBeat', 'clipOffset', 'clipDuration', 'clipGain', 'cl
     if (id === 'clipStartBeat') clip.startBeat = Math.max(0, Number($(id).value) || 0);
     if (id === 'clipFadeIn') clip.fadeIn = Math.max(0, Number($(id).value) || 0);
     if (id === 'clipFadeOut') clip.fadeOut = Math.max(0, Number($(id).value) || 0);
+    syncClipRangeValues();
   };
 }
 
@@ -1642,6 +1861,20 @@ window.addEventListener('beforeunload', () => {
   }
 });
 
+for (const id of ['presetSelect', 'micSourceSelect', 'clipSelect', 'snapSelect']) {
+  const sel = $(id);
+  if (sel) enhanceSelect(sel);
+}
+
+function centerRollOnActiveNotes() {
+  const wrap = $('roll-wrap');
+  if (!wrap) return;
+  const notes = activeTrack().notes;
+  const midi = notes.length ? notes.reduce((sum, n) => sum + n.pitch, 0) / notes.length : 60;
+  const y = (HIGH_MIDI - midi) * ROW_H;
+  wrap.scrollTop = Math.max(0, Math.min(wrap.scrollHeight - wrap.clientHeight, Math.round(y - wrap.clientHeight / 2)));
+}
+
 // Restore project draft/session and load raw clip files.
 (async () => {
   try {
@@ -1655,6 +1888,7 @@ window.addEventListener('beforeunload', () => {
   } catch (err) { console.warn('Sound session restore failed', err); }
   await refreshMicSources();
   renderAll();
+  requestAnimationFrame(centerRollOnActiveNotes);
   setStatus('Sound Tool ready — presets: 120 General MIDI + 11 Chinese instruments; engines: Karplus-Strong, bowed waveguide, wind waveguide, modal, FM, additive, subtractive, drums');
 })();
 
@@ -1665,5 +1899,6 @@ window.TmgSoundApp = {
   playSong, stopPlayback, exportSongWav, exportClipWav, importWavArrayBuffer, createClipFromRaw,
   selectedClip, processedClipSamples, renderAll, drawPianoRoll, saveSong, loadSongText,
   liveNoteOn, liveNoteOff, panicAll, startRecording, stopRecording, applyClipControls, refreshMicSources,
+  showInspectorTab,
   getSong: () => state.song, setActiveTrack: (id) => { state.activeTrackId = id; renderAll(); },
 };

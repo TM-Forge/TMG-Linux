@@ -9,29 +9,27 @@
 <body>
   <div id="app">
     <header id="topbar">
-      <div id="menubar">
-        <button class="menu-trigger" data-menu="file">File</button>
-        <div class="menu-pop" id="menu-file" hidden>
-          <button class="menu-item" data-act="new-song">New Song</button>
-          <button class="menu-item" data-act="open-song">Open .tmsong…</button>
-          <button class="menu-item" data-act="save-song">Save .tmsong<span>Ctrl+S</span></button>
+      <nav id="menubar" aria-label="Sound Tool menu">
+        <button type="button" class="menu-trigger" data-menu="file" aria-haspopup="menu" aria-expanded="false">File</button>
+        <div class="menu-pop" id="menu-file" role="menu" hidden>
+          <button type="button" class="menu-item" role="menuitem" data-act="new-song">New Song</button>
+          <button type="button" class="menu-item" role="menuitem" data-act="open-song">Open .tmsong…</button>
+          <button type="button" class="menu-item" role="menuitem" data-act="save-song">Save .tmsong<span class="menu-kbd">Ctrl+S</span></button>
           <span class="menu-sep"></span>
-          <button class="menu-item" data-act="import-wav">Import WAV…</button>
-          <button class="menu-item" data-act="export-song">Export Song WAV…<span>Ctrl+E</span></button>
-          <button class="menu-item" data-act="export-clip">Export Clip WAV…</button>
-          <span class="menu-sep"></span>
-          <button class="menu-item" data-act="export-project">Export Song to Project…</button>
+          <button type="button" class="menu-item" role="menuitem" data-act="import-wav">Import WAV…</button>
+          <button type="button" class="menu-item" role="menuitem" data-act="export-song">Export Song WAV…<span class="menu-kbd">Ctrl+E</span></button>
+          <button type="button" class="menu-item" role="menuitem" data-act="export-clip">Export Clip WAV…</button>
         </div>
-        <button class="menu-trigger" data-menu="edit">Edit</button>
-        <div class="menu-pop" id="menu-edit" hidden>
-          <button class="menu-item" data-act="undo">Undo<span>Ctrl+Z</span></button>
-          <button class="menu-item" data-act="redo">Redo<span>Ctrl+Y</span></button>
+        <button type="button" class="menu-trigger" data-menu="edit" aria-haspopup="menu" aria-expanded="false">Edit</button>
+        <div class="menu-pop" id="menu-edit" role="menu" hidden>
+          <button type="button" class="menu-item" role="menuitem" data-act="undo">Undo<span class="menu-kbd">Ctrl+Z</span></button>
+          <button type="button" class="menu-item" role="menuitem" data-act="redo">Redo<span class="menu-kbd">Ctrl+Y</span></button>
           <span class="menu-sep"></span>
-          <button class="menu-item" data-act="delete-note">Delete Note<span>Del</span></button>
-          <button class="menu-item" data-act="clear-track">Clear Track Notes</button>
-          <button class="menu-item" data-act="duplicate-track">Duplicate Track</button>
+          <button type="button" class="menu-item" role="menuitem" data-act="delete-note">Delete Note<span class="menu-kbd">Del</span></button>
+          <button type="button" class="menu-item" role="menuitem" data-act="clear-track">Clear Track Notes</button>
+          <button type="button" class="menu-item" role="menuitem" data-act="duplicate-track">Duplicate Track</button>
         </div>
-      </div>
+      </nav>
       <div id="song-title-box"><span id="songNameLabel">Untitled Song</span><span id="dirtyBadge" hidden>●</span></div>
       <span class="topbar-spacer"></span>
       <span id="audioState" class="pill">Audio idle</span>
@@ -39,87 +37,96 @@
     </header>
 
     <div id="workspace">
-      <aside id="inspector">
-        <section class="panel">
-          <h2>Instrument / Preset</h2>
-          <label for="presetSelect">Preset</label>
-          <select id="presetSelect"></select>
-          <div class="row">
-            <input id="customPresetName" type="text" placeholder="Custom preset name" spellcheck="false">
-            <button id="savePresetBtn" type="button">Save Preset</button>
-          </div>
-          <div id="instrumentInfo" class="hint"></div>
-          <div id="synthControls" class="controls"></div>
-        </section>
+      <aside id="inspector" aria-label="Sound Tool inspector">
+        <div class="inspector-tabs" role="tablist">
+          <button type="button" class="inspector-tab active" role="tab" aria-selected="true" data-tab="instrument">Instrument</button>
+          <button type="button" class="inspector-tab" role="tab" aria-selected="false" data-tab="clips">Clips &amp; Recording</button>
+        </div>
+        <div class="inspector-pane" id="paneInstrument" role="tabpanel">
+          <section class="panel">
+            <h2>Instrument / Preset</h2>
+            <label for="presetSelect">Preset</label>
+            <select id="presetSelect" aria-label="Instrument preset"></select>
+            <div class="row">
+              <input id="customPresetName" type="text" placeholder="Custom preset name" spellcheck="false" aria-label="Custom preset name">
+              <button id="savePresetBtn" type="button">Save Preset</button>
+            </div>
+            <div id="instrumentInfo" class="instrument-info"></div>
+            <div id="synthControls" class="controls"></div>
+          </section>
 
-        <section class="panel">
-          <h2>Synth / Instrument Live</h2>
-          <div class="row">
-            <button id="auditionBtn" type="button">Audition C4</button>
-            <button id="panicBtn" type="button">All Off</button>
-          </div>
-          <div class="meter"><div id="liveMeter" class="meter-fill"></div></div>
-          <div class="hint">Piano keys below play through the AudioWorklet synth. Computer keys: A W S E D F T G Y H U J K O L P.</div>
-        </section>
+          <section class="panel">
+            <h2>Synth / Instrument Live</h2>
+            <div class="row">
+              <button id="auditionBtn" type="button">Audition C4</button>
+              <button id="panicBtn" type="button">All Off</button>
+            </div>
+            <div class="meter"><div id="liveMeter" class="meter-fill"></div></div>
+            <div class="hint">Piano keys below play through the AudioWorklet synth. Computer keys: A W S E D F T G Y H U J K O L P.</div>
+          </section>
+        </div>
 
-        <section class="panel" id="clipPanel">
-          <h2>Audio Clips &amp; Recording</h2>
-          <div class="row wrap">
-            <button id="importWavBtn" type="button">Import WAV</button>
-            <button id="recordBtn" type="button">● Record</button>
-            <button id="stopRecordBtn" type="button" disabled>Stop</button>
-          </div>
-          <input id="clipFileInput" type="file" accept=".wav,audio/wav" hidden>
-          <div class="row">
-            <label for="countInBeats">Count-in (beats)</label>
-            <input id="countInBeats" type="number" min="0" max="8" step="1" value="4">
-          </div>
-          <div class="row">
-            <label for="micSourceSelect">Microphone</label>
-            <select id="micSourceSelect"></select>
-            <button id="refreshMicBtn" type="button">Refresh</button>
-          </div>
-          <div class="meter"><div id="recordMeter" class="meter-fill"></div></div>
-          <div id="recordState" class="hint">Microphone idle (native 48 kHz mono capture). Raw audio is always kept.</div>
-          <label class="check"><input id="denoiseToggle" type="checkbox"> Noise reduction (voice only — off by default)</label>
-          <div id="denoiseWarning" class="warning">The denoiser is tuned for speech and silences non-speech sounds; do not use it on musical instruments or effects. Latency is compensated by 2,048 samples (≈43 ms) on playback/export.</div>
-          <label for="clipSelect">Selected clip</label>
-          <select id="clipSelect"></select>
-          <div class="clip-controls">
-            <label>Start beat <input id="clipStartBeat" type="number" min="0" step="0.25" value="0"></label>
-            <label>Offset sec <input id="clipOffset" type="number" min="0" step="0.01" value="0"></label>
-            <label>Duration sec <input id="clipDuration" type="number" min="0.01" step="0.01" value="1"></label>
-            <label>Gain <input id="clipGain" type="range" min="0" max="2" step="0.01" value="1"></label>
-            <label>Fade in (s) <input id="clipFadeIn" type="number" min="0" step="0.01" value="0"></label>
-            <label>Fade out (s) <input id="clipFadeOut" type="number" min="0" step="0.01" value="0"></label>
-            <label>Pan <input id="clipPan" type="range" min="-1" max="1" step="0.01" value="0"></label>
-            <label class="check"><input id="clipDenoise" type="checkbox"> Denoise this clip (raw audio preserved)</label>
-          </div>
-          <div class="row wrap">
-            <button id="clipApplyBtn" type="button">Apply clip settings</button>
-            <button id="clipTrimBtn" type="button">Trim raw to offset/duration</button>
-            <button id="clipNormalizeBtn" type="button">Normalize raw</button>
-            <button id="clipReverseBtn" type="button">Reverse raw</button>
-            <button id="clipPlayBtn" type="button">▶ Preview</button>
-            <button id="clipDeleteBtn" type="button">Delete clip</button>
-            <button id="exportClipBtn" type="button">Export clip WAV</button>
-          </div>
-          <canvas id="clipWaveform" width="320" height="84"></canvas>
-        </section>
+        <div class="inspector-pane" id="paneClips" role="tabpanel" hidden>
+          <section class="panel" id="clipPanel">
+            <h2>Audio Clips &amp; Recording</h2>
+            <div class="row wrap">
+              <button id="importWavBtn" type="button">Import WAV</button>
+              <button id="recordBtn" type="button">● Record</button>
+              <button id="stopRecordBtn" type="button" disabled>Stop</button>
+            </div>
+            <input id="clipFileInput" type="file" accept=".wav,audio/wav" hidden>
+            <div class="row">
+              <label for="countInBeats">Count-in (beats)</label>
+              <input id="countInBeats" type="number" min="0" max="8" step="1" value="4">
+            </div>
+            <div class="row">
+              <label for="micSourceSelect">Microphone</label>
+              <select id="micSourceSelect" aria-label="Microphone source"></select>
+              <button id="refreshMicBtn" type="button">Refresh</button>
+            </div>
+            <div class="meter"><div id="recordMeter" class="meter-fill"></div></div>
+            <div id="recordState" class="hint">Microphone idle (native 48 kHz mono capture). Raw audio is always kept.</div>
+            <label class="check"><input id="denoiseToggle" type="checkbox"> Noise reduction (voice only — off by default)</label>
+            <div id="denoiseWarning" class="warning" hidden>The denoiser is tuned for speech and silences non-speech sounds; do not use it on musical instruments or effects. Latency is compensated by 2,048 samples (≈43 ms) on playback/export.</div>
+            <label for="clipSelect">Selected clip</label>
+            <select id="clipSelect" aria-label="Selected clip"></select>
+            <div class="clip-controls">
+              <label>Start beat <input id="clipStartBeat" type="number" min="0" step="0.25" value="0"></label>
+              <label>Offset sec <input id="clipOffset" type="number" min="0" step="0.01" value="0"></label>
+              <label>Duration sec <input id="clipDuration" type="number" min="0.01" step="0.01" value="1"></label>
+              <label>Fade in (s) <input id="clipFadeIn" type="number" min="0" step="0.01" value="0"></label>
+              <label>Fade out (s) <input id="clipFadeOut" type="number" min="0" step="0.01" value="0"></label>
+              <label class="range-field">Gain <input id="clipGain" type="range" min="0" max="2" step="0.01" value="1"><output id="clipGainValue">1.00</output></label>
+              <label class="range-field">Pan <input id="clipPan" type="range" min="-1" max="1" step="0.01" value="0"><output id="clipPanValue">0.00</output></label>
+              <label class="check"><input id="clipDenoise" type="checkbox"> Denoise this clip (raw audio preserved)</label>
+            </div>
+            <div class="row wrap">
+              <button id="clipApplyBtn" type="button">Apply</button>
+              <button id="clipTrimBtn" type="button">Trim</button>
+              <button id="clipNormalizeBtn" type="button">Normalize</button>
+              <button id="clipReverseBtn" type="button">Reverse</button>
+            </div>
+            <div class="row wrap">
+              <button id="clipPlayBtn" type="button">▶ Preview</button>
+              <button id="exportClipBtn" type="button">Export Clip WAV</button>
+              <button id="clipDeleteBtn" type="button">Delete clip</button>
+            </div>
+            <canvas id="clipWaveform" width="320" height="84"></canvas>
+          </section>
+        </div>
       </aside>
 
       <main id="center">
         <div id="transport">
           <button id="playBtn" type="button">▶ Play</button>
           <button id="stopBtn" type="button">■ Stop</button>
-          <label class="inline">Tempo <input id="tempoInput" type="number" min="20" max="300" step="1" value="120"> BPM</label>
-          <label class="check inline"><input id="loopToggle" type="checkbox"> Loop</label>
-          <label class="inline">Loop start <input id="loopStart" type="number" min="0" step="0.25" value="0"></label>
-          <label class="inline">Loop end <input id="loopEnd" type="number" min="1" step="0.25" value="16"></label>
-          <label class="check inline"><input id="metronomeToggle" type="checkbox" checked> Metronome</label>
-          <label class="inline">Snap <select id="snapSelect"><option value="0.25">1/16</option><option value="0.5" selected>1/8</option><option value="1">1/4</option><option value="2">1/2</option><option value="4">1 bar</option></select></label>
+          <label class="inline">Tempo <input id="tempoInput" type="number" min="20" max="300" step="1" value="120" aria-label="Tempo BPM"> BPM</label>
+          <label class="inline check"><input id="loopToggle" type="checkbox"> Loop</label>
+          <label class="inline">Loop start <input id="loopStart" type="number" min="0" step="0.25" value="0" aria-label="Loop start beat"></label>
+          <label class="inline">Loop end <input id="loopEnd" type="number" min="1" step="0.25" value="16" aria-label="Loop end beat"></label>
+          <label class="inline check"><input id="metronomeToggle" type="checkbox" checked> Metronome</label>
+          <label class="inline">Snap <select id="snapSelect" aria-label="Snap"><option value="0.25">1/16</option><option value="0.5" selected>1/8</option><option value="1">1/4</option><option value="2">1/2</option><option value="4">1 bar</option></select></label>
           <span id="timeDisplay" class="mono">0.00 s</span>
-          <span id="trackSummary" class="hint"></span>
         </div>
 
         <div id="track-bar">
@@ -129,9 +136,9 @@
         </div>
 
         <div id="roll-wrap">
-          <canvas id="pianoRoll" width="960" height="420" tabindex="0"></canvas>
-          <div id="roll-hint" class="hint">Click empty grid to add a note · drag notes to move · drag right edge to resize · click a note and press Delete to remove.</div>
+          <canvas id="pianoRoll" width="960" height="420" tabindex="0" aria-label="Piano roll"></canvas>
         </div>
+        <div id="roll-hint" class="hint">Click empty grid to add a note · drag notes to move · drag right edge to resize · click a note and press Delete to remove.</div>
 
         <section id="mixer-section">
           <h2>Mixer</h2>
@@ -150,7 +157,7 @@
       <div id="pianoKeys"></div>
     </footer>
 
-    <div id="statusBar"><span id="statusText">Ready</span></div>
+    <div id="statusBar"><span id="statusText">Ready</span><span id="trackSummary" class="hint"></span></div>
   </div>
 
   <script src="/legacy-storage-migration.js"></script>
