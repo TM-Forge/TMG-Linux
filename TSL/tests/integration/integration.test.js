@@ -119,7 +119,7 @@ test("full pipeline: math operations", () => {
 
 // Test 15: Full pipeline — if/else
 test("full pipeline: if/else", () => {
-  const result = compileAndRun('if x > 10:\n    print("big")\nelse:\n    print("small")\n');
+  const result = compileAndRun('set x = 15\nif x > 10:\n    print("big")\nelse:\n    print("small")\n');
   ok(result.jsCode.includes('if'), 'Should generate if');
   ok(result.jsCode.includes('else'), 'Should generate else');
 });
@@ -160,7 +160,7 @@ test("full pipeline: objects", () => {
 
 // Test 20: Full pipeline — nested control flow
 test("full pipeline: nested control flow", () => {
-  const result = compileAndRun('if x > 0:\n    if y > 0:\n        print("both positive")\n    else:\n        print("y not positive")\nelse:\n    print("x not positive")\n');
+  const result = compileAndRun('set x = 1\nset y = 1\nif x > 0:\n    if y > 0:\n        print("both positive")\n    else:\n        print("y not positive")\nelse:\n    print("x not positive")\n');
   ok(result.jsCode.includes('if'), 'Should generate nested if');
   ok(result.jsCode.includes('else'), 'Should generate else');
 });

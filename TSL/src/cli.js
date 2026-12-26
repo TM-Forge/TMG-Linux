@@ -14,6 +14,7 @@ const { createParser } = require('./parser');
 const { createValidator } = require('./validator');
 const { createGenerator } = require('./generator');
 const { Program } = require('./ast');
+const strict = require('./strict');
 
 const VERSION = '1.0.0';
 
@@ -23,6 +24,19 @@ function compileSource(source, filename) {
   const body = parser.parseStatements();
   const ast = Program(body, { line: 1, column: 0, endLine: 1, endColumn: 0 });
 
+  if (process.env.TSL_PROJECT_VALIDATED !== '1') {
+    const checked = strict.validateSource(source, filename);
+    if (!checked.ok) {
+      const first = checked.errors[0];
+      const err = new Error(first.message);
+      Object.assign(err, first);
+      err.errorType = first.errorType || 'Semantic Error';
+      err.filename = first.file || filename;
+      err.diagnostics = checked.errors;
+      throw err;
+    }
+  }
+
   const validator = createValidator(source, filename);
   validator.validate(ast);
 
@@ -30,6 +44,32 @@ function compileSource(source, filename) {
   const jsCode = generator.generate(ast);
 
   return { ast, jsCode };
+}
+
+function reportError(err, fallbackFile) {
+  if (err && Array.isArray(err.diagnostics) && err.diagnostics.length > 0) {
+    for (const d of err.diagnostics) {
+      console.error(`${d.code || 'TSL200'}: ${d.message}`);
+      console.error(`  at ${d.file || fallbackFile}:${d.line || 1}:${d.column || 0}`);
+      if (d.hint) console.error(`  hint: ${d.hint}`);
+      if (d.sourceLine) console.error(`  | ${d.sourceLine}`);
+    }
+    return;
+  }
+  if (err && err.errorType) {
+    console.error(`${err.errorType}: ${err.message}`);
+    if (err.line) {
+      console.error(`  at ${err.filename || fallbackFile}:${err.line}:${err.column}`);
+    }
+    if (err.hint) console.error(`  hint: ${err.hint}`);
+    if (err.sourceLine) {
+      console.error(`  | ${err.sourceLine}`);
+    }
+  } else if (err && typeof err.toString === 'function') {
+    console.error(err.toString());
+  } else {
+    console.error('Unknown error:', err);
+  }
 }
 
 function runCommand(file) {
@@ -58,19 +98,7 @@ function runCommand(file) {
     console.log('--- End of Generated Code ---');
 
   } catch (err) {
-    if (err && err.errorType) {
-      console.error(`${err.errorType}: ${err.message}`);
-      if (err.line) {
-        console.error(`  at ${filename}:${err.line}:${err.column}`);
-      }
-      if (err.sourceLine) {
-        console.error(`  | ${err.sourceLine}`);
-      }
-    } else if (err && typeof err.toString === 'function') {
-      console.error(err.toString());
-    } else {
-      console.error('Unknown error:', err);
-    }
+    reportError(err, filename);
     process.exit(1);
   }
 }
@@ -101,19 +129,7 @@ function buildCommand(file, outputFile) {
     }
 
   } catch (err) {
-    if (err && err.errorType) {
-      console.error(`${err.errorType}: ${err.message}`);
-      if (err.line) {
-        console.error(`  at ${filename}:${err.line}:${err.column}`);
-      }
-      if (err.sourceLine) {
-        console.error(`  | ${err.sourceLine}`);
-      }
-    } else if (err && typeof err.toString === 'function') {
-      console.error(err.toString());
-    } else {
-      console.error('Unknown error:', err);
-    }
+    reportError(err, filename);
     process.exit(1);
   }
 }
@@ -137,19 +153,7 @@ function checkCommand(file) {
     compileSource(source, filename);
     console.log(`Check passed: ${filename}`);
   } catch (err) {
-    if (err && err.errorType) {
-      console.error(`${err.errorType}: ${err.message}`);
-      if (err.line) {
-        console.error(`  at ${filename}:${err.line}:${err.column}`);
-      }
-      if (err.sourceLine) {
-        console.error(`  | ${err.sourceLine}`);
-      }
-    } else if (err && typeof err.toString === 'function') {
-      console.error(err.toString());
-    } else {
-      console.error('Unknown error:', err);
-    }
+    reportError(err, filename);
     process.exit(1);
   }
 }

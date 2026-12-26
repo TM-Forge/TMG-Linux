@@ -12,7 +12,32 @@ function findTmeCli(_projectPath) {
   return fs.existsSync(bundled) ? bundled : null;
 }
 
+function prevalidateProject(projectPath) {
+  try {
+    if (!projectPath || !fs.existsSync(projectPath) || !fs.statSync(projectPath).isDirectory()) return null;
+    const strictPath = path.join(getRoot(), 'TSL', 'src', 'strict.js');
+    if (!fs.existsSync(strictPath)) return null;
+    const strict = require(strictPath);
+    const result = strict.validateProject(projectPath);
+    if (result.ok) return null;
+    return 'TSL validation failed:\n' + strict.formatErrors(result.errors);
+  } catch (err) {
+    return 'TSL validation failed: ' + (err && err.message ? err.message : String(err));
+  }
+}
+
 function runBuild(projectPath, onStdout, onStderr, onEnd) {
+  const validationError = prevalidateProject(projectPath);
+  if (validationError) {
+    if (onStderr) onStderr(validationError + '\n');
+    const error = new Error('TSL validation failed');
+    error.stdout = '';
+    error.stderr = validationError;
+    const ended = { success: false, stdout: '', stderr: validationError };
+    if (onEnd) onEnd(error, ended);
+    return null;
+  }
+
   const tmeCli = findTmeCli(projectPath);
 
   if (!tmeCli) {
@@ -90,4 +115,4 @@ function runBuildSync(projectPath) {
   });
 }
 
-module.exports = { runBuild, runBuildSync, findTmeCli };
+module.exports = { runBuild, runBuildSync, findTmeCli, prevalidateProject };

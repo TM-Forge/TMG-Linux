@@ -29,6 +29,7 @@ function loadTSLCompiler(projectPath) {
     const generator = require(path.join(tslPath, 'generator'));
     const ast = require(path.join(tslPath, 'ast'));
     const errors = require(path.join(tslPath, 'errors'));
+    const strict = require(path.join(tslPath, 'strict'));
 
     const tslModule = {
       tokenize: lexer.tokenize,
@@ -36,7 +37,10 @@ function loadTSLCompiler(projectPath) {
       createValidator: validator.createValidator,
       createGenerator: generator.createGenerator,
       Program: ast.Program,
-      formatDiagnostic: errors.formatDiagnostic
+      formatDiagnostic: errors.formatDiagnostic,
+      validateProject: strict.validateProject,
+      validateSource: strict.validateSource,
+      formatErrors: strict.formatErrors
     };
 
     tslModuleCache.set(tslPath, tslModule);
@@ -63,11 +67,56 @@ function compileTSL(projectPath, source, filename) {
   return { ast, jsCode };
 }
 
+function getStrictDiagnostics(tsl, projectPath, source, filename) {
+  const target = String(filename || 'source.tsl').replace(/\\/g, '/').replace(/^\.\//, '');
+  let result;
+  try {
+    if (projectPath && fs.existsSync(projectPath) && fs.statSync(projectPath).isDirectory()) {
+      result = tsl.validateProject(projectPath, { overrides: { [target]: source } });
+    } else {
+      result = tsl.validateSource(source, target);
+    }
+  } catch (err) {
+    return [{
+      type: 'error',
+      code: 'TSL000',
+      file: target,
+      filename: target,
+      message: err.message || 'Validation failed',
+      hint: '',
+      line: 1,
+      column: 0,
+      sourceLine: ''
+    }];
+  }
+  const targetBase = path.basename(target);
+  const own = result.errors.filter(e => {
+    const file = String(e.file || e.filename || '').replace(/\\/g, '/');
+    return file === target || path.basename(file) === targetBase || result.files.length === 1;
+  });
+  return own.map(e => ({
+    type: 'error',
+    code: e.code || 'TSL200',
+    file: e.file || target,
+    filename: e.file || target,
+    message: e.message,
+    hint: e.hint || '',
+    line: e.line || 1,
+    column: e.column || 0,
+    sourceLine: e.sourceLine || '',
+    snippet: e.snippet || ''
+  }));
+}
+
 function getDiagnostics(projectPath, source, filename) {
   const diagnostics = [];
   let ast = null;
   let tsl = null;
   try { tsl = loadTSLCompiler(projectPath); } catch { /* ignore */ }
+
+  if (tsl && typeof tsl.validateProject === 'function') {
+    return getStrictDiagnostics(tsl, projectPath, source, filename);
+  }
 
   const knownCandidates = [
     'getCanvasSize', 'drawRect', 'drawCircle', 'drawText', 'drawImage', 'clear',

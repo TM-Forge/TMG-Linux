@@ -16,6 +16,7 @@ const fs = require('fs');
 const { execSync } = require('child_process');
 const { compactRuntime } = require('./compact-runtime');
 const { loadBuildConfig, createBuildFilter } = require('./build-config');
+const strict = require(path.join(__dirname, '..', '..', '..', '..', 'TSL', 'src', 'strict.js'));
 
 const TME_ROOT = path.resolve(__dirname, '..', '..', '..');
 const TSL_DIR = path.join(TME_ROOT, '..', 'TSL');
@@ -267,7 +268,11 @@ function invokeTSL(projectDir, config = loadBuildConfig(projectDir)) {
         `node "${TSL_CLI}" build "${tslPath}" -o "${outputPath}"`,
         {
           stdio: 'inherit',
-          cwd: TME_ROOT
+          cwd: TME_ROOT,
+          // The whole project is validated once in buildProject(); avoid
+          // re-validating each file in isolation where cross-file public
+          // functions would look undefined.
+          env: { ...process.env, TSL_PROJECT_VALIDATED: '1' }
         }
       );
     } catch (err) {
@@ -430,6 +435,11 @@ async function buildProject(projectDir) {
     throw new Error('No .tsl files found in project.');
   }
   console.log(`Found ${tslFiles.length} .tsl file(s).`);
+
+  const validation = strict.validateProject(path.resolve(projectDir), { files: tslFiles });
+  if (!validation.ok) {
+    throw new Error('TSL validation failed:\n' + strict.formatErrors(validation.errors));
+  }
 
   const callErrors = checkAssetCalls(projectDir, tslFiles);
   if (callErrors.length) throw new Error(callErrors.join('\n'));

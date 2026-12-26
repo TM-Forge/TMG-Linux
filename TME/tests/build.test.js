@@ -156,9 +156,11 @@ test('build CLI compiles and copies local JS dependencies without installing pac
   fs.cpSync(path.join(root, 'tme'), path.join(engine, 'tme'), { recursive: true });
   fs.writeFileSync(path.join(engine, 'package.json'), '{\"type\":\"module\"}');
   const compiler = path.join(project, 'TSL', 'src');
-  fs.mkdirSync(compiler, { recursive: true });
+  fs.rmSync(path.join(project, 'TSL'), { recursive: true, force: true });
+  fs.cpSync(path.join(root, '..', 'TSL', 'src'), compiler, { recursive: true });
+  fs.writeFileSync(path.join(compiler, 'package.json'), '{"type":"commonjs"}');
   fs.writeFileSync(path.join(compiler, 'cli.js'), `
-    import fs from 'node:fs';
+    const fs = require('node:fs');
     fs.writeFileSync(process.argv[process.argv.indexOf('-o') + 1], 'import { secret } from "./helper.js"; window.compiled = secret;');
   `);
   const game = path.join(project, 'sample game');
