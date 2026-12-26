@@ -58,6 +58,26 @@ const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+const PROJECT_FILE_EXTS = new Set(['.tsl', '.png', '.wav']);
+const PROJECT_EDITABLE_EXTS = new Set(['.tsl']);
+const TOOL_DATA_PATTERN = /(^|\/)[^/]+\.(pixel|tileset|tilemap)\.json$/;
+const HIDDEN_TOOL_PATTERN = /(^|\/)\.[^/]+$/;
+
+function isToolDataPath(relativePath) {
+  const rel = String(relativePath || '').replace(/\\/g, '/');
+  return TOOL_DATA_PATTERN.test(rel) || HIDDEN_TOOL_PATTERN.test(rel);
+}
+
+function isValidPng(buffer) {
+  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return buffer.length >= 8 && buffer.subarray(0, 8).equals(sig);
+}
+
+function isValidWav(buffer) {
+  return buffer.length >= 12 && buffer.toString('ascii', 0, 4) === 'RIFF' &&
+    buffer.toString('ascii', 8, 12) === 'WAVE';
+}
+
 const routes = [];
 
 const gamePreviewMap = new Map();
@@ -383,7 +403,7 @@ route('POST', '/api/project/open', async (req, res) => {
     }
     const project = projectOpen.loadProject(projectPath);
     if (!project) {
-      return sendJson(res, 200, { error: 'Not a valid project (TME folder not found)' });
+      return sendJson(res, 200, { error: 'Not a valid project (.tmeconfig or legacy TME folder not found)' });
     }
     projectManager.saveProject(project.path);
     activeProjectPath = fs.realpathSync(project.path);
@@ -633,6 +653,11 @@ route('POST', '/api/files/write', async (req, res) => {
       return sendError(res, 400, 'Project path and file path are required');
     }
 
+    fileSystem.resolveSafe(projectPath, relativePath);
+    const ext = path.extname(relativePath).toLowerCase();
+    if (!PROJECT_EDITABLE_EXTS.has(ext) && !isToolDataPath(relativePath)) {
+      return sendError(res, 400, 'Only .tsl files can be edited; tool project data is allowed separately');
+    }
     fileSystem.writeFile(projectPath, relativePath, content);
     sendJson(res, 200, { success: true });
   } catch (e) {
@@ -648,6 +673,10 @@ route('POST', '/api/files/create', async (req, res) => {
       return sendError(res, 400, 'Project path and file path are required');
     }
 
+    fileSystem.resolveSafe(projectPath, relativePath);
+    if (path.extname(relativePath).toLowerCase() !== '.tsl') {
+      return sendError(res, 400, 'Only .tsl files can be created');
+    }
     fileSystem.createFile(projectPath, relativePath);
     sendJson(res, 200, { success: true });
   } catch (e) {
@@ -678,13 +707,24 @@ route('POST', '/api/files/upload', async (req, res) => {
       return sendError(res, 400, 'Project, path, and data are required');
     }
 
+    fileSystem.resolveSafe(projectPath, relativePath);
+    const ext = path.extname(relativePath).toLowerCase();
+    if (!['.png', '.wav'].includes(ext)) {
+      return sendError(res, 400, 'Only .png and .wav files can be imported');
+    }
+    if (!isBinary) {
+      return sendError(res, 400, 'Image and WAV imports must be binary');
+    }
+    const buffer = Buffer.from(data, 'base64');
+    if (ext === '.png' && !isValidPng(buffer)) {
+      return sendError(res, 400, 'Invalid PNG file header');
+    }
+    if (ext === '.wav' && !isValidWav(buffer)) {
+      return sendError(res, 400, 'Invalid WAV file header');
+    }
     // Same sandbox as every other write: resolveSafe keeps the upload
     // inside the project folder instead of trusting the relative path.
-    if (isBinary) {
-      fileSystem.writeFileBinary(projectPath, relativePath, Buffer.from(data, 'base64'));
-    } else {
-      fileSystem.writeFile(projectPath, relativePath, Buffer.from(data, 'base64').toString('utf-8'));
-    }
+    fileSystem.writeFileBinary(projectPath, relativePath, buffer);
 
     sendJson(res, 200, { success: true });
   } catch (e) {
@@ -700,6 +740,15 @@ route('POST', '/api/files/rename', async (req, res) => {
       return sendError(res, 400, 'Project path, old path, and new name are required');
     }
 
+    const resolvedOld = fileSystem.resolveSafe(projectPath, oldPath);
+    fileSystem.resolveSafe(projectPath, path.join(path.dirname(oldPath), name));
+    if (!fs.statSync(resolvedOld).isDirectory()) {
+      const oldExt = path.extname(oldPath).toLowerCase();
+      const newExt = path.extname(name).toLowerCase();
+      if (oldExt !== newExt || !PROJECT_FILE_EXTS.has(newExt)) {
+        return sendError(res, 400, 'Cannot change a file to another type; rename without changing its extension');
+      }
+    }
     fileSystem.rename(projectPath, oldPath, name);
     sendJson(res, 200, { success: true });
   } catch (e) {
@@ -906,7 +955,7 @@ route('POST', '/api/export', async (req, res) => {
     const body = await readBody(req);
     const project = requireProject(body.project);
     const platform = String(body.platform || '').toLowerCase();
-    if (platform !== 'linux' && platform !== 'windows') {
+    if (platform !== 'linux' && platform !== 'windows' && platform !== 'web') {
       return sendError(res, 400, 'Unsupported export platform: ' + platform);
     }
 

@@ -173,8 +173,9 @@
   function openFile(filePath) {
     if (!currentProject) return;
 
-    // Images open as a preview: the editor fetches the raw bytes itself
-    if (window.editor && window.editor.isImageFile && window.editor.isImageFile(filePath)) {
+    // Images and WAV files open in their own viewer; the editor fetches the bytes.
+    if (window.editor && ((window.editor.isImageFile && window.editor.isImageFile(filePath)) ||
+        (window.editor.isAudioFile && window.editor.isAudioFile(filePath)))) {
       window.editor.openFile(filePath, undefined, { noFocus: true });
       if (window.saveUIState) window.saveUIState();
       return;
@@ -384,6 +385,17 @@
   }
 
   const SKIP_DIRS = ['TME', 'TSL'];
+  const ALLOWED_FILE_EXTS = ['tsl', 'png', 'wav'];
+
+  function isVisibleEntry(item) {
+    if (!item) return false;
+    if (item.type === 'folder') {
+      return !item.name.startsWith('.') && SKIP_DIRS.indexOf(item.name) === -1;
+    }
+    const dot = item.name.lastIndexOf('.');
+    if (dot < 0) return false;
+    return ALLOWED_FILE_EXTS.indexOf(item.name.slice(dot + 1).toLowerCase()) !== -1;
+  }
 
   function compareEntries(a, b) {
     if (a.type === b.type) return a.name.localeCompare(b.name);
@@ -505,7 +517,7 @@
     const existingPaths = new Set(Array.from(parentEl.children, child => child.dataset.path));
 
     items.forEach(item => {
-      if (item.type === 'folder' && (item.name.startsWith('.') || SKIP_DIRS.indexOf(item.name) !== -1)) return;
+      if (!isVisibleEntry(item)) return;
       item.path = basePath ? basePath + '/' + item.name : item.name;
       if (!existingPaths.has(item.path)) {
         parentEl.appendChild(buildItem(item));
@@ -715,7 +727,7 @@
         if (!data.entries || !ul.isConnected) return;
         if (!currentProject || currentProject.path !== proj.path) return;
 
-        const entries = data.entries.filter(it => !(it.type === 'folder' && (it.name.startsWith('.') || SKIP_DIRS.indexOf(it.name) !== -1)));
+        const entries = data.entries.filter(isVisibleEntry);
         entries.forEach(it => { it.path = folderPath ? folderPath + '/' + it.name : it.name; });
 
         const serverPaths = {};
@@ -816,6 +828,11 @@
       const name = input.value.trim();
       if (commit && name && (name === '.' || name === '..' || /[\\/]/.test(name))) {
         input.setCustomValidity('Enter a name without slashes, . or ..');
+        input.reportValidity();
+        return;
+      }
+      if (commit && type === 'file' && name && !name.toLowerCase().endsWith('.tsl')) {
+        input.setCustomValidity('New files must use the .tsl extension');
         input.reportValidity();
         return;
       }

@@ -338,7 +338,8 @@
   }
 
   // Image files open in a preview pane instead of the text buffer
-  const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'avif', 'svg'];
+  const IMAGE_EXTS = ['png'];
+  const AUDIO_EXTS = ['wav'];
   const imagePreview = document.getElementById('image-preview');
   const imagePreviewInfo = document.getElementById('image-preview-info');
   const imagePreviewImg = document.getElementById('image-preview-img');
@@ -435,6 +436,101 @@
       IMAGE_EXTS.indexOf(filePath.slice(dot + 1).toLowerCase()) !== -1;
   }
 
+  const audioPreview = document.getElementById('audio-preview');
+  const audioPreviewInfo = document.getElementById('audio-preview-info');
+  const audioPreviewPlayer = document.getElementById('audio-preview-player');
+  const audioStopBtn = document.getElementById('audio-stop-btn');
+  let audioObjectUrl = null;
+
+  function isAudioPath(filePath) {
+    if (!filePath) return false;
+    const dot = filePath.lastIndexOf('.');
+    return dot > filePath.lastIndexOf('/') &&
+      AUDIO_EXTS.indexOf(filePath.slice(dot + 1).toLowerCase()) !== -1;
+  }
+
+  function hideAudioView() {
+    editorWrapper.classList.remove('audio-mode');
+    if (audioPreviewPlayer) {
+      try { audioPreviewPlayer.pause(); } catch (e) {}
+      audioPreviewPlayer.removeAttribute('src');
+      try { audioPreviewPlayer.load(); } catch (e) {}
+    }
+    if (audioPreviewInfo) audioPreviewInfo.textContent = '';
+    if (audioObjectUrl) { URL.revokeObjectURL(audioObjectUrl); audioObjectUrl = null; }
+  }
+
+  if (audioStopBtn && audioPreviewPlayer) {
+    audioStopBtn.addEventListener('click', () => {
+      try { audioPreviewPlayer.pause(); audioPreviewPlayer.currentTime = 0; } catch (e) {}
+    });
+  }
+
+  function openAudioView(filePath) {
+    const name = filePath.split('/').pop();
+    hideImageView();
+    editorWrapper.classList.add('active', 'audio-mode');
+    editorPlaceholder.style.display = 'none';
+    editor.value = '';
+    lastSavedContent = '';
+    fileContents[filePath] = '';
+    savedContents[filePath] = '';
+    if (audioObjectUrl) { URL.revokeObjectURL(audioObjectUrl); audioObjectUrl = null; }
+    audioPreviewPlayer.removeAttribute('src');
+    audioPreviewInfo.textContent = name + ' — loading…';
+
+    const requested = filePath;
+    const project = window.currentProjectPath || '';
+    fetch('/api/files/raw?project=' + encodeURIComponent(project) + '&path=' + encodeURIComponent(filePath))
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then(async blob => {
+        if (currentFile !== requested) return;
+        audioObjectUrl = URL.createObjectURL(blob);
+        let format = '';
+        try {
+          const buffer = await blob.arrayBuffer();
+          const view = new DataView(buffer);
+          if (buffer.byteLength >= 12 &&
+              String.fromCharCode(...new Uint8Array(buffer, 0, 4)) === 'RIFF' &&
+              String.fromCharCode(...new Uint8Array(buffer, 8, 4)) === 'WAVE') {
+            let offset = 12;
+            while (offset + 8 <= buffer.byteLength) {
+              const id = String.fromCharCode(...new Uint8Array(buffer, offset, 4));
+              const size = view.getUint32(offset + 4, true);
+              if (id === 'fmt ' && offset + 24 <= buffer.byteLength) {
+                const channels = view.getUint16(offset + 10, true);
+                const rate = view.getUint32(offset + 12, true);
+                const bits = view.getUint16(offset + 22, true);
+                format = rate + ' Hz · ' + channels + ' ch · ' + bits + '-bit';
+                break;
+              }
+              offset += 8 + size + (size % 2);
+            }
+          }
+        } catch (e) {}
+        if (currentFile !== requested) return;
+        audioPreviewPlayer.onloadedmetadata = () => {
+          if (currentFile !== requested) return;
+          const parts = [name];
+          if (isFinite(audioPreviewPlayer.duration)) {
+            parts.push(audioPreviewPlayer.duration.toFixed(2) + ' s');
+          }
+          if (format) parts.push(format);
+          parts.push(formatBytes(blob.size));
+          audioPreviewInfo.textContent = parts.join('  ·  ');
+        };
+        audioPreviewPlayer.onerror = () => {
+          if (currentFile !== requested) return;
+          audioPreviewInfo.textContent = name + ' — failed to load audio';
+        };
+        audioPreviewPlayer.src = audioObjectUrl;
+      })
+      .catch(e => {
+        if (currentFile !== requested) return;
+        audioPreviewInfo.textContent = name + ' — failed to load: ' + e.message;
+      });
+  }
+
   function formatBytes(n) {
     if (n < 1024) return n + ' B';
     if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
@@ -451,6 +547,7 @@
 
   function openImageView(filePath) {
     const name = filePath.split('/').pop();
+    hideAudioView();
     editorWrapper.classList.add('active', 'image-mode');
     editorPlaceholder.style.display = 'none';
     // Never keep image bytes in the text buffer: saveFile must not be able
@@ -496,7 +593,7 @@
   function scheduleSave() {
     if (saveTimeout) clearTimeout(saveTimeout);
     saveTimeout = setTimeout(() => {
-      if (currentFile && !isImagePath(currentFile) && fileContents[currentFile] !== editor.value) {
+      if (currentFile && !isImagePath(currentFile) && !isAudioPath(currentFile) && fileContents[currentFile] !== editor.value) {
         fileContents[currentFile] = editor.value;
         updateTab(currentFile);
       }
@@ -507,7 +604,7 @@
   // editor.value directly, which does NOT fire an `input` event. Call this so
   // the buffer, line numbers, dirty dot and diagnostics all stay in sync.
   function notifyExternalEdit() {
-    if (isImagePath(currentFile)) return;
+    if (isImagePath(currentFile) || isAudioPath(currentFile)) return;
     updateLineNumbers();
     if (window._syntaxHighlight) window._syntaxHighlight.update();
     if (!currentFile) return;
@@ -517,7 +614,7 @@
   }
 
   function saveFile() {
-    if (!currentFile || isImagePath(currentFile)) return;
+    if (!currentFile || isImagePath(currentFile) || isAudioPath(currentFile)) return;
 
     fileContents[currentFile] = editor.value;
     savedContents[currentFile] = editor.value;
@@ -572,7 +669,7 @@
   const savedContents = {};
 
   function isDirty(filePath) {
-    if (!filePath || isImagePath(filePath)) return false;
+    if (!filePath || isImagePath(filePath) || isAudioPath(filePath)) return false;
     const current = (filePath === currentFile) ? editor.value : fileContents[filePath];
     if (current === undefined) return false;
     return current !== (savedContents[filePath] !== undefined ? savedContents[filePath] : current);
@@ -596,7 +693,14 @@
       if (window.onFileActivated && !window._restoringFiles) window.onFileActivated();
       return;
     }
+    if (isAudioPath(filePath)) {
+      openAudioView(filePath);
+      updateTab(filePath);
+      if (window.onFileActivated && !window._restoringFiles) window.onFileActivated();
+      return;
+    }
     hideImageView();
+    hideAudioView();
 
     if (fileContents[filePath] === undefined) {
       fileContents[filePath] = content || '';
@@ -665,6 +769,7 @@
         editor.disabled = true;
         editorWrapper.classList.remove('active');
         hideImageView();
+        hideAudioView();
         editorPlaceholder.style.display = 'flex';
         updateLineNumbers();
       }
@@ -695,6 +800,7 @@
     editor.disabled = true;
     editorWrapper.classList.remove('active');
     hideImageView();
+    hideAudioView();
     editorPlaceholder.style.display = 'flex';
     updateLineNumbers();
     if (window.onAllTabsClosed) window.onAllTabsClosed();
@@ -770,6 +876,7 @@
     getEditor: () => editor,
     getOpenFiles: () => Object.keys(fileContents),
     getFileContent: (p) => fileContents[p],
-    isImageFile: isImagePath
+    isImageFile: isImagePath,
+    isAudioFile: isAudioPath
   };
 })();

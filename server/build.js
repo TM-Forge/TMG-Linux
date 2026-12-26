@@ -4,22 +4,12 @@
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const { getRoot } = require('./paths');
 
-function findTmeCli(projectPath) {
-  const possiblePaths = [
-    path.join(projectPath, 'TME', 'tme', 'bin', 'tme'),
-    path.join(projectPath, 'TME', 'tme', 'bin', 'tme.cmd'),
-    path.join(projectPath, 'tme', 'bin', 'tme'),
-    path.join(projectPath, 'tme', 'bin', 'tme.cmd')
-  ];
-
-  for (const p of possiblePaths) {
-    if (fs.existsSync(p)) {
-      return p;
-    }
-  }
-
-  return null;
+function findTmeCli(_projectPath) {
+  // Always use the engine bundled with TMG, never project-local TME/TSL.
+  const bundled = path.join(getRoot(), 'TME', 'tme', 'bin', 'tme');
+  return fs.existsSync(bundled) ? bundled : null;
 }
 
 function runBuild(projectPath, onStdout, onStderr, onEnd) {
@@ -30,14 +20,12 @@ function runBuild(projectPath, onStdout, onStderr, onEnd) {
     return;
   }
 
-  const isWindows = process.platform === 'win32';
-  const command = isWindows ? 'cmd.exe' : tmeCli;
-  const args = isWindows ? ['/c', tmeCli, 'build'] : ['build'];
+  const command = process.execPath;
+  const args = [tmeCli, 'build', projectPath];
 
   const buildProcess = spawn(command, args, {
     cwd: projectPath,
-    shell: isWindows,
-    detached: !isWindows,
+    detached: process.platform !== 'win32',
     stdio: ['ignore', 'pipe', 'pipe']
   });
 

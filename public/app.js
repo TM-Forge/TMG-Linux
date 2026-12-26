@@ -515,6 +515,9 @@ function handleMenuAction(action) {
     case 'export-linux':
       exportGame('linux');
       break;
+    case 'export-html':
+      exportGame('web');
+      break;
     case 'close-project':
       closeProject();
       break;
@@ -653,7 +656,7 @@ function showNewProjectModal() {
 function showFolderBrowser(targetInput) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay solid';
-  overlay.innerHTML = '<div class="modal" style="max-width:600px;"><div class="modal-header"><span class="modal-title">Select Folder</span><button class="modal-close">&times;</button></div><div class="modal-body"><div id="browse-current" style="font-family:\'Kanit\',monospace;font-size:12px;color:var(--accent);padding:6px;background:var(--bg-secondary);border:var(--pixel) solid var(--border-dark);margin-bottom:8px;word-break:break-all;"></div><button class="modal-btn" id="browse-up" style="font-size:12px;margin-bottom:8px;">Up</button><div id="browse-folders" style="max-height:300px;overflow:auto;border:var(--pixel) solid var(--border-dark);background:var(--bg-secondary);"></div></div><div class="modal-footer"><button class="modal-btn modal-close-btn">Cancel</button><button class="modal-btn primary" id="browse-select">Select This Folder</button></div></div>';
+  overlay.innerHTML = '<div class="modal" style="max-width:600px;"><div class="modal-header"><span class="modal-title">Select Folder</span><button class="modal-close">&times;</button></div><div class="modal-body"><div id="browse-current" style="font-family:\'JetBrains Mono\',monospace;font-size:12px;color:var(--accent);padding:6px;background:var(--bg-secondary);border:var(--pixel) solid var(--border-dark);margin-bottom:8px;word-break:break-all;"></div><button class="modal-btn" id="browse-up" style="font-size:12px;margin-bottom:8px;">Up</button><div id="browse-folders" style="max-height:300px;overflow:auto;border:var(--pixel) solid var(--border-dark);background:var(--bg-secondary);"></div></div><div class="modal-footer"><button class="modal-btn modal-close-btn">Cancel</button><button class="modal-btn primary" id="browse-select">Select This Folder</button></div></div>';
   document.body.appendChild(overlay);
 
   let currentPath = '';
@@ -1249,7 +1252,7 @@ function exportGame(platform) {
 }
 
 function doExportGame(platform) {
-  const label = platform === 'windows' ? 'EXPORT WINDOWS' : 'EXPORT LINUX';
+  const label = platform === 'windows' ? 'EXPORT WINDOWS' : platform === 'web' ? 'EXPORT HTML' : 'EXPORT LINUX';
   addOutput(label, 'info');
   addOutput('Building and packaging ' + platform + ' export...', 'info');
   postSSE('/api/export', { project: window.currentProjectPath, platform }, (data) => {
@@ -2244,8 +2247,9 @@ function restoreOpenFiles(path) {
         finish();
         return;
       }
-      const filesToOpen = state.openFiles;
-      const active = state.currentFile;
+      const allowed = p => /\.(tsl|png|wav)$/i.test(p || '');
+      const filesToOpen = state.openFiles.filter(allowed);
+      const active = filesToOpen.includes(state.currentFile) ? state.currentFile : null;
 
       // While restoring, opening files must not hide a restored docs view
       window._restoringFiles = true;
@@ -2261,6 +2265,8 @@ function restoreOpenFiles(path) {
         }
         try {
           if (window.editor.isImageFile && window.editor.isImageFile(filesToOpen[i])) {
+            window.editor.openFile(filesToOpen[i]);
+          } else if (window.editor.isAudioFile && window.editor.isAudioFile(filesToOpen[i])) {
             window.editor.openFile(filesToOpen[i]);
           } else {
             const resp = await fetch('/api/files/read', {

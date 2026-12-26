@@ -41,39 +41,7 @@ function draw():
   pass
 
 fps(60)
-setGame({update: update, draw: draw})`,
-    'index.html': `<!doctype html>
-<html>
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>My Game</title>
-    <link rel="stylesheet" href="./style.css">
-</head>
-<body>
-    <canvas id="game"></canvas>
-
-    <script type="module" src="./temf.js"></script>
-</body>
-</html>
-`,
-    'style.css': `html, body {
-    margin: 0;
-    width: 100%;
-    height: 100%;
-}
-
-body {
-    overflow: hidden;
-    background: #87CEEB;
-}
-
-#game {
-    display: block;
-    width: 100vw;
-    height: 100vh;
-}
-`
+setGame({update: update, draw: draw})`
   };
 
   const conflicts = [];
@@ -94,7 +62,7 @@ body {
   }
 
   console.log(`Initialized TME project in: ${projectDir}`);
-  console.log('Created: game.tsl, index.html, style.css, .tmeconfig');
+  console.log('Created: game.tsl, .tmeconfig');
 }
 
 module.exports = { initProject };

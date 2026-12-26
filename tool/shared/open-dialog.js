@@ -2,7 +2,7 @@
 // App-owned file browser, limited to the server-selected project.
 (function () {
   'use strict';
-  const imageExtensions = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.svg', '.avif'];
+  const imageExtensions = ['.png'];
   async function json(url, body) {
     const response = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
     const data = await response.json();

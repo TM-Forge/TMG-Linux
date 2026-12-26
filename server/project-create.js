@@ -23,26 +23,16 @@ function emitProgress(projectPath, message, type) {
   }
 }
 
-function templateFilter(templateRoot) {
-  return source => {
-    const relative = path.relative(templateRoot, source);
-    if (!relative) return true;
-    return !relative.split(path.sep).some(part =>
-      part === '.git' || part === 'website' || part === 'node_modules');
-  };
-}
-
 function runTmeInit(projectPath) {
   return new Promise((resolve, reject) => {
-    const isWindows = process.platform === 'win32';
-    const command = isWindows ? 'cmd' : 'sh';
-    const args = isWindows
-      ? ['/c', '.\\TME\\tme\\bin\\tme.cmd init']
-      : ['-c', './TME/tme/bin/tme init'];
-    const child = spawn(command, args, {
+    const tmeCli = path.join(ROOT, 'TME', 'tme', 'bin', 'tme');
+    if (!fs.existsSync(tmeCli)) {
+      reject(new Error('Bundled TME CLI is missing from the TMG installation'));
+      return;
+    }
+    const child = spawn(process.execPath, [tmeCli, 'init', projectPath], {
       cwd: projectPath,
       stdio: ['ignore', 'pipe', 'pipe'],
-      shell: isWindows,
     });
     let stderr = '';
     child.stderr.on('data', data => { stderr += data.toString(); });
@@ -56,7 +46,6 @@ function runTmeInit(projectPath) {
 
 async function createProject(name, baseDir) {
   const projectPath = path.join(baseDir, name);
-  const tmePath = path.join(projectPath, 'TME');
   if (fs.existsSync(projectPath)) {
     emitProgress(projectPath, 'Project directory already exists', 'step-fail');
     throw new Error('Project directory already exists: ' + projectPath);
@@ -73,29 +62,13 @@ async function createProject(name, baseDir) {
       throw new Error('Bundled TME or TSL files are missing from the TMG installation');
     }
 
-    emitProgress(projectPath, 'Copying bundled TME...', 'info');
-    await fs.promises.cp(tmeTemplate, tmePath, {
-      recursive: true,
-      filter: templateFilter(tmeTemplate),
-    });
-    emitProgress(projectPath, 'Copying bundled TME', 'step');
-
-    emitProgress(projectPath, 'Copying bundled TSL...', 'info');
-    const tslPath = path.join(projectPath, 'TSL');
-    await fs.promises.rm(tslPath, { recursive: true, force: true });
-    await fs.promises.cp(tslTemplate, tslPath, {
-      recursive: true,
-      filter: templateFilter(tslTemplate),
-    });
-    emitProgress(projectPath, 'Copying bundled TSL', 'step');
-
     emitProgress(projectPath, 'Initializing TME project...', 'info');
     await runTmeInit(projectPath);
     emitProgress(projectPath, 'Initializing TME project', 'step');
     emitProgress(projectPath, 'Project ready.', 'info');
     emitProgress(projectPath, 'Project ready', 'step-success');
 
-    return { name, path: projectPath, tmePath };
+    return { name, path: projectPath };
   } catch (error) {
     try { await fs.promises.rm(projectPath, { recursive: true, force: true }); } catch (_) {}
     emitProgress(projectPath, 'Project creation failed', 'step-fail');

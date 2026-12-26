@@ -30,7 +30,7 @@ html, body {
   overflow: hidden;
   background: var(--tm-bg);
   color: var(--tm-text);
-  font-family: 'Kanit', 'Consolas', monospace;
+  font-family: 'Kanit', sans-serif;
   font-size: 13px;
 }
 
@@ -40,7 +40,7 @@ html, body {
   height: 100%;
   background: var(--tm-bg);
   color: var(--tm-text);
-  font-family: 'Kanit', 'Consolas', monospace;
+  font-family: 'Kanit', sans-serif;
   font-size: 13px;
 }
 

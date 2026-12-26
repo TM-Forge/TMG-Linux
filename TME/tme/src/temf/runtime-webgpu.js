@@ -820,58 +820,116 @@ function _draw() {
   TEMF._drawList.length = 0;
 }
 
-// ============================================================
-// Input: keyboard
-// ============================================================
+function _releaseAllInput() {
+  TEMF._keyPressed.clear();
+  for (const [, state] of TEMF._mouseButtons) {
+    state.down = false;
+  }
+  for (const slot of TEMF._touchSlots) {
+    _touchWipeSlot(slot);
+  }
+  TEMF._touchPointerToSlot.clear();
+}
+
+function _unlockAudio() {
+  try {
+    if (!TEMF._audioContext) _initAudio();
+    if (TEMF._audioContext && TEMF._audioContext.state === 'suspended') {
+      const resume = TEMF._audioContext.resume();
+      if (resume && typeof resume.catch === 'function') resume.catch(() => {});
+    }
+  } catch (e) {}
+}
+
+const _KEY_ALIASES = {
+  'SPACE': ' ', 'ENTER': 'enter', 'ESC': 'escape', 'CTRL': 'control',
+  'SHIFT': 'shift', 'ALT': 'alt', 'META': 'meta', 'FN': 'fn',
+  'CAPSLOCK': 'capslock', 'NUMLOCK': 'numlock', 'SCROLLLOCK': 'scrolllock',
+  'TAB': 'tab', 'UP': 'arrowup', 'DOWN': 'arrowdown', 'LEFT': 'arrowleft',
+  'RIGHT': 'arrowright', 'HOME': 'home', 'END': 'end', 'PAGEUP': 'pageup',
+  'PAGEDOWN': 'pagedown', 'BACKSPACE': 'backspace', 'DELETE': 'delete',
+  'INSERT': 'insert', 'CLEAR': 'clear', 'PAUSE': 'pause',
+  'PRINTSCREEN': 'printscreen',
+  'NUMPAD0': 'numpad0', 'NUMPAD1': 'numpad1', 'NUMPAD2': 'numpad2',
+  'NUMPAD3': 'numpad3', 'NUMPAD4': 'numpad4', 'NUMPAD5': 'numpad5',
+  'NUMPAD6': 'numpad6', 'NUMPAD7': 'numpad7', 'NUMPAD8': 'numpad8',
+  'NUMPAD9': 'numpad9', 'NUMPADADD': 'numpadadd',
+  'NUMPADSUB': 'numpadsubtract', 'NUMPADMUL': 'numpadmultiply',
+  'NUMPADDIV': 'numpaddivide', 'NUMPADDEC': 'numpaddecimal',
+  'NUMPADENTER': 'numpadenter', 'NUMPADEQUAL': 'numpadequal',
+  'NUMPADCOMMA': 'numpadcomma', 'NUMPADPARENLEFT': 'numpadparenleft',
+  'NUMPADPARENRIGHT': 'numpadparenright'
+};
+
+function _keyEventNames(e) {
+  const names = [];
+  if (typeof e.key === 'string') {
+    const key = e.key === ' ' ? ' ' : e.key.toLowerCase();
+    names.push(key);
+    if (e.key.length === 1 && e.key.charCodeAt(0) > 127 && e.code) {
+      if (/^Key[A-Z]$/.test(e.code)) names.push(e.code.slice(3).toLowerCase());
+      else if (/^Digit[0-9]$/.test(e.code)) names.push(e.code.slice(5));
+    }
+  }
+  if (typeof e.code === 'string') {
+    names.push(e.code.toLowerCase());
+    if (/^Key[A-Z]$/.test(e.code)) names.push(e.code.slice(3).toLowerCase());
+    if (/^Digit[0-9]$/.test(e.code)) names.push(e.code.slice(5));
+  }
+  return names;
+}
 
 function _initKeyboard() {
   if (typeof window === 'undefined') return;
 
-  window.addEventListener('keydown', (e) => {
-    TEMF._keyPressed.add(e.key.toLowerCase());
-  });
+  const canvas = TEMF._canvas || document.getElementById('game');
+  if (!canvas) return;
 
-  window.addEventListener('keyup', (e) => {
-    TEMF._keyPressed.delete(e.key.toLowerCase());
+  canvas.tabIndex = 0;
+  for (const type of ['keydown', 'keypress', 'keyup']) {
+    canvas.addEventListener(type, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      _unlockAudio();
+      const names = _keyEventNames(e);
+      if (type === 'keyup') {
+        for (const name of names) TEMF._keyPressed.delete(name);
+      } else {
+        for (const name of names) TEMF._keyPressed.add(name);
+      }
+    }, { passive: false });
+  }
+  canvas.addEventListener('blur', _releaseAllInput);
+  canvas.addEventListener('pointerdown', () => {
+    if (typeof canvas.focus === 'function') canvas.focus();
   });
+  if (typeof canvas.focus === 'function') canvas.focus();
 }
 
 function key(key) {
   if (typeof key === 'number') {
-    if (key >= 0 && key <= 9) key = 'Digit' + key;
-    else key = String(key);
-  } else if (typeof key === 'string') {
-    key = key.trim().toUpperCase();
-    if (key.length === 1 && /[A-Z0-9]/.test(key)) {
-      key = key.toLowerCase();
-    } else {
-      const map = {
-        'SPACE': ' ', 'ENTER': 'Enter', 'ESC': 'Escape',
-        'CTRL': 'Control', 'SHIFT': 'Shift', 'ALT': 'Alt', 'META': 'Meta',
-        'FN': 'Fn', 'CAPSLOCK': 'CapsLock', 'NUMLOCK': 'NumLock', 'SCROLLLOCK': 'ScrollLock',
-        'TAB': 'Tab',
-        'UP': 'ArrowUp', 'DOWN': 'ArrowDown', 'LEFT': 'ArrowLeft', 'RIGHT': 'ArrowRight',
-        'HOME': 'Home', 'END': 'End', 'PAGEUP': 'PageUp', 'PAGEDOWN': 'PageDown',
-        'BACKSPACE': 'Backspace', 'DELETE': 'Delete', 'INSERT': 'Insert', 'CLEAR': 'Clear',
-        'PAUSE': 'Pause', 'PRINTSCREEN': 'PrintScreen',
-        'NUMPAD0': 'Numpad0', 'NUMPAD1': 'Numpad1', 'NUMPAD2': 'Numpad2', 'NUMPAD3': 'Numpad3',
-        'NUMPAD4': 'Numpad4', 'NUMPAD5': 'Numpad5', 'NUMPAD6': 'Numpad6', 'NUMPAD7': 'Numpad7',
-        'NUMPAD8': 'Numpad8', 'NUMPAD9': 'Numpad9',
-        'NUMPADADD': 'NumpadAdd', 'NUMPADSUB': 'NumpadSubtract', 'NUMPADMUL': 'NumpadMultiply',
-        'NUMPADDIV': 'NumpadDivide', 'NUMPADDEC': 'NumpadDecimal', 'NUMPADENTER': 'NumpadEnter',
-        'NUMPADEQUAL': 'NumpadEqual', 'NUMPADCOMMA': 'NumpadComma',
-        'NUMPADPARENLEFT': 'NumpadParenLeft', 'NUMPADPARENRIGHT': 'NumpadParenRight',
-      };
-      key = map[key] || key;
+    if (key >= 0 && key <= 9) {
+      return TEMF._keyPressed.has('digit' + key) || TEMF._keyPressed.has(String(key));
     }
+    return TEMF._keyPressed.has(String(key).toLowerCase());
   }
-  return TEMF._keyPressed.has(key);
+  if (typeof key !== 'string') return false;
+  if (key === ' ' || key === '') return TEMF._keyPressed.has(' ');
+  const upper = key.trim().toUpperCase();
+  let target;
+  if (key.length === 1 && /[A-Za-z0-9]/.test(key)) {
+    target = key.toLowerCase();
+  } else if (_KEY_ALIASES[upper]) {
+    target = _KEY_ALIASES[upper];
+  } else {
+    target = key.trim().toLowerCase();
+  }
+  return TEMF._keyPressed.has(target);
 }
 
 // ============================================================
 // Input: mouse
 // ============================================================
-
 function _initMouse() {
   if (typeof window === 'undefined') return;
 
@@ -880,6 +938,8 @@ function _initMouse() {
 
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse') {
+      _unlockAudio();
+      if (typeof canvas.focus === 'function') canvas.focus();
       TEMF._mouseX = e.offsetX * (canvas.width / canvas.clientWidth);
       TEMF._mouseY = e.offsetY * (canvas.height / canvas.clientHeight);
       const btn = e.button.toString();
@@ -927,6 +987,9 @@ function _initMouse() {
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
   });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); }, { passive: false });
+  canvas.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
+  canvas.addEventListener('dragstart', (e) => { e.preventDefault(); });
 }
 
 function _getMouseState(btn) {
@@ -971,6 +1034,8 @@ function _initTouch() {
 
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch') return;
+    _unlockAudio();
+    if (typeof canvas.focus === 'function') canvas.focus();
     const slotIdx = _touchAllocateSlot(e.pointerId);
     if (slotIdx === -1) return; // over the cap — this finger is ignored entirely
     const slot = TEMF._touchSlots[slotIdx];
@@ -1318,7 +1383,7 @@ function _cleanupSfxNodes() {
   }
 }
 
-const _AUDIO_EXTS = ['mp3', 'wav', 'ogg', 'weba', 'm4a', 'aac', 'flac', 'wma'];
+const _AUDIO_EXTS = ['wav'];
 
 function _isAudio(path) {
   const ext = path.split('.').pop().toLowerCase();
@@ -1500,40 +1565,33 @@ function gameLoop() {
   requestAnimationFrame(gameLoop);
 }
 
+function _onFocusLost() {
+  TEMF._tabSwitched = true;
+  TEMF._bgmWasPlaying = !!TEMF._bgmSource && TEMF._audioContext && TEMF._audioContext.state === 'running';
+  _setMuted(true);
+  _releaseAllInput();
+}
+
+function _onFocusGain() {
+  _setMuted(false);
+  _releaseAllInput();
+  if (TEMF._bgmWasPlaying) {
+    const isPlayingNow = !!TEMF._bgmSource && TEMF._audioContext && TEMF._audioContext.state === 'running';
+    if (!isPlayingNow) location.reload();
+  }
+}
+
 function _initVisibility() {
-  if (typeof document === 'undefined') return;
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      // จำไว้ว่าเคยสลับออกจาก tab แล้ว (ค่าจะเป็น true ค้างตลอด ไม่รีเซ็ตกลับ)
-      TEMF._tabSwitched = true;
-
-      // จำสถานะไว้ตอนออกจาก tab ว่าตอนนั้นเพลงกำลังเล่นอยู่หรือเปล่า
-      TEMF._bgmWasPlaying = !!TEMF._bgmSource && TEMF._audioContext && TEMF._audioContext.state === 'running';
-    }
-
-    _setMuted(document.hidden);
-
-    if (!document.hidden) {
-      // เคลียร์ input ค้าง เพราะ keyup/pointerup อาจไม่ยิงมาถึงตอนอยู่นอก tab
-      TEMF._keyPressed.clear();
-      for (const [, state] of TEMF._mouseButtons) {
-        state.down = false;
-      }
-      for (const slot of TEMF._touchSlots) {
-        _touchWipeSlot(slot);
-      }
-      TEMF._touchPointerToSlot.clear();
-
-      // ถ้าตอนออกไปเพลงกำลังเล่นอยู่ แต่กลับมาแล้วไม่เล่นแล้ว ให้ reload หน้าเว็บ
-      if (TEMF._bgmWasPlaying) {
-        const isPlayingNow = !!TEMF._bgmSource && TEMF._audioContext && TEMF._audioContext.state === 'running';
-        if (!isPlayingNow) {
-          location.reload();
-        }
-      }
-    }
-  });
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) _onFocusLost();
+      else _onFocusGain();
+    });
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('blur', _onFocusLost);
+    window.addEventListener('focus', _onFocusGain);
+  }
 }
 
 function _bootstrap() {

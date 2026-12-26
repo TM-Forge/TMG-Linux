@@ -65,7 +65,7 @@
     var css = [
       "#tmg-save-overlay{position:fixed;inset:0;z-index:9999;display:flex;",
       "align-items:center;justify-content:center;background:rgba(0,0,0,.62);",
-      "font-family:Consolas,'Roboto Mono','Segoe UI',monospace;font-size:13px;",
+      "font-family:"JetBrains Mono",monospace;font-size:13px;",
       "user-select:none;-webkit-user-select:none;}",
       "#tmg-save-overlay .tmg-save-box{width:min(430px,92vw);background:#252526;",
       "border:1px solid #3c3c3c;box-shadow:0 14px 40px rgba(0,0,0,.6);}",

@@ -4,10 +4,7 @@
 const path = require('path');
 const fs = require('fs');
 
-const ASSET_EXTENSIONS = [
-  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.ico',
-  '.mp3', '.wav', '.ogg', '.mp4', '.webm', '.json', '.txt', '.ttf', '.otf', '.woff', '.woff2'
-];
+const ASSET_EXTENSIONS = ['.png', '.wav'];
 
 function findAssets(projectPath) {
   const assets = [];
@@ -21,7 +18,7 @@ function findAssets(projectPath) {
 
         if (entry.isDirectory()) {
           // Skip dependencies, hidden directories, and the bundled engine source
-          if (!entry.name.startsWith('.') && entry.name !== 'node_modules' && entry.name !== 'TME') {
+          if (!entry.name.startsWith('.') && !['node_modules', 'TME', 'TSL', 'dist'].includes(entry.name)) {
             scanDir(fullPath);
           }
         } else if (entry.isFile()) {

@@ -53,6 +53,7 @@
     <div id="dropdown-export" class="dropdown-menu" style="display:none;">
       <div class="dropdown-item" data-action="export-windows">Export Windows</div>
       <div class="dropdown-item" data-action="export-linux">Export Linux</div>
+      <div class="dropdown-item" data-action="export-html">Export HTML</div>
     </div>
     <div id="dropdown-view" class="dropdown-menu" style="display:none;">
       <div class="dropdown-item" data-action="toggle-sidebar">Toggle Sidebar<span class="dropdown-kbd">Ctrl+B</span></div>
@@ -99,6 +100,17 @@
               </div>
               <div class="image-preview-stage" id="image-preview-stage">
                 <img id="image-preview-img" draggable="false" alt="">
+              </div>
+            </div>
+            <div id="audio-preview" class="audio-preview">
+              <div class="image-preview-info">
+                <span id="audio-preview-info" class="image-preview-info-text"></span>
+                <span class="image-preview-controls">
+                  <button type="button" class="img-zoom-btn" id="audio-stop-btn" title="Stop">Stop</button>
+                </span>
+              </div>
+              <div class="audio-preview-stage">
+                <audio id="audio-preview-player" controls preload="metadata"></audio>
               </div>
             </div>
           </div>

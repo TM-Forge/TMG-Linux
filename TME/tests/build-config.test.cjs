@@ -19,18 +19,21 @@ test('new projects include an editable .tmeconfig without requiring it in existi
   assert.deepEqual(findTSLFiles(root).map(f => path.basename(f)), ['game.tsl']);
 });
 test('excluded subtrees skip compilation, automatic imports, and asset copying, without prefix collisions', async t => {
+  const png = Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]), Buffer.alloc(8)]);
+  const wav = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVE'), Buffer.alloc(8)]);
   const { root, put } = fixture(t);
-  put('index.html', '<canvas id="game"></canvas>'); put('style.css', 'body{margin:0}'); put('game.tsl', 'fps(60)');
+  const putBuf = (name, data) => { const file = path.join(root, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, data); };
+  put('game.tsl', 'fps(60)');
   put('included/extra.tsl', 'fps(30)'); put('art/source/broken.tsl', 'this cannot compile !!');
-  put('art/source/deep/source.png', 'excluded'); put('art/source-extra/keep.txt', 'keep');
+  put('art/source/deep/source.png', 'excluded'); putBuf('art/source-extra/keep.png', png);
   put('tools/readme.txt', 'excluded'); put('tools/deep/script.tsl', 'bad !!');
-  put('tools-extra/keep.txt', 'keep sibling'); put('TME/bad.tsl', 'bad'); put('TSL/bad.tsl', 'bad');
-  put('art/texture.txt', 'keep art');
+  putBuf('tools-extra/keep.png', png); put('TME/bad.tsl', 'bad'); put('TSL/bad.tsl', 'bad');
+  putBuf('art/texture.wav', wav);
   put('.tmeconfig', JSON.stringify({ exclude: ['art\\source/', './tools'] }));
   assert.deepEqual(findTSLFiles(root).map(file => path.relative(root, file)).sort(), ['game.tsl', 'included/extra.tsl']);
   await buildProject(root);
   for (const name of ['art/source','tools','TME','TSL','.tmeconfig']) assert.equal(fs.existsSync(path.join(root,'dist',name)),false,name);
-  for (const name of ['art/source-extra/keep.txt','art/texture.txt','tools-extra/keep.txt','included/extra.js','temf.js']) assert.equal(fs.existsSync(path.join(root,'dist',name)),true,name);
+  for (const name of ['art/source-extra/keep.png','art/texture.wav','tools-extra/keep.png','included/extra.js','temf.js','index.html','style.css']) assert.equal(fs.existsSync(path.join(root,'dist',name)),true,name);
   const js = fs.readFileSync(path.join(root,'dist/game.js'),'utf8');
   assert.match(js,/included\/extra\.js/); assert.doesNotMatch(js,/broken|tools\//);
   for (const name of ['game.js', 'included/extra.js']) {
@@ -47,16 +50,19 @@ test('invalid configuration fails before clearing the previous build', async t =
 });
 
 test('individual source and asset files are excluded at root or nested paths without excluding siblings', async t => {
+  const png = Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]), Buffer.alloc(8)]);
   const { root, put } = fixture(t);
-  put('index.html', '<canvas id="game"></canvas>'); put('style.css', 'body{margin:0}'); put('game.tsl', 'fps(60)');
+  const putBuf = (name, data) => { const file = path.join(root, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, data); };
+  put('game.tsl', 'fps(60)');
   put('unused.tsl', 'invalid excluded source !!'); put('lib/unused.tsl', 'invalid excluded source !!');
   put('lib/keep.tsl', 'fps(30)'); put('notes.txt', 'private notes'); put('notes.txt.backup', 'keep');
-  put('art/draft.png', 'skip'); put('art/draft.png.backup', 'keep'); put('other/draft.png', 'keep');
-  put('.tmeconfig', JSON.stringify({ exclude: ['unused.tsl', 'lib/unused.tsl', 'notes.txt', 'art/draft.png', 'style.css'] }));
+  put('art/draft.png', 'skip'); putBuf('art/draft.png.backup', png); putBuf('other/draft.png', png);
+  put('.tmeconfig', JSON.stringify({ exclude: ['unused.tsl', 'lib/unused.tsl', 'notes.txt', 'art/draft.png'] }));
   assert.deepEqual(findTSLFiles(root).map(file => path.relative(root,file)).sort(), ['game.tsl','lib/keep.tsl']);
   await buildProject(root);
-  for(const name of ['unused.js','lib/unused.js','notes.txt','art/draft.png','style.css']) assert.equal(fs.existsSync(path.join(root,'dist',name)),false,name);
-  for(const name of ['game.js','lib/keep.js','notes.txt.backup','art/draft.png.backup','other/draft.png','index.html']) assert.equal(fs.existsSync(path.join(root,'dist',name)),true,name);
+  for(const name of ['unused.js','lib/unused.js','notes.txt','art/draft.png']) assert.equal(fs.existsSync(path.join(root,'dist',name)),false,name);
+  for(const name of ['game.js','lib/keep.js','other/draft.png','index.html','style.css']) assert.equal(fs.existsSync(path.join(root,'dist',name)),true,name);
+  for(const name of ['notes.txt.backup','art/draft.png.backup']) assert.equal(fs.existsSync(path.join(root,'dist',name)),false,name);
   assert.doesNotMatch(fs.readFileSync(path.join(root,'dist/game.js'),'utf8'),/unused/);
   assert.equal(fs.readFileSync(path.join(root,'notes.txt'),'utf8'),'private notes');
 });

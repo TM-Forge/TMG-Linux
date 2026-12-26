@@ -1,3 +1,6 @@
+@font-face{font-family:'JetBrains Mono';src:url('/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'JetBrains Mono';src:url('/fonts/jetbrains-mono/JetBrainsMono-SemiBold.ttf') format('truetype');font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:'JetBrains Mono';src:url('/fonts/jetbrains-mono/JetBrainsMono-Bold.ttf') format('truetype');font-weight:700;font-style:normal;font-display:swap}
 @font-face{font-family:Kanit;src:url('/fonts/kanit/Kanit-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
 /* Owner: Time And Time Studio
    Date: 2026-09-29 09:52 +0700
@@ -29,7 +32,7 @@
   --scrollbar-track:#1e1e1e;
   --rail-w:88px;
   --panel-w:244px;
-  --font:'Kanit','Consolas',monospace;
+  --font:'Kanit',sans-serif;
 }
 *{box-sizing:border-box;border-radius:0;}
 html,body{

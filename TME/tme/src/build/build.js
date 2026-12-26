@@ -30,21 +30,160 @@ function validateProject(projectDir) {
     throw new Error(`Project directory not found: ${projectDir}`);
   }
 
-  const indexPath = path.join(projectDir, 'index.html');
-
-  if (!fs.existsSync(indexPath)) {
-    throw new Error(`Missing required file: index.html`);
+  const gamePath = path.join(projectDir, 'game.tsl');
+  if (!fs.existsSync(gamePath)) {
+    throw new Error('Missing required file: game.tsl');
   }
 
-  const html = fs.readFileSync(indexPath, 'utf-8');
-
-  if (!/<canvas\s+id=["']game["']\s*>/.test(html)) {
-    throw new Error(
-      `index.html is missing the required game canvas: <canvas id="game"></canvas>`
-    );
+  for (const reserved of ['temf.tsl', 'temf-webgpu.tsl', 'temf-webgl.tsl']) {
+    if (fs.existsSync(path.join(projectDir, reserved))) {
+      throw new Error(`${reserved} conflicts with the bundled runtime output name`);
+    }
   }
 
-  return { projectDir, indexPath };
+  return { projectDir, gamePath };
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[ch]);
+}
+
+function gameTitle(projectDir, config) {
+  const fromConfig = config && config.native && typeof config.native.title === 'string'
+    ? config.native.title.trim() : '';
+  return fromConfig || path.basename(projectDir);
+}
+
+function projectFiles(projectDir, config) {
+  const isExcluded = createBuildFilter(projectDir, config);
+  const files = [];
+  function scan(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (isExcluded(fullPath)) continue;
+      if (entry.isDirectory()) {
+        if (['node_modules', 'dist'].includes(entry.name) || entry.name.startsWith('.')) continue;
+        if (path.resolve(fullPath) === path.resolve(projectDir, 'TME') ||
+            path.resolve(fullPath) === path.resolve(projectDir, 'TSL')) continue;
+        scan(fullPath);
+      } else if (entry.isFile()) {
+        files.push(fullPath);
+      }
+    }
+  }
+  scan(projectDir);
+  return files;
+}
+
+function lineOf(source, index) {
+  return source.slice(0, index).split('\n').length;
+}
+
+function checkAssetCalls(projectDir, tslFiles) {
+  const errors = [];
+  const unsupported = /\.(jpe?g|gif|webp|bmp|ico|avif|svg|mp3|ogg|flac|m4a|aac|mp4|webm|mov|ttf|otf|woff2?|json|txt|html?|css|js|zip)$/i;
+  for (const file of tslFiles) {
+    const source = fs.readFileSync(file, 'utf8');
+    const rel = path.relative(projectDir, file).replace(/\\/g, '/');
+    const patterns = [
+      { re: /\bimage\s*\(/g, allow: ['.png'], label: 'image()' },
+      { re: /\baudio\s*\.\s*(?:play|stop|unload)\s*\(/g, allow: ['.wav'], label: 'audio' },
+      { re: /\bpreload\s*\(/g, allow: ['.png', '.wav'], label: 'preload()' },
+      { re: /\bunload\s*\(/g, allow: ['.png', '.wav'], label: 'unload()' },
+    ];
+    for (const { re, allow, label } of patterns) {
+      let match;
+      while ((match = re.exec(source))) {
+        let i = match.index + match[0].length;
+        let depth = 1;
+        let quote = null;
+        while (i < source.length && depth > 0) {
+          const ch = source[i];
+          if (quote) {
+            if (ch === '\\') i++;
+            else if (ch === quote) quote = null;
+          } else if (ch === '"' || ch === "'") {
+            quote = ch;
+          } else if (ch === '(') {
+            depth++;
+          } else if (ch === ')') {
+            depth--;
+          }
+          i++;
+        }
+        const callText = source.slice(match.index, i);
+        const literalRe = /(["'])((?:\\.|(?!\1)[^\\])*)\1/g;
+        let lit;
+        while ((lit = literalRe.exec(callText))) {
+          const value = lit[2].replace(/\\/g, '');
+          const ext = path.extname(value).toLowerCase();
+          if (!ext) continue;
+          if (unsupported.test(value) || !allow.includes(ext)) {
+            errors.push(`${rel}:${lineOf(source, match.index)}: ${label} only supports ${allow.join(' / ')}, found ${value}`);
+          }
+        }
+      }
+    }
+  }
+  return errors;
+}
+
+function inspectProjectAssets(projectDir, tslFiles, config) {
+  const isExcluded = createBuildFilter(projectDir, config);
+  const warnings = [];
+  const unsupported = [];
+  const allowedAssets = [];
+  const legacy = [];
+  const tslText = tslFiles.map(f => fs.readFileSync(f, 'utf8')).join('\n');
+  for (const folder of ['TME', 'TSL']) {
+    if (fs.existsSync(path.join(projectDir, folder))) {
+      warnings.push(`Skipping legacy engine folder: ${folder}/`);
+    }
+  }
+  for (const file of projectFiles(projectDir, config)) {
+    const rel = path.relative(projectDir, file).replace(/\\/g, '/');
+    if (file.endsWith('.tsl') || rel === '.tmeconfig') continue;
+    if (isExcluded(file)) continue;
+    const ext = path.extname(file).toLowerCase();
+    if (ext === '.png' || ext === '.wav') {
+      const header = fs.readFileSync(file).subarray(0, 12);
+      if (ext === '.png') {
+        const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        if (header.length < 8 || !header.subarray(0, 8).equals(sig)) {
+          throw new Error(`${rel}: file extension is .png but the PNG signature is missing`);
+        }
+      } else if (header.length < 12 || header.toString('ascii', 0, 4) !== 'RIFF' ||
+                 header.toString('ascii', 8, 12) !== 'WAVE') {
+        throw new Error(`${rel}: file extension is .wav but the RIFF/WAVE header is missing`);
+      }
+      allowedAssets.push(file);
+    } else if (/\.(pixel|tileset|tilemap)\.json$/.test(rel)) {
+      continue; // tool project data is hidden from Explorer and never copied to dist
+    } else if (['.html', '.css', '.js', '.mjs', '.cjs'].includes(ext)) {
+      legacy.push(rel);
+      warnings.push(`Skipping legacy web file: ${rel}`);
+    } else {
+      unsupported.push(rel);
+    }
+  }
+  for (const rel of unsupported) {
+    const base = path.basename(rel);
+    if (tslText.includes(rel) || tslText.includes(base)) {
+      const source = tslFiles.find(f => {
+        const text = fs.readFileSync(f, 'utf8');
+        return text.includes(rel) || text.includes(base);
+      });
+      const text = source ? fs.readFileSync(source, 'utf8') : '';
+      const index = Math.max(text.indexOf(rel), text.indexOf(base));
+      const where = source ? path.relative(projectDir, source).replace(/\\/g, '/') + ':' + (index >= 0 ? lineOf(text, index) : 1) : rel;
+      throw new Error(`${where}: unsupported asset type (only .png and .wav are allowed): ${rel}`);
+    }
+    warnings.push(`Skipping unsupported file: ${rel}`);
+  }
+  for (const message of warnings) console.warn('warning: ' + message);
+  return { allowedAssets, warnings };
 }
 
 function validateTSL() {
@@ -177,83 +316,33 @@ function updateGameImports(projectDir, tslFiles) {
 function copyUserFiles(projectDir, tslFiles, config = loadBuildConfig(projectDir)) {
   const isExcluded = createBuildFilter(projectDir, config);
   const distDir = path.join(projectDir, 'dist');
-
+  const templateDir = path.join(TME_ROOT, 'tme', 'templates', 'web');
   fs.mkdirSync(distDir, { recursive: true });
 
-  const userFiles = ['index.html', 'style.css'];
+  const indexTemplate = fs.readFileSync(path.join(templateDir, 'index.html'), 'utf8');
+  fs.writeFileSync(
+    path.join(distDir, 'index.html'),
+    indexTemplate.replace(/\{\{TITLE\}\}/g, escapeHtml(gameTitle(projectDir, config))),
+    'utf8'
+  );
+  fs.copyFileSync(path.join(templateDir, 'style.css'), path.join(distDir, 'style.css'));
 
-  for (const filename of userFiles) {
-    const srcPath = path.join(projectDir, filename);
-
-    if (fs.existsSync(srcPath) && !isExcluded(srcPath)) {
-      const destPath = path.join(distDir, filename);
-      fs.copyFileSync(srcPath, destPath);
-    }
+  const fontDir = path.join(templateDir, '_font');
+  if (fs.existsSync(fontDir)) {
+    fs.cpSync(fontDir, path.join(distDir, '_font'), { recursive: true, force: true });
   }
 
-  // Copy other root-level files (images, fonts, etc.)
-  const rootEntries = fs.readdirSync(projectDir, { withFileTypes: true });
-  const excludedRootFiles = ['index.html', 'style.css'];
-
-  for (const entry of rootEntries) {
-    if (
-      entry.isFile() &&
-      !isExcluded(path.join(projectDir, entry.name)) &&
-      !excludedRootFiles.includes(entry.name) &&
-      !entry.name.endsWith('.tsl')
-    ) {
-      const srcPath = path.join(projectDir, entry.name);
-      const destPath = path.join(distDir, entry.name);
-      // Compiled TSL takes priority over an old JavaScript copy of that module.
-      if (entry.name.endsWith('.js') && fs.existsSync(destPath)) continue;
-      fs.copyFileSync(srcPath, destPath);
-    }
+  for (const srcPath of projectFiles(projectDir, config)) {
+    if (isExcluded(srcPath)) continue;
+    const ext = path.extname(srcPath).toLowerCase();
+    if (ext !== '.png' && ext !== '.wav') continue;
+    const relative = path.relative(projectDir, srcPath);
+    const destPath = path.join(distDir, relative);
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+    fs.copyFileSync(srcPath, destPath);
   }
 
   updateGameImports(projectDir, tslFiles);
-
-  function copyRecursive(src, dest) {
-    const entries = fs.readdirSync(src, { withFileTypes: true });
-
-    for (const entry of entries) {
-      const srcPath = path.join(src, entry.name);
-      if (isExcluded(srcPath)) continue;
-      const destPath = path.join(dest, entry.name);
-
-      if (entry.isDirectory()) {
-        if (entry.name.startsWith('.')) continue;
-        fs.mkdirSync(destPath, { recursive: true });
-        copyRecursive(srcPath, destPath);
-      } else if (
-        entry.isFile() &&
-        !['index.html', 'style.css'].includes(entry.name) &&
-        !entry.name.endsWith('.tsl')
-      ) {
-        if (!entry.name.endsWith('.js') || !fs.existsSync(destPath)) {
-          fs.copyFileSync(srcPath, destPath);
-        }
-      }
-    }
-  }
-
-  const excludedDirs = ['node_modules', 'dist', 'TME', 'TSL'];
-
-  const entries = fs.readdirSync(projectDir, { withFileTypes: true });
-
-  for (const entry of entries) {
-    if (
-      entry.isDirectory() &&
-      !entry.name.startsWith('.') &&
-      !excludedDirs.includes(entry.name) &&
-      !isExcluded(path.join(projectDir, entry.name))
-    ) {
-      const srcPath = path.join(projectDir, entry.name);
-      const destPath = path.join(distDir, entry.name);
-
-      fs.mkdirSync(destPath, { recursive: true });
-      copyRecursive(srcPath, destPath);
-    }
-  }
 }
 
 async function packageRuntime(projectDir, compiledFiles = []) {
@@ -283,26 +372,39 @@ async function packageRuntime(projectDir, compiledFiles = []) {
   console.log('Output: native JavaScript modules (no encryption or VM).');
 }
 
-function verifyBuildOutput(projectDir, config = loadBuildConfig(projectDir)) {
-  const isExcluded = createBuildFilter(projectDir, config);
+function verifyBuildOutput(projectDir, config = loadBuildConfig(projectDir), compiledFiles = []) {
   const distDir = path.join(projectDir, 'dist');
   const missing = [];
-
   for (const filename of REQUIRED_DIST_FILES) {
-    if (['index.html', 'style.css'].includes(filename) && isExcluded(path.join(projectDir, filename))) continue;
-    const filePath = path.join(distDir, filename);
-
-    if (!fs.existsSync(filePath)) {
-      missing.push(filename);
-    }
+    if (!fs.existsSync(path.join(distDir, filename))) missing.push(filename);
   }
-
   if (missing.length > 0) {
     throw new Error(
       `Build output incomplete. Missing required files: ${missing.join(', ')}`
     );
   }
 
+  const allowedCompiled = new Set(compiledFiles.map(file => path.resolve(file)));
+  const rootAllowed = new Set(['index.html', 'style.css', 'temf.js', 'temf-webgpu.js', 'temf-webgl.js']);
+  function checkDir(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      const rel = path.relative(distDir, fullPath).replace(/\\/g, '/');
+      if (entry.isDirectory()) {
+        if (rel === '_font') continue;
+        checkDir(fullPath);
+        continue;
+      }
+      if (entry.isSymbolicLink()) throw new Error(`Build output contains a symbolic link: ${rel}`);
+      const ext = path.extname(entry.name).toLowerCase();
+      if (rel.startsWith('_font/')) continue;
+      if (rootAllowed.has(rel)) continue;
+      if (ext === '.png' || ext === '.wav') continue;
+      if (ext === '.js' && allowedCompiled.has(path.resolve(fullPath))) continue;
+      throw new Error(`Unexpected build output: ${rel}`);
+    }
+  }
+  checkDir(distDir);
   return true;
 }
 
@@ -320,11 +422,17 @@ async function buildProject(projectDir) {
   if (config.exclude.length) console.log('Excluded paths: ' + config.exclude.join(', '));
   console.log('Searching for .tsl files...');
 
-  const tslFiles = findTSLFiles(path.resolve(projectDir), config);
-
+  const tslFiles = findTSLFiles(path.resolve(projectDir), config).sort();
+  if (tslFiles.length === 0) {
+    throw new Error('No .tsl files found in project.');
+  }
   console.log(`Found ${tslFiles.length} .tsl file(s).`);
 
+  const callErrors = checkAssetCalls(projectDir, tslFiles);
+  if (callErrors.length) throw new Error(callErrors.join('\n'));
   try {
+    inspectProjectAssets(projectDir, tslFiles, config);
+
     console.log('Invoking TSL...');
     const compiledFiles = invokeTSL(projectDir, config);
     console.log('TSL compilation successful.');
@@ -336,7 +444,7 @@ async function buildProject(projectDir) {
     await packageRuntime(projectDir, compiledFiles);
 
     console.log('Verifying build output...');
-    verifyBuildOutput(projectDir, config);
+    verifyBuildOutput(projectDir, config, compiledFiles);
     console.log('Build output verified.');
   } catch (error) {
     // Do not leave an incomplete build after compilation or copying fails.
@@ -357,5 +465,7 @@ module.exports = {
   updateGameImports,
   packageRuntime,
   verifyBuildOutput,
+  checkAssetCalls,
+  inspectProjectAssets,
   REQUIRED_DIST_FILES
 };

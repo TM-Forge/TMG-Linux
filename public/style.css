@@ -2,6 +2,9 @@
 @font-face{font-family:Kanit;src:url('fonts/kanit/Kanit-Medium.ttf') format('truetype');font-weight:500;font-style:normal;font-display:swap}
 @font-face{font-family:Kanit;src:url('fonts/kanit/Kanit-SemiBold.ttf') format('truetype');font-weight:600;font-style:normal;font-display:swap}
 @font-face{font-family:Kanit;src:url('fonts/kanit/Kanit-Bold.ttf') format('truetype');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'JetBrains Mono';src:url('fonts/jetbrains-mono/JetBrainsMono-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'JetBrains Mono';src:url('fonts/jetbrains-mono/JetBrainsMono-SemiBold.ttf') format('truetype');font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:'JetBrains Mono';src:url('fonts/jetbrains-mono/JetBrainsMono-Bold.ttf') format('truetype');font-weight:700;font-style:normal;font-display:swap}
 /* Owner: Time And Time Studio
    Date: 2026-09-22 20:55 +0700
    */
@@ -1262,6 +1265,37 @@ input, textarea {
   -webkit-user-drag: none;
 }
 
+.editor-wrapper.audio-mode > .line-numbers,
+.editor-wrapper.audio-mode > .editor-code-area {
+  display: none;
+}
+
+.audio-preview {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg-primary);
+}
+
+.editor-wrapper.audio-mode .audio-preview {
+  display: flex;
+}
+
+.audio-preview-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.audio-preview-stage audio {
+  width: min(560px, 100%);
+}
+
 .syntax-overlay {
   position: absolute;
   top: 0;
@@ -2088,7 +2122,7 @@ textarea:-moz-autofill:focus {
 }
 
 .signature-header {
-  font-family: 'Kanit', monospace;
+  font-family: 'JetBrains Mono', monospace;
   font-weight: bold;
   color: var(--accent);
   margin-bottom: 6px;

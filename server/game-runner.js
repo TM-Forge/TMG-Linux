@@ -9,21 +9,10 @@ const https = require('https');
 
 const runningGames = new Map();
 
-function findTmeCli(projectPath) {
-  const possiblePaths = [
-    path.join(projectPath, 'TME', 'tme', 'bin', 'tme'),
-    path.join(projectPath, 'TME', 'tme', 'bin', 'tme.cmd'),
-    path.join(projectPath, 'tme', 'bin', 'tme'),
-    path.join(projectPath, 'tme', 'bin', 'tme.cmd')
-  ];
-
-  for (const p of possiblePaths) {
-    if (fs.existsSync(p)) {
-      return p;
-    }
-  }
-
-  return null;
+function findTmeCli(_projectPath) {
+  const { getRoot } = require('./paths');
+  const bundled = path.join(getRoot(), 'TME', 'tme', 'bin', 'tme');
+  return fs.existsSync(bundled) ? bundled : null;
 }
 
 function findBuildOutput(projectPath) {

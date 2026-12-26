@@ -40,7 +40,7 @@
 
     <h2>Projects</h2>
     <h3>New Project</h3>
-    <p>Enter a project name and location, then press <b>Create</b> — the dialog closes instantly and a blocking overlay shows each setup step (copying TME and TSL) until everything is ready, then the project opens itself.</p>
+    <p>Enter a project name and location, then press <b>Create</b> — TMG creates only <code>game.tsl</code> and <code>.tmeconfig</code>; build, run and export always use the embedded TME and TSL.</p>
     <h3>Open Project</h3>
     <ul>
       <li>Pick a folder, or reopen one from <b>Recent</b> (shows full paths, no item limit)</li>
@@ -96,7 +96,7 @@
     <pre>{
   "exclude": ["art/source", "tools", "notes.txt", "art/draft.png", "unused.tsl"]
 }</pre>
-    <p>Each listed file is skipped; each listed folder and all its descendants are skipped during TSL compilation and asset copying. Paths match from the project root, so <code>art/source</code> does not exclude <code>art/source-extra</code>. Use file or folder paths without wildcards, absolute paths, or <code>..</code>. The config is optional for existing projects and is never copied into <code>dist/</code>. Use <b>Update → Update TME</b> to install this build support into an existing game project, then use <b>File → Build Settings</b>.</p>
+    <p>Each listed file is skipped; each listed folder and all its descendants are skipped during TSL compilation and asset copying. Paths match from the project root, so <code>art/source</code> does not exclude <code>art/source-extra</code>. Use file or folder paths without wildcards, absolute paths, or <code>..</code>. The config is optional for existing projects and is never copied into <code>dist/</code>. Use <b>File → Build Settings</b>.</p>
 
     <h2>View menu and documentation</h2>
     <ul>
@@ -109,7 +109,7 @@
 
     <h2>Update menu</h2>
     <ul>
-      <li><b>Update TME</b> / <b>Update TSL</b> / <b>Update All</b> — copy the bundled TME and TSL versions into the project; matching engine files are replaced</li>
+      <li>TMG always uses its embedded TME and TSL; project-local copies are ignored</li>
     </ul>
 
     <h2>Status bar</h2>

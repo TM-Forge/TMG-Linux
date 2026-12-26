@@ -100,6 +100,21 @@ test('exports a Windows game with renamed TMA .exe and Windows launch/install sc
   if (result.archive) assert.ok(fs.existsSync(result.archive));
 });
 
+test('exports an HTML web folder and zip without external archive tools', t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tmg-export-web-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const project = mkProject(base, 'Web Game');
+  const result = exportGame(project, 'web', { exportRoot: path.join(base, 'exports') });
+  assert.equal(result.platform, 'web');
+  assert.equal(result.name, 'Web-Game');
+  assert.ok(fs.existsSync(path.join(result.directory, 'index.html')));
+  assert.ok(fs.existsSync(path.join(result.directory, 'game.js')));
+  assert.ok(result.archive && fs.existsSync(result.archive));
+  const zip = fs.readFileSync(result.archive);
+  assert.equal(zip.readUInt32LE(0), 0x04034b50);
+  assert.ok(zip.includes(Buffer.from('Web-Game-web/index.html')));
+});
+
 test('export rejects unsupported platforms and missing runtimes', t => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tmg-export-errors-'));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));

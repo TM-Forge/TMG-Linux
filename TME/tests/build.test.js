@@ -117,10 +117,16 @@ for (const mode of ['webgl', 'gpu', 'null', 'reject', 'throw']) {
   });
 }
 
-test('ordinary inline JavaScript is accepted again', () => {
+test('projects require game.tsl and ignore legacy web files', () => {
   const isolated=fs.mkdtempSync(path.join(project,'html-'));
   fs.writeFileSync(path.join(isolated,'index.html'),'<canvas id="game"></canvas><script>window.ready=true;</script>');
+  assert.throws(()=>validateProject(isolated), /game\.tsl/);
+  fs.writeFileSync(path.join(isolated,'game.tsl'),'fps(60)');
   assert.doesNotThrow(()=>validateProject(isolated));
+  assert.throws(()=>{
+    fs.writeFileSync(path.join(isolated,'temf.tsl'),'fps(60)');
+    validateProject(isolated);
+  }, /conflicts/);
 });
 
 test('packaging leaves symbolic links untouched', async () => {
@@ -151,16 +157,34 @@ test('build CLI compiles and copies local JS dependencies without installing pac
   fs.writeFileSync(path.join(game, 'index.html'), '<canvas id="game"></canvas>');
   fs.writeFileSync(path.join(game, 'style.css'), 'body { margin: 0; }');
   fs.writeFileSync(path.join(game, 'assets/example.txt'), 'asset');
+  const png = Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]), Buffer.alloc(4)]);
+  const wav = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVE')]);
+  fs.writeFileSync(path.join(game, 'assets/hero.png'), png);
+  fs.writeFileSync(path.join(game, 'assets/hit.wav'), wav);
   const result = spawnSync(process.execPath, [path.join(engine, 'tme/bin/tme'), 'build', game], {
     encoding: 'utf8', timeout: 15000
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Build output verified/);
+  assert.match(result.stderr, /Skipping legacy web file: helper\.js/);
+  assert.match(result.stderr, /Skipping legacy web file: index\.html/);
   assert.deepEqual(fs.readdirSync(path.join(game, 'dist')).sort(), [
-    'assets', 'game.js', 'helper.js', 'index.html', 'style.css', 'temf-webgl.js', 'temf-webgpu.js', 'temf.js'
+    'assets', 'game.js', 'index.html', 'style.css', 'temf-webgl.js', 'temf-webgpu.js', 'temf.js'
   ]);
-  assert.equal(fs.readFileSync(path.join(game, 'dist/assets/example.txt'), 'utf8'), 'asset');
+  assert.deepEqual(fs.readdirSync(path.join(game, 'dist/assets')).sort(), ['hero.png', 'hit.wav']);
+  assert.deepEqual(fs.readdirSync(path.join(game, 'dist/assets')).includes('example.txt'), false);
+  // legacy files stay on disk untouched
+  assert.equal(fs.readFileSync(path.join(game, 'index.html'), 'utf8'), '<canvas id="game"></canvas>');
+  assert.equal(fs.readFileSync(path.join(game, 'helper.js'), 'utf8'), 'export const secret = 42;');
+  fs.writeFileSync(path.join(game, 'photo.jpg'), 'jpeg');
+  fs.writeFileSync(path.join(game, 'game.tsl'), 'image("photo.jpg", 0, 0)');
+  const bad = spawnSync(process.execPath, [path.join(engine, 'tme/bin/tme'), 'build', game], {
+    encoding: 'utf8', timeout: 15000
+  });
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /image\(\) only supports/);
+  fs.writeFileSync(path.join(game, 'game.tsl'), 'fps(60)');
 
   fs.writeFileSync(path.join(compiler,'cli.js'),'throw new Error("fixture compilation failure");');
   const failed = spawnSync(process.execPath, [path.join(engine, 'tme/bin/tme'), 'build', game], {

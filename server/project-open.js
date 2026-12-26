@@ -7,6 +7,7 @@ const path = require('path');
 const TME_DIR = 'TME';
 
 function findProjectRoot(directory) {
+  if (fs.existsSync(path.join(directory, '.tmeconfig'))) return directory;
   const tmePath = path.join(directory, TME_DIR);
   if (fs.existsSync(tmePath) && fs.statSync(tmePath).isDirectory()) {
     const tmeFiles = fs.readdirSync(tmePath);

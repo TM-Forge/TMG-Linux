@@ -6,7 +6,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { createZip } = require('./native/zip');
+const { createTarGz } = require('./native/tar');
 
 const LINUX_RUNTIME_FILES = [
   'tma',
@@ -221,21 +222,23 @@ try {
   return { ps, runner, installer };
 }
 function createArchive(exportRoot, folderName, platform) {
-  if (platform === 'linux') {
-    const archive = path.join(exportRoot, folderName + '.tar.gz');
+  try {
+    if (platform === 'linux') {
+      const archive = path.join(exportRoot, folderName + '.tar.gz');
+      fs.rmSync(archive, { force: true });
+      return createTarGz(path.join(exportRoot, folderName), archive, folderName);
+    }
+    const archive = path.join(exportRoot, folderName + '.zip');
     fs.rmSync(archive, { force: true });
-    const result = spawnSync('tar', ['-czf', archive, '-C', exportRoot, folderName], { stdio: 'ignore' });
-    return result.status === 0 && fs.existsSync(archive) ? archive : null;
+    return createZip(path.join(exportRoot, folderName), archive, folderName);
+  } catch (error) {
+    return null;
   }
-  const archive = path.join(exportRoot, folderName + '.zip');
-  fs.rmSync(archive, { force: true });
-  const result = spawnSync('zip', ['-qr', archive, folderName], { cwd: exportRoot, stdio: 'ignore' });
-  return result.status === 0 && fs.existsSync(archive) ? archive : null;
 }
 
 function exportGame(projectPath, platform, options = {}) {
   if (!projectPath) throw new Error('Project path is required.');
-  if (platform !== 'linux' && platform !== 'windows') {
+  if (platform !== 'linux' && platform !== 'windows' && platform !== 'web') {
     throw new Error('Unsupported export platform: ' + platform);
   }
   const project = path.resolve(projectPath);
@@ -257,6 +260,22 @@ function exportGame(projectPath, platform, options = {}) {
   fs.mkdirSync(outDir, { recursive: true });
 
   const log = typeof options.onLog === 'function' ? options.onLog : () => {};
+  if (platform === 'web') {
+    fs.rmSync(outDir, { recursive: true, force: true });
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.cpSync(distDir, outDir, { recursive: true, force: true });
+    log('Copied static web build into ' + outDir);
+    const archive = createArchive(exportRoot, folderName, 'web');
+    log('Exported web package');
+    return {
+      platform: 'web',
+      name,
+      slug,
+      directory: outDir,
+      archive: archive || null,
+      executable: null,
+    };
+  }
   const gameDir = path.join(outDir, 'game');
   fs.cpSync(distDir, gameDir, { recursive: true, force: true });
   log('Copied built game files');
