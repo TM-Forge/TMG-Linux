@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const tslb = require('./tslb');
 const tmpk = require('./tmpk');
+const pe = require('./pe');
 const { sanitizeName } = require('../game-export');
 
 const FOOTER_MAGIC = Buffer.from([0x54, 0x4d, 0x52, 0x50, 0x4b, 0x31, 0x00, 0x00]); // "TMRPK1\0\0"
@@ -139,9 +140,19 @@ function exportNative(projectPath, platform, options = {}) {
     if (!fs.existsSync(templatePath)) {
       throw new Error(`Native runtime template is missing: ${templatePath}. Run scripts/fetch_tmr.sh to fetch TMR ${readRuntimeVersion(root) || ''}, or set TMR_RUNTIME_DIR.`);
     }
-    const binary = fs.readFileSync(templatePath);
-    const output = writeEmbeddedPack(binary, pack);
+    let binary = fs.readFileSync(templatePath);
     const fileName = platform === 'windows' ? `${name}.exe` : name;
+    if (platform === 'windows') {
+      const iconPng = config.icon ? fs.readFileSync(path.resolve(project, config.icon)) : null;
+      binary = pe.addResources(binary, {
+        title: config.title,
+        versionName: config.versionName,
+        fileName,
+        iconPng,
+      });
+      log('Added PE version resource' + (iconPng ? ' and launcher icon' : ''));
+    }
+    const output = writeEmbeddedPack(binary, pack);
     const target = path.join(outDir, fileName);
     fs.writeFileSync(target, output);
     if (platform === 'linux') fs.chmodSync(target, 0o755);

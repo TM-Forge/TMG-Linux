@@ -72,7 +72,10 @@ Android requires API 26+ and a Vulkan-capable device.
   resamples to 48 kHz. No external `tar`/`zip`/tool is called.
 - The pack also contains the baked Kanit font atlas and layout table, plus the
   TSLB entry. The runtime executable gets the pack and a 24-byte
-  `TMRPK1\0\0` footer appended.
+  `TMRPK1\0\0` footer appended. Windows exports add a PE `.rsrc` section with
+  `VS_VERSION_INFO` (title/version) and replace the launcher icon resource
+  when `native.icon` is set; Android exports patch the binary AXML manifest,
+  replace `res/mipmap-*/ic_launcher.png`, and align `.so` files to 16 KB.
 - Sound Tool work files in `sound/` (raw clips and `.tmsong`) are kept in the
   project but excluded from `dist/` and the native pack.
 

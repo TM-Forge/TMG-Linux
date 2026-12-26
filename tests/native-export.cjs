@@ -71,6 +71,33 @@ function makeWav({ sampleRate = 44100, channels = 2, frames = 2205, freq = 440 }
   return Buffer.concat([header, chunk('fmt ', fmt), chunk('data', data)]);
 }
 
+function makeFakePe(size = 0x600) {
+  const buf = Buffer.alloc(size);
+  buf.write('MZ', 0, 'ascii');
+  buf.writeUInt32LE(0x80, 0x3c);
+  buf.write('PE\0\0', 0x80, 'ascii');
+  const coff = 0x84;
+  buf.writeUInt16LE(0x8664, coff);
+  buf.writeUInt16LE(1, coff + 2);
+  buf.writeUInt16LE(0xf0, coff + 16);
+  buf.writeUInt16LE(0x0022, coff + 18);
+  const opt = coff + 20;
+  buf.writeUInt16LE(0x20b, opt);
+  buf.writeUInt32LE(0x1000, opt + 32);
+  buf.writeUInt32LE(0x200, opt + 36);
+  buf.writeUInt32LE(0x2000, opt + 56);
+  buf.writeUInt32LE(0x200, opt + 60);
+  buf.writeUInt32LE(16, opt + 108);
+  const sec = opt + 0xf0;
+  buf.write('.text\0\0\0', sec, 'ascii');
+  buf.writeUInt32LE(0x200, sec + 8);
+  buf.writeUInt32LE(0x1000, sec + 12);
+  buf.writeUInt32LE(0x200, sec + 16);
+  buf.writeUInt32LE(0x200, sec + 20);
+  buf.writeUInt32LE(0x60000020, sec + 36);
+  return buf;
+}
+
 function makeProject(extraFiles = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmg-native-test-'));
   fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({
@@ -230,9 +257,9 @@ test('native export writes single-file Linux and Windows executables with pack f
   const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-rt-'));
   try {
     fs.writeFileSync(path.join(runtimeDir, 'tmr-linux'), Buffer.from('ELFTEST-BINARY\0\0\0'));
-    fs.writeFileSync(path.join(runtimeDir, 'tmr-windows.exe'), Buffer.from('MZTEST-BINARY\0\0\0'));
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-windows.exe'), makeFakePe());
     const linux = exportNative(dir, 'linux', { runtimeDir, fontDir: FONT_DIR });
-    const win = exportNative(dir, 'windows', { runtimeDir, fontDir: FONT_DIR });
+    const win = exportNative(dir, 'windows', { runtimeDir, fontDir: FONT_DIR, config: {} });
     assert.equal(path.basename(linux.directory), path.basename(dir) + '-linux-native');
     assert.equal(path.basename(win.directory), path.basename(dir) + '-windows-native');
     assert.ok(linux.executable.endsWith(path.basename(dir)));
@@ -307,7 +334,23 @@ if (fs.existsSync(LINUX_RUNTIME_BIN)) {
 }
 
 if (fs.existsSync(WINDOWS_RUNTIME_BIN)) {
-  test('Windows export embeds the real PE template with pack footer', () => {
+  test('Windows export adds PE version resource and custom icon', () => {
+  const dir = makeProject({ 'icon.png': makePng(4, 4, Buffer.alloc(64, 255)) });
+  const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-win-res-'));
+  try {
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-windows.exe'), makeFakePe());
+    fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({ native: { title: 'PE Game', appId: 'com.example.pegame', versionName: '2.3.4', versionCode: 4, icon: 'icon.png' } }));
+    const win = exportNative(dir, 'windows', { runtimeDir, fontDir: FONT_DIR });
+    const buf = fs.readFileSync(win.executable);
+    assert.equal(buf.subarray(0, 2).toString('ascii'), 'MZ');
+    assert.ok(buf.includes(Buffer.from('.rsrc', 'ascii')));
+    assert.ok(buf.includes(Buffer.from('VS_VERSION_INFO', 'utf16le')), 'VS_VERSION_INFO key present');
+    assert.ok(buf.includes(Buffer.from('PE Game', 'utf16le')));
+    assert.ok(buf.includes(Buffer.from('2.3.4', 'utf16le')));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(runtimeDir, { recursive: true, force: true }); }
+});
+
+test('Windows export embeds the real PE template with pack footer', () => {
     const dir = makeProject();
     const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-win-rt-'));
     try {
