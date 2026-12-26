@@ -13,6 +13,7 @@ const { readZip, buildAlignedZipSections } = require('../server/native/zip');
 const apksign = require('../server/native/apksign');
 const { exportNative } = require('../server/native/export');
 const tmpk = require('../server/native/tmpk');
+const { decodePng } = require('../server/native/png');
 
 const FONT_DIR = path.join(__dirname, '..', 'TME', 'tme', 'templates', 'web', '_font');
 const NO = 0xffffffff;
@@ -356,9 +357,14 @@ test('Android export uses project root icon.png automatically as launcher icon',
     const result = exportNative(dir, 'android', { runtimeDir, keyDir, fontDir: FONT_DIR });
     assert.equal(result.config.icon, 'icon.png');
     const entries = readZip(fs.readFileSync(result.apk));
-    const launcher = entries.find(e => e.name === 'res/mipmap-xxxhdpi/ic_launcher.png');
-    assert.ok(launcher, 'launcher icon entry exists');
-    assert.ok(launcher.data.equals(icon), 'launcher icon bytes match root icon.png');
+    const expected = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
+    for (const [density, size] of Object.entries(expected)) {
+      const entry = entries.find(e => e.name === `res/mipmap-${density}-v4/ic_launcher.png`);
+      assert.ok(entry, `launcher icon entry exists for ${density}`);
+      const decoded = decodePng(entry.data);
+      assert.equal(decoded.width, size, `${density} width`);
+      assert.equal(decoded.height, size, `${density} height`);
+    }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
     fs.rmSync(runtimeDir, { recursive: true, force: true });

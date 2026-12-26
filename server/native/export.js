@@ -96,6 +96,65 @@ function loadNativeConfig(projectDir, options = {}) {
   return { title, appId, versionName, versionCode, icon: icon || null, width, height, orientation };
 }
 
+function validateNativeSettings(projectDir, input) {
+  const project = path.resolve(projectDir);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new Error('Native settings must be an object.');
+  }
+  const out = {};
+  const errors = [];
+  const checkString = (key) => {
+    if (input[key] === undefined || input[key] === null) return '';
+    if (typeof input[key] !== 'string') { errors.push(`native.${key} must be a string`); return ''; }
+    return input[key].trim();
+  };
+  const title = checkString('title');
+  if (title) out.title = title;
+  const appId = checkString('appId');
+  if (appId) {
+    if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(appId)) {
+      errors.push('native.appId must be a valid reverse-domain package name (for example com.example.mygame)');
+    } else out.appId = appId;
+  }
+  const versionName = checkString('versionName');
+  if (versionName) out.versionName = versionName;
+  const orientation = checkString('orientation');
+  if (orientation) {
+    if (!['landscape', 'portrait'].includes(orientation)) errors.push('native.orientation must be "landscape" or "portrait"');
+    else out.orientation = orientation;
+  }
+  for (const key of ['versionCode', 'width', 'height']) {
+    if (input[key] === undefined || input[key] === null || input[key] === '') continue;
+    const value = typeof input[key] === 'number' ? input[key] : Number(String(input[key]).trim());
+    if (!Number.isInteger(value) || value < 1 || (key !== 'versionCode' && value > 16384)) {
+      if (key === 'versionCode') errors.push('native.versionCode must be a positive integer');
+      else errors.push(`native.${key} must be an integer between 1 and 16384`);
+    } else out[key] = value;
+  }
+  if (input.icon !== undefined && input.icon !== null) {
+    const icon = checkString('icon');
+    if (icon === '') {
+      out.icon = ''; // explicit disable of automatic root icon.png
+    } else if (!icon.toLowerCase().endsWith('.png')) {
+      errors.push('native.icon must reference a .png file');
+    } else {
+      const iconPath = path.resolve(project, icon);
+      if (!iconPath.startsWith(project + path.sep) || !fs.existsSync(iconPath) || !fs.statSync(iconPath).isFile()) {
+        errors.push(`native.icon not found in project: ${icon}`);
+      } else {
+        const head = Buffer.alloc(8);
+        const fd = fs.openSync(iconPath, 'r');
+        try { fs.readSync(fd, head, 0, 8, 0); } finally { fs.closeSync(fd); }
+        if (!head.equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+          errors.push(`native.icon must be a valid PNG file: ${icon}`);
+        } else out.icon = icon;
+      }
+    }
+  }
+  if (errors.length) throw new Error('Invalid native settings:\n' + errors.map(e => '  - ' + e).join('\n'));
+  return out;
+}
+
 function writeEmbeddedPack(binary, pack) {
   const aligned = (binary.length + 7) & ~7;
   const out = Buffer.alloc(aligned + pack.length + FOOTER_SIZE);
@@ -190,6 +249,6 @@ function exportNative(projectPath, platform, options = {}) {
 }
 
 module.exports = {
-  exportNative, loadNativeConfig, resolveRuntimeDir, readRuntimeVersion,
+  exportNative, loadNativeConfig, validateNativeSettings, resolveRuntimeDir, readRuntimeVersion,
   writeEmbeddedPack, FOOTER_MAGIC, FOOTER_SIZE,
 };

@@ -16,6 +16,8 @@ const { encodeFontTable, decodeFontTable, parseFontJs } = require('../server/nat
 const { compressLz, decompressLz } = require('../server/native/lz');
 const { decodePng } = require('../server/native/png');
 const { parseWav, encodeAdpcm, decodeAdpcm } = require('../server/native/adpcm');
+const { encodePng, resizeSquareRgba, iconPngAtSize, ANDROID_DENSITIES, WINDOWS_ICON_SIZES } = require('../server/native/icon');
+const pe = require('../server/native/pe');
 
 const FONT_DIR = path.join(__dirname, '..', 'TME', 'tme', 'templates', 'web', '_font');
 const RUNTIME_DIR = process.env.TMR_RUNTIME_DIR || '';
@@ -362,6 +364,30 @@ test('Windows export embeds the real PE template with pack footer', () => {
     } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(runtimeDir, { recursive: true, force: true }); }
   });
 }
+
+test('icon conversion encodes PNG, resizes square icons and builds Windows multi-size ICO resources', () => {
+  const rgba = Buffer.alloc(4 * 4 * 4);
+  for (let i = 0; i < 16; i++) {
+    rgba[i * 4] = 255; rgba[i * 4 + 1] = 0; rgba[i * 4 + 2] = 0; rgba[i * 4 + 3] = 255;
+  }
+  const png = encodePng(4, 4, rgba);
+  const decoded = decodePng(png);
+  assert.equal(decoded.width, 4); assert.equal(decoded.height, 4);
+  assert.ok(decoded.data.equals(rgba));
+  const small = resizeSquareRgba(rgba, 4, 4, 2);
+  assert.equal(small.length, 2 * 2 * 4);
+  for (let i = 0; i < 4; i++) {
+    assert.equal(small[i * 4], 255); assert.equal(small[i * 4 + 3], 255);
+  }
+  const icon = pe.makeIconResources(iconPngAtSize(png, 512));
+  assert.deepEqual(icon.icons.map(i => i.size), WINDOWS_ICON_SIZES);
+  assert.equal(icon.group.readUInt16LE(4), WINDOWS_ICON_SIZES.length);
+  for (const img of icon.icons) {
+    if (img.size === 256) assert.ok(img.data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])));
+    else assert.equal(img.data.readUInt32LE(0), 40);
+  }
+  assert.deepEqual(Object.keys(ANDROID_DENSITIES), ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']);
+});
 
 test('project root icon.png is auto-detected for Linux and Windows native exports', () => {
   const icon = makePng(8, 8, Buffer.alloc(8 * 8 * 4, 255));

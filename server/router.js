@@ -428,7 +428,7 @@ route('POST', '/api/project/build-config', async (req, res) => {
   try {
     const body = await readBody(req), root = requireProject(body.project);
     if (!Array.isArray(body.exclude)) return sendError(res, 400, 'Excluded folders must be an array.');
-    sendJson(res, 200, { config: projectSettings.save(root, body.exclude) });
+    sendJson(res, 200, { config: projectSettings.save(root, body.exclude, body.native) });
   } catch (error) { sendError(res, error.statusCode || 400, error.message); }
 });
 

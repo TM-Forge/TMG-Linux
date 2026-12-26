@@ -4,7 +4,7 @@
 'use strict';
 
 const path = require('node:path');
-const { decodePng } = require('./png');
+const { encodePng, resizeSquareRgba, decodeIcon, WINDOWS_ICON_SIZES } = require('./icon');
 
 function align(value, alignment) { return Math.ceil(value / alignment) * alignment; }
 function utf16z(text) { return Buffer.from(String(text) + '\0', 'utf16le'); }
@@ -81,51 +81,59 @@ function makeVersionInfo(config) {
 }
 
 function makeIconResources(pngBuffer) {
-  const decoded = decodePng(pngBuffer);
-  let { width, height } = decoded;
-  let rgba = decoded.data;
-  const maxSide = 256;
-  if (width > maxSide || height > maxSide) {
-    const scale = Math.min(maxSide / width, maxSide / height);
-    const nw = Math.max(1, Math.round(width * scale)), nh = Math.max(1, Math.round(height * scale));
-    const resized = Buffer.alloc(nw * nh * 4);
-    for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
-      const sx = Math.min(width - 1, Math.floor(x / scale)), sy = Math.min(height - 1, Math.floor(y / scale));
-      rgba.copy(resized, (y * nw + x) * 4, (sy * width + sx) * 4, (sy * width + sx) * 4 + 4);
+  const decoded = decodeIcon(pngBuffer);
+  const icons = [];
+  const entries = [];
+  WINDOWS_ICON_SIZES.forEach((size, index) => {
+    const id = index + 1;
+    const rgba = resizeSquareRgba(decoded.data, decoded.width, decoded.height, size);
+    let data;
+    if (size >= 256) {
+      // PNG-compressed 256x256 entry (standard Windows Vista+ icon format).
+      data = encodePng(size, size, rgba);
+    } else {
+      // 32-bit BGRA DIB icon image (BITMAPINFOHEADER + XOR bitmap + AND mask).
+      const pixelBytes = size * size * 4;
+      const maskRow = align(size, 32) / 8;
+      const maskBytes = maskRow * size;
+      data = Buffer.alloc(40 + pixelBytes + maskBytes);
+      data.writeUInt32LE(40, 0);
+      data.writeInt32LE(size, 4);
+      data.writeInt32LE(size * 2, 8);
+      data.writeUInt16LE(1, 12);
+      data.writeUInt16LE(32, 14);
+      data.writeUInt32LE(0, 16);
+      data.writeUInt32LE(pixelBytes + maskBytes, 20);
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const src = ((size - 1 - y) * size + x) * 4;
+          const dst = 40 + (y * size + x) * 4;
+          data[dst] = rgba[src + 2];
+          data[dst + 1] = rgba[src + 1];
+          data[dst + 2] = rgba[src];
+          data[dst + 3] = rgba[src + 3];
+        }
+      }
     }
-    width = nw; height = nh; rgba = resized;
-  }
-  // 32-bit BGRA DIB icon image (BITMAPINFOHEADER + XOR bitmap + AND mask).
-  const pixelBytes = width * height * 4;
-  const maskRow = align(width, 32) / 8;
-  const maskBytes = maskRow * height;
-  const dib = Buffer.alloc(40 + pixelBytes + maskBytes);
-  dib.writeUInt32LE(40, 0);
-  dib.writeInt32LE(width, 4);
-  dib.writeInt32LE(height * 2, 8);
-  dib.writeUInt16LE(1, 12);
-  dib.writeUInt16LE(32, 14);
-  dib.writeUInt32LE(0, 16);
-  dib.writeUInt32LE(pixelBytes + maskBytes, 20);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const src = ((height - 1 - y) * width + x) * 4;
-      const dst = 40 + (y * width + x) * 4;
-      dib[dst] = rgba[src + 2];
-      dib[dst + 1] = rgba[src + 1];
-      dib[dst + 2] = rgba[src];
-      dib[dst + 3] = rgba[src + 3];
-    }
-  }
-  const group = Buffer.alloc(6 + 14);
-  group.writeUInt16LE(0, 0); group.writeUInt16LE(1, 2); group.writeUInt16LE(1, 4);
-  group.writeUInt8(width >= 256 ? 0 : width, 6);
-  group.writeUInt8(height >= 256 ? 0 : height, 7);
-  group.writeUInt8(0, 8); group.writeUInt8(0, 9);
-  group.writeUInt16LE(1, 10); group.writeUInt16LE(32, 12);
-  group.writeUInt32LE(dib.length, 14);
-  group.writeUInt16LE(1, 18);
-  return { icon: dib, group };
+    icons.push({ id, size, data });
+    const entry = Buffer.alloc(14);
+    entry.writeUInt8(size >= 256 ? 0 : size, 0);
+    entry.writeUInt8(size >= 256 ? 0 : size, 1);
+    entry.writeUInt8(0, 2);
+    entry.writeUInt8(0, 3);
+    entry.writeUInt16LE(1, 4);
+    entry.writeUInt16LE(32, 6);
+    entry.writeUInt32LE(data.length, 8);
+    entry.writeUInt16LE(id, 12);
+    entries.push(entry);
+  });
+  const group = Buffer.alloc(6 + entries.reduce((sum, e) => sum + e.length, 0));
+  group.writeUInt16LE(0, 0);
+  group.writeUInt16LE(1, 2);
+  group.writeUInt16LE(entries.length, 4);
+  let p = 6;
+  for (const entry of entries) { entry.copy(group, p); p += entry.length; }
+  return { icons, group };
 }
 
 function buildResourceSection(resources, baseRva = 0) {
@@ -263,7 +271,9 @@ function addResources(peBuffer, config = {}) {
   resources.push({ typeId: 16, id: 1, langId: 0x0409, data: versionData });
   if (config.iconPng) {
     const icon = makeIconResources(config.iconPng);
-    resources.push({ typeId: 3, id: 1, langId: 0x0409, data: icon.icon });
+    for (const img of icon.icons) {
+      resources.push({ typeId: 3, id: img.id, langId: 0x0409, data: img.data });
+    }
     resources.push({ typeId: 14, id: 1, langId: 0x0409, data: icon.group });
   }
   const rsrc = buildResourceSection(resources, maxVirtualEnd);
@@ -290,4 +300,4 @@ function addResources(peBuffer, config = {}) {
   return newFile;
 }
 
-module.exports = { addResources, buildResourceSection, makeVersionInfo };
+module.exports = { addResources, buildResourceSection, makeVersionInfo, makeIconResources };

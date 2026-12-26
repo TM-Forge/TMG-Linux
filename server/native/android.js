@@ -7,6 +7,7 @@ const path = require('node:path');
 const { readZip, buildAlignedZipSections } = require('./zip');
 const { patchManifest, dumpManifest } = require('./axml');
 const { ensureSigningKey, signApkSections, verifyApkSections } = require('./apksign');
+const { androidIconMap, ANDROID_DENSITIES } = require('./icon');
 
 function listAbis(entries) {
   const abis = [];
@@ -75,14 +76,20 @@ function exportAndroid(ctx) {
     if (icon.length < 8 || icon[0] !== 0x89 || icon[1] !== 0x50 || icon[2] !== 0x4e || icon[3] !== 0x47) {
       throw new Error('native.icon must be a valid PNG file');
     }
-    const iconEntry = finalEntries.find(e => /^res\/.*ic_launcher\.png$/.test(e.name)) ||
-      finalEntries.find(e => /^res\/.*\.png$/.test(e.name));
-    if (iconEntry) {
-      iconEntry.data = icon;
-      log('Replaced launcher icon ' + iconEntry.name);
-    } else {
-      finalEntries.push({ name: 'res/mipmap-xxxhdpi/ic_launcher.png', data: icon, align: 4 });
-      log('Added custom launcher icon');
+    const icons = androidIconMap(icon);
+    const seen = new Set();
+    for (const entry of finalEntries) {
+      const match = /^res\/mipmap-([a-z]+)(?:-v\d+)?\/ic_launcher\.png$/.exec(entry.name);
+      if (!match) continue;
+      const density = icons.has(match[1]) ? match[1] : 'xxxhdpi';
+      entry.data = icons.get(density).png;
+      seen.add(density);
+      log(`Converted Android launcher icon ${entry.name} (${ANDROID_DENSITIES[density]}px)`);
+    }
+    for (const [density, entry] of icons) {
+      if (seen.has(density)) continue;
+      finalEntries.push({ name: `res/mipmap-${density}-v4/ic_launcher.png`, data: entry.png, align: 4 });
+      log(`Added Android launcher icon res/mipmap-${density}-v4/ic_launcher.png (${entry.size}px)`);
     }
   }
   // Ensure deterministic central directory order while preserving manifest/libs first.

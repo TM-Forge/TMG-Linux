@@ -94,12 +94,13 @@
     <h2>App data files</h2>
     <p>App preferences, recent projects, and window state are stored in <code>~/.tmg-studio/app-state.json</code>. Set <code>TMG_HOME</code> to use a different app data folder. These files are separate from the tool drafts inside each project. Existing browser data is imported once and removed from browser storage only after the JSON files have been saved successfully. Active app state uses JSON files.</p>
 
-    <h2>Exclude files and folders from game builds</h2>
-    <p>Open <b>File → Build Settings</b> to enter excluded files or folders, one path per line, then press <b>Save Settings</b>. This creates or updates <code>.tmeconfig</code> in the game project root. You can also edit its JSON directly:</p>
+    <h2>Project Settings and .tmeconfig</h2>
+    <p>Open <b>File → Project Settings</b> to edit <code>.tmeconfig</code> for the open project. It includes excluded files/folders and the native export section (title, app ID, version name/code, width, height, orientation and icon). Put <code>icon.png</code> in the project root to use it automatically; uncheck or disable the automatic icon or enter another project-relative PNG path to override it. Android icons are converted to mipmap sizes 48/72/96/144/192 px, Windows to 16/32/48/256 px, and Linux to Wayland ARGB sizes 16–256 px.</p>
+    <p>For exclusions, enter one path per line then press <b>Save Settings</b>. This creates or updates <code>.tmeconfig</code> in the game project root. You can also edit its JSON directly:</p>
     <pre>{
   "exclude": ["art/source", "tools", "notes.txt", "art/draft.png", "unused.tsl"]
 }</pre>
-    <p>Each listed file is skipped; each listed folder and all its descendants are skipped during TSL compilation and asset copying. Paths match from the project root, so <code>art/source</code> does not exclude <code>art/source-extra</code>. Use file or folder paths without wildcards, absolute paths, or <code>..</code>. The config is optional for existing projects and is never copied into <code>dist/</code>. Use <b>File → Build Settings</b>.</p>
+    <p>Each listed file is skipped; each listed folder and all its descendants are skipped during TSL compilation and asset copying. Paths match from the project root, so <code>art/source</code> does not exclude <code>art/source-extra</code>. Use file or folder paths without wildcards, absolute paths, or <code>..</code>. The config is optional for existing projects and is never copied into <code>dist/</code>. Use <b>File → Project Settings</b>.</p>
 
     <h2>View menu and documentation</h2>
     <ul>

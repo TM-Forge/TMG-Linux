@@ -11,11 +11,13 @@ compiled `game.tslb` bytecode plus PNG/WAV/font assets in one `game.tmpk` pack.
    TME/TSL are always used; legacy `.html/.css/.js`, `TME/` and `TSL/` are
    skipped with warnings and never deleted).
 2. Put an app icon named `icon.png` in the project root. It is detected
-   automatically and used for every native export: the Android launcher icon,
-   the Windows `.exe` icon resource (plus window icon) and the Linux Wayland
-   window icon (`xdg-toplevel-icon-v1` when the compositor supports it). A
-   different PNG can be selected explicitly with `native.icon` in
-   `.tmeconfig`; an explicit empty `native.icon` disables the root icon.
+   automatically and converted for every native export: Android mipmap
+   densities `mdpi`/`hdpi`/`xhdpi`/`xxhdpi`/`xxxhdpi` at 48/72/96/144/192 px,
+   Windows PE icon resources at 16/32/48/256 px (plus window icon), and Linux
+   Wayland `xdg-toplevel-icon-v1` ARGB buffers at 16/24/32/48/64/96/128/256 px.
+   A different PNG can be selected with `native.icon` in `.tmeconfig`; an
+   explicit empty `native.icon` disables the root icon. All of these fields can
+   be edited in **File → Project Settings**.
 
    Configure optional native settings in `.tmeconfig`:
 
