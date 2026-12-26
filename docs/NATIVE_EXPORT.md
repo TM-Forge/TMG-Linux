@@ -1,0 +1,112 @@
+# Native Export (TMR)
+
+TMG can export a TSL project as a single native executable (Linux Wayland,
+Windows) or an Android APK. Native games run on the **TMR** runtime
+(GPL-3.0-or-later, https://github.com/TM-Forge/TMG-Runtime) and contain the
+compiled `game.tslb` bytecode plus PNG/WAV/font assets in one `game.tmpk` pack.
+
+## Workflow
+
+1. Write the project using only `.tsl`, `.png` and `.wav` files (embedded
+   TME/TSL are always used; legacy `.html/.css/.js`, `TME/` and `TSL/` are
+   skipped with warnings and never deleted).
+2. Configure optional native settings in `.tmeconfig`:
+
+```json
+{
+  "exclude": [],
+  "native": {
+    "title": "My Game",
+    "appId": "com.example.mygame",
+    "versionName": "1.0.0",
+    "versionCode": 1,
+    "icon": "icon.png",
+    "width": 1280,
+    "height": 720,
+    "orientation": "landscape"
+  }
+}
+```
+
+3. Select **Export → Export Windows (Native .exe)**, **Export Linux (Wayland
+   Native)** or **Export Android (Native .apk)**. The API route is
+   `POST /api/export-native` with `{ project, platform }`.
+
+Outputs go to separate folders so the TMA exports (`exports/<name>-linux`,
+`-windows`) stay untouched:
+
+- `exports/<name>-linux-native/<name>` — single executable (chmod 755)
+- `exports/<name>-windows-native/<name>.exe` — single PE executable
+- `exports/<name>-android-native/<name>.apk` — signed APK
+
+The existing TMA Windows/Linux exports and Export HTML remain available.
+
+## Requirements on the export machine
+
+- TMG build with Python 3, `uharfbuzz` and `freetype-py`
+  (`tools/requirements.txt`) to bake the Kanit PNG font atlas
+  (`tools/bake_font.py`). `pack.sh` runs it before bundling and stops on error.
+- Native runtime templates fetched from the pinned TMR release:
+  `scripts/fetch_tmr.sh` downloads assets for `RUNTIME_VERSION` into
+  `runtimes/<version>/` and verifies their `.sha256` files. `pack.sh` bundles
+  `runtimes/` into the app; if fetching fails it warns and keeps packing the
+  editor (native export then reports the missing templates).
+- For local development, point `TMR_RUNTIME_DIR` at a folder containing
+  `tmr-linux`, `tmr-windows.exe` and `tmr-android-template.apk` (for example
+  a local TMR build output).
+
+The player machine does not need Python or Node: Linux needs a Wayland session,
+`libvulkan.so.1`, `libwayland-client.so.0`, `libxkbcommon.so.0` and
+`libasound.so.2`; X11/XWayland is not supported. Windows needs Vulkan.
+Android requires API 26+ and a Vulkan-capable device.
+
+## Validation and packing
+
+- The whole project is checked by `TSL/src/strict.js` before export; any error
+  aborts export with file/line/column and a hint. Valid programs compile to
+  identical JavaScript for preview and to TSLB bytecode for native.
+- Assets: PNGs are decoded in Node (all PNG color types, bit depths 1/2/4/8/16
+  and Adam7 interlace, `node:zlib`) to RGBA8 and LZ-compressed. WAVs (PCM
+  8/16/24/32-bit and 32-bit float, mono/stereo, any sample rate) are parsed in
+  Node, converted to 16-bit PCM and IMA ADPCM compressed; the runtime mixer
+  resamples to 48 kHz. No external `tar`/`zip`/tool is called.
+- The pack also contains the baked Kanit font atlas and layout table, plus the
+  TSLB entry. The runtime executable gets the pack and a 24-byte
+  `TMRPK1\0\0` footer appended.
+- Sound Tool work files in `sound/` (raw clips and `.tmsong`) are kept in the
+  project but excluded from `dist/` and the native pack.
+
+## Text and input
+
+- `text(str, x, y, size, color)` and `textWidth(str, size)` use the baked Kanit
+  PNG atlas. Thai clusters and ASCII kerning come from HarfBuzz at bake time;
+  unsupported characters draw an outline box and warn once. Constant strings
+  with unsupported characters are rejected by the strict validator.
+- Linux keyboard input uses xkbcommon with the full Key Map; non-ASCII layouts
+  also map physical keys so `key("a")` works on a Thai keymap. Windows and
+  Android use the platform keyboard layout plus physical scan/keycode
+  fallbacks. Mouse supports 0/1/2 buttons and touch supports four fingers.
+
+## Android signing
+
+APK signing keys are created once per app under `~/.tmg-studio/keys/`
+(`<appId>.key.pem`, `.cert.pem`, `.cert.der`; override with
+`TMR_ANDROID_KEY_DIR`). To import an existing key, place its PKCS#8 private key
+and X.509 certificate there before exporting. **Back up this folder**: losing
+the key prevents updating an installed app. APKs are aligned (16 KB for
+`.so`) and signed with APK Signature Scheme v2 using `node:crypto`.
+
+## Runtime features
+
+- One instanced-quad Vulkan pipeline with UNORM swapchain, FIFO present and
+  web-matching alpha blending; font atlas uses linear sampling while game
+  textures stay nearest.
+- Fixed timestep loop (0.25 s accumulator clamp) calling `update(dt)` and
+  `draw()` each step and presenting the last step.
+- WAV/ADPCM mixer with `audio.play/stop/pause/resume` and volume/mute
+  properties (ALSA on Linux, AAudio on Android, silent fallback on Windows).
+- Coroutine `wait()`/`task` scheduler and pthread-backed `createThread`,
+  `send`, `listThreads`, `stopThread` with isolated VM heaps and JSON-copied
+  messages. Handlers cannot capture outer variables (strict error).
+- `tmr-linux --pack game.tmpk --frames N --profile` and
+  `tmr-windows.exe --profile` support local smoke tests and the profiler hook.

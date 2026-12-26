@@ -122,3 +122,7 @@
     <h2>Profiler</h2>
     <p>Open the <b>Profiler</b> tab in the bottom panel to inspect FPS, draw calls, CPU, RAM and GPU usage. Press <code>F3</code> or click <b>HUD (F3)</b> for the compact overlay; use <b>Pause</b>, <b>Reset Peak</b> and <b>Export JSON</b> to inspect performance data.</p>
 </div>
+
+    <h2>Sound Tool</h2>
+    <p>Open <b>Tool → Sound Tool</b> to compose music, record clips and export WAV files. Work in progress is kept in the project's hidden <code>.sound-session.json</code> draft; editable songs are saved as <code>sound/*.tmsong</code> with raw clips in <code>sound/clips/</code>. Raw clips are never copied into <code>dist/</code> or the game pack. Use <b>File → Export Song WAV</b> or <b>Export Clip WAV</b> to write 16-bit 48 kHz WAV into the project (default <code>assets/</code>) for <code>audio.play()</code>.</p>
+    <p>Instruments are synthesized by code (no SoundFont): General MIDI 1–120 and 11 Chinese instruments across Karplus-Strong, bowed/wind waveguide, modal, FM, additive, subtractive and drum engines. The noise reduction switch uses the TMS VoiceDenoiser (voice only, off by default, 2,048-sample latency compensated); raw recorded audio is always preserved so the switch can be changed after recording. Exported WAV matches the rendered mix.</p>

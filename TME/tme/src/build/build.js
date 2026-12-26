@@ -147,6 +147,9 @@ function inspectProjectAssets(projectDir, tslFiles, config) {
     const rel = path.relative(projectDir, file).replace(/\\/g, '/');
     if (file.endsWith('.tsl') || rel === '.tmeconfig') continue;
     if (isExcluded(file)) continue;
+    // Sound Tool work files (raw clips and .tmsong) and tool project data
+    // stay in the project and are never copied into dist/.
+    if (rel === 'sound' || rel.startsWith('sound/') || /\.tmsong$/i.test(rel)) continue;
     const ext = path.extname(file).toLowerCase();
     if (ext === '.png' || ext === '.wav') {
       const header = fs.readFileSync(file).subarray(0, 12);
@@ -345,6 +348,9 @@ function copyUserFiles(projectDir, tslFiles, config = loadBuildConfig(projectDir
     const ext = path.extname(srcPath).toLowerCase();
     if (ext !== '.png' && ext !== '.wav') continue;
     const relative = path.relative(projectDir, srcPath);
+    const relPosix = relative.split(path.sep).join('/');
+    if (relPosix === 'sound' || relPosix.startsWith('sound/')) continue;
+    if (/\.tmsong$/i.test(relPosix)) continue;
     const destPath = path.join(distDir, relative);
     fs.mkdirSync(path.dirname(destPath), { recursive: true });
     fs.copyFileSync(srcPath, destPath);

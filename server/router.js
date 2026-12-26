@@ -20,6 +20,7 @@ const tmeApi = require('./tme-api');
 const tmeBuild = require('./build');
 const gameRunner = require('./game-runner');
 const gameExport = require('./game-export');
+const nativeExport = require('./native/export');
 const assetManager = require('./asset-manager');
 const { getPublic, getRoot } = require('./paths');
 
@@ -60,7 +61,7 @@ const MIME_TYPES = {
 
 const PROJECT_FILE_EXTS = new Set(['.tsl', '.png', '.wav']);
 const PROJECT_EDITABLE_EXTS = new Set(['.tsl']);
-const TOOL_DATA_PATTERN = /(^|\/)[^/]+\.(pixel|tileset|tilemap)\.json$/;
+const TOOL_DATA_PATTERN = /(^|\/)([^/]+\.(pixel|tileset|tilemap)\.json|[^/]+\.tmsong)$/;
 const HIDDEN_TOOL_PATTERN = /(^|\/)\.[^/]+$/;
 
 function isToolDataPath(relativePath) {
@@ -1000,6 +1001,43 @@ route('POST', '/api/export', async (req, res) => {
     processManager.setExternalPid('export', buildProcess || null);
   } catch (e) {
     sendError(res, e.statusCode || 500, e.message);
+  }
+});
+
+route('POST', '/api/export-native', async (req, res) => {
+  try {
+    const body = await readBody(req);
+    const project = requireProject(body.project);
+    const platform = String(body.platform || '').toLowerCase();
+    if (platform !== 'linux' && platform !== 'windows' && platform !== 'android') {
+      return sendError(res, 400, 'Unsupported native export platform: ' + platform);
+    }
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      'Connection': 'keep-alive'
+    });
+    const send = (data, type) => {
+      res.write('data: ' + JSON.stringify({ type, data }) + '\n\n');
+    };
+    processManager.registerExternal('export-native', 'tmr export ' + platform);
+    send('Exporting native ' + platform + ' game...', 'info');
+    try {
+      const exported = nativeExport.exportNative(project, platform, {
+        root: getRoot(),
+        onLog: (message) => send(message, 'info')
+      });
+      processManager.markExternalDone('export-native', true, 0);
+      send(JSON.stringify({ success: true, ...exported }), 'end');
+    } catch (exportError) {
+      processManager.markExternalDone('export-native', false, null);
+      send(exportError.message || 'Native export failed', 'error');
+      send(JSON.stringify({ success: false }), 'end');
+    }
+    res.end();
+  } catch (e) {
+    if (!res.headersSent) sendError(res, e.statusCode || 500, e.message);
+    else res.end();
   }
 });
 

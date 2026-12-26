@@ -12,6 +12,7 @@ async function launchChromium(executable) {
   const process = spawn(executable, ['--headless', '--no-sandbox', '--remote-debugging-port=0',
     '--remote-debugging-address=127.0.0.1', '--user-data-dir=' + profile,
     '--enable-unsafe-swiftshader', '--enable-unsafe-webgpu', '--autoplay-policy=no-user-gesture-required',
+    '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
     '--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   let stderr = '', launchError;
   process.stderr.on('data', data => { stderr = (stderr + data).slice(-4000); });

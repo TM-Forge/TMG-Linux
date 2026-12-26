@@ -26,6 +26,25 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Setup font baking Python
+        run: |
+          python3 -m venv "$RUNNER_TEMP/fontenv"
+          "$RUNNER_TEMP/fontenv/bin/pip" install --quiet -r tools/requirements.txt
+          echo "$RUNNER_TEMP/fontenv/bin" >> "$GITHUB_PATH"
+
+      - name: Run unit and conformance tests
+        run: |
+          set -euo pipefail
+          node TSL/tests/strict/strict.test.js >/tmp/strict.log && tail -2 /tmp/strict.log
+          node tests/sound-core.test.mjs >/tmp/sound.log && tail -2 /tmp/sound.log
+          node --test tests/sound-voice-denoiser.test.mjs >/tmp/denoise.log && tail -4 /tmp/denoise.log
+          node tests/native-export.cjs >/tmp/native-export.log && tail -2 /tmp/native-export.log
+          node tests/native-android.cjs >/tmp/native-android.log && tail -2 /tmp/native-android.log
+          node --test TME/tests/*.test.js tests/game-export.cjs >/tmp/tme.log && tail -4 /tmp/tme.log
+          if command -v google-chrome >/dev/null 2>&1; then
+            TMG_CHROMIUM="$(command -v google-chrome)" node --test tests/sound-browser.cjs >/tmp/sound-browser.log && tail -4 /tmp/sound-browser.log
+          fi
+
       - name: Build TMG with released TMA-Linux runtime
         run: |
           chmod +x build.sh pack.sh update.sh run-tmg.sh scripts/*.sh

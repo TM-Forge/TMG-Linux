@@ -384,7 +384,7 @@
     });
   }
 
-  const SKIP_DIRS = ['TME', 'TSL'];
+  const SKIP_DIRS = ['TME', 'TSL', 'sound'];
   const ALLOWED_FILE_EXTS = ['tsl', 'png', 'wav'];
 
   function isVisibleEntry(item) {

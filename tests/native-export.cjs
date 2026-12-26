@@ -1,0 +1,323 @@
+// Owner: Time And Time Studio
+// Native export, TMPK packing, PNG/WAV/ADPCM/font and single-file runtime tests.
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const { execFileSync } = require('node:child_process');
+
+const { exportNative, loadNativeConfig } = require('../server/native/export');
+const { compileSources, compileProject } = require('../server/native/tslb');
+const tmpk = require('../server/native/tmpk');
+const { encodeFontTable, decodeFontTable, parseFontJs } = require('../server/native/tmpk');
+const { compressLz, decompressLz } = require('../server/native/lz');
+const { decodePng } = require('../server/native/png');
+const { parseWav, encodeAdpcm, decodeAdpcm } = require('../server/native/adpcm');
+
+const FONT_DIR = path.join(__dirname, '..', 'TME', 'tme', 'templates', 'web', '_font');
+const RUNTIME_DIR = process.env.TMR_RUNTIME_DIR || '';
+const LINUX_RUNTIME_BIN = process.env.TMR_LINUX_BIN || (RUNTIME_DIR ? path.join(RUNTIME_DIR, 'tmr-linux') : '');
+const WINDOWS_RUNTIME_BIN = process.env.TMR_WINDOWS_BIN || (RUNTIME_DIR ? path.join(RUNTIME_DIR, 'tmr-windows.exe') : '');
+
+function makePng(width, height, rgba) {
+  // Minimal RGBA8 PNG writer for test fixtures.
+  const raw = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    raw[y * (width * 4 + 1)] = 0;
+    rgba.copy(raw, y * (width * 4 + 1) + 1, y * width * 4, (y + 1) * width * 4);
+  }
+  function crc32(buf) {
+    let c = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) {
+      c ^= buf[i];
+      for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  function chunk(type, data) {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([len, body, crc]);
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+function makeWav({ sampleRate = 44100, channels = 2, frames = 2205, freq = 440 } = {}) {
+  const data = Buffer.alloc(frames * channels * 2);
+  for (let i = 0; i < frames; i++) {
+    const sample = Math.round(Math.sin((2 * Math.PI * freq * i) / sampleRate) * 12000);
+    for (let ch = 0; ch < channels; ch++) data.writeInt16LE(sample, (i * channels + ch) * 2);
+  }
+  const fmt = Buffer.alloc(16);
+  fmt.writeUInt16LE(1, 0); fmt.writeUInt16LE(channels, 2);
+  fmt.writeUInt32LE(sampleRate, 4); fmt.writeUInt32LE(sampleRate * channels * 2, 8);
+  fmt.writeUInt16LE(channels * 2, 12); fmt.writeUInt16LE(16, 14);
+  const header = Buffer.alloc(12);
+  header.write('RIFF', 0, 'ascii'); header.writeUInt32LE(36 + data.length, 4); header.write('WAVE', 8, 'ascii');
+  function chunk(id, body) {
+    const h = Buffer.alloc(8); h.write(id, 0, 'ascii'); h.writeUInt32LE(body.length, 4);
+    return Buffer.concat([h, body, body.length & 1 ? Buffer.alloc(1) : Buffer.alloc(0)]);
+  }
+  return Buffer.concat([header, chunk('fmt ', fmt), chunk('data', data)]);
+}
+
+function makeProject(extraFiles = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmg-native-test-'));
+  fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({
+    exclude: [],
+    native: { title: 'Native Demo', appId: 'com.example.nativedemo', width: 640, height: 480, orientation: 'landscape', versionName: '1.2.3', versionCode: 7 },
+  }));
+  fs.writeFileSync(path.join(dir, 'game.tsl'), [
+    'function update(dt):',
+    '  pass',
+    'function draw():',
+    '  rect(10, 10, 120, 60, "#ff8c00")',
+    '  text("Native ไทย", 10, 100, 32, "#ffffff")',
+    '  print(textWidth("Native ไทย", 32))',
+    'setGame({update: update, draw: draw})',
+    'fps(60)',
+    '',
+  ].join('\n'));
+  for (const [rel, data] of Object.entries(extraFiles)) {
+    const full = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, data);
+  }
+  return dir;
+}
+
+function extractPackFromExecutable(file) {
+  const buf = fs.readFileSync(file);
+  const footer = buf.subarray(buf.length - 24);
+  assert.equal(footer.subarray(0, 8).toString('latin1'), 'TMRPK1\0\0');
+  const offset = Number(footer.readBigUInt64LE(8));
+  const size = Number(footer.readBigUInt64LE(16));
+  assert.ok(offset + size + 24 <= buf.length);
+  return buf.subarray(offset, offset + size);
+}
+
+let passed = 0;
+function test(name, fn) {
+  try { fn(); passed++; console.log('PASS:', name); }
+  catch (err) { console.error('FAIL:', name); console.error(err.stack || err); process.exit(1); }
+}
+
+test('PNG decoder handles RGBA8 and the baked font atlas', () => {
+  const rgba = Buffer.alloc(4 * 4 * 4, 0x80);
+  for (let i = 0; i < 4 * 4; i++) rgba[i * 4 + 3] = 255;
+  const png = makePng(4, 4, rgba);
+  const decoded = decodePng(png);
+  assert.equal(decoded.width, 4);
+  assert.equal(decoded.height, 4);
+  assert.ok(decoded.data.equals(rgba));
+  const fontDecoded = decodePng(fs.readFileSync(path.join(FONT_DIR, 'kanit.png')));
+  assert.equal(fontDecoded.width, 1024);
+  assert.equal(fontDecoded.height, 1024);
+  assert.ok(fontDecoded.data.some((v, i) => (i % 4 === 3) && v > 0));
+});
+
+test('LZ compressor round-trips binary data', () => {
+  const samples = [Buffer.from('hello hello hello world'), Buffer.alloc(4096, 7), Buffer.from([1, 2, 3])];
+  for (const input of samples) {
+    const packed = compressLz(input);
+    assert.ok(decompressLz(packed, input.length).equals(input));
+  }
+});
+
+test('WAV parser and IMA ADPCM round-trip', () => {
+  const wavBuffer = makeWav({ frames: 1024 });
+  const wav = parseWav(wavBuffer);
+  assert.equal(wav.sampleRate, 44100);
+  assert.equal(wav.channels, 2);
+  assert.equal(wav.frames, 1024);
+  const adpcm = encodeAdpcm(wav);
+  const decoded = decodeAdpcm(adpcm.data, adpcm.channels, adpcm.frames);
+  assert.equal(decoded.length, 2048);
+  let maxError = 0;
+  for (let i = 0; i < 200; i++) maxError = Math.max(maxError, Math.abs(decoded[i] - wav.pcm[i]));
+  assert.ok(maxError < 1500, 'ADPCM error too large: ' + maxError);
+  for (const [bits, tag] of [[8, 1], [24, 1], [32, 1], [32, 3]]) {
+    const data = Buffer.alloc(64);
+    if (tag === 3) for (let i = 0; i < 16; i++) data.writeFloatLE(0.25, i * 4);
+    const fmt = Buffer.alloc(16);
+    fmt.writeUInt16LE(tag, 0); fmt.writeUInt16LE(1, 2); fmt.writeUInt32LE(48000, 4);
+    fmt.writeUInt32LE(48000 * bits / 8, 8); fmt.writeUInt16LE(bits / 8, 12); fmt.writeUInt16LE(bits, 14);
+    const h = Buffer.alloc(12); h.write('RIFF', 0); h.writeUInt32LE(4 + 24 + 8 + data.length, 4); h.write('WAVE', 8);
+    const body = Buffer.concat([h, Buffer.from('fmt '), (() => { const b = Buffer.alloc(4); b.writeUInt32LE(16); return b; })(), fmt,
+      Buffer.from('data'), (() => { const b = Buffer.alloc(4); b.writeUInt32LE(data.length); return b; })(), data]);
+    const parsed = parseWav(body);
+    assert.ok(parsed.frames > 0);
+  }
+});
+
+test('font table binary round-trips', () => {
+  const text = fs.readFileSync(path.join(FONT_DIR, 'kanit.js'), 'utf8');
+  const table = parseFontJs(text);
+  const bin = encodeFontTable(table);
+  const decoded = decodeFontTable(bin);
+  assert.equal(decoded.size, table.size);
+  assert.equal(Object.keys(decoded.groups).length, Object.keys(table.groups).length);
+  assert.deepEqual(decoded.glyphs['1'], table.glyphs['1']);
+});
+
+test('packGame embeds TSLB, font, PNG, WAV and runtime config', () => {
+  const dir = makeProject({
+    'assets/hero.png': makePng(2, 2, Buffer.from([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255])),
+    'sfx/hit.wav': makeWav({ frames: 500 }),
+    'sound/clips/raw.wav': makeWav({ frames: 300 }),
+    'sound/demo.tmsong': '{"format":"tmsong","version":1}',
+  });
+  try {
+    const compiled = compileProject(dir);
+    const pack = tmpk.packGame({
+      projectDir: dir, tslbBuffer: compiled.buffer, fontDir: FONT_DIR,
+      config: { title: 'Native Demo', width: 640, height: 480, orientation: 'landscape' },
+    });
+    const parsed = tmpk.readTmpk(pack);
+    const paths = parsed.entries.map(e => e.path).sort();
+    assert.ok(paths.includes('game.tslb'));
+    assert.ok(paths.includes('_font/kanit.png'));
+    assert.ok(paths.includes('_font/kanit.bin'));
+    assert.ok(paths.includes('assets/hero.png'));
+    assert.ok(paths.includes('sfx/hit.wav'));
+    assert.ok(paths.includes('runtime.cfg'));
+    assert.ok(!paths.includes('sound/clips/raw.wav'));
+    assert.ok(!paths.includes('sound/demo.tmsong'));
+    const png = parsed.entries.find(e => e.path === 'assets/hero.png');
+    assert.equal(png.width, 2); assert.equal(png.height, 2);
+    assert.deepEqual([...png.data.subarray(0, 8)], [255, 0, 0, 255, 0, 255, 0, 255]);
+    const wavEntry = parsed.entries.find(e => e.path === 'sfx/hit.wav');
+    assert.equal(wavEntry.type, tmpk.TYPE.WAV);
+    assert.equal(wavEntry.width, 44100);
+    assert.equal(wavEntry.height, 2);
+    assert.equal(wavEntry.aux, 500);
+    const tslbEntry = parsed.entries.find(e => e.path === 'game.tslb');
+    assert.ok(tslbEntry.data.equals(compiled.buffer));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('native config validation rejects bad values', () => {
+  const dir = makeProject();
+  try {
+    fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({ native: { orientation: 'sideways' } }));
+    assert.throws(() => loadNativeConfig(dir), /orientation/);
+    fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({ native: { appId: 'not valid' } }));
+    assert.throws(() => loadNativeConfig(dir), /appId/);
+    fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({ native: { icon: 'missing.png' } }));
+    assert.throws(() => loadNativeConfig(dir), /icon/);
+    fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({ native: { width: 0 } }));
+    assert.throws(() => loadNativeConfig(dir), /width/);
+    fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({ native: { title: 'Okay', width: 800, height: 600 } }));
+    const cfg = loadNativeConfig(dir);
+    assert.equal(cfg.title, 'Okay');
+    assert.equal(cfg.width, 800);
+    assert.equal(cfg.appId, 'com.tmgstudio.okay');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('native export writes single-file Linux and Windows executables with pack footer', () => {
+  const dir = makeProject();
+  const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-rt-'));
+  try {
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-linux'), Buffer.from('ELFTEST-BINARY\0\0\0'));
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-windows.exe'), Buffer.from('MZTEST-BINARY\0\0\0'));
+    const linux = exportNative(dir, 'linux', { runtimeDir, fontDir: FONT_DIR });
+    const win = exportNative(dir, 'windows', { runtimeDir, fontDir: FONT_DIR });
+    assert.equal(path.basename(linux.directory), path.basename(dir) + '-linux-native');
+    assert.equal(path.basename(win.directory), path.basename(dir) + '-windows-native');
+    assert.ok(linux.executable.endsWith(path.basename(dir)));
+    assert.ok(win.executable.endsWith('.exe'));
+    assert.ok((fs.statSync(linux.executable).mode & 0o111) !== 0);
+    const linuxBuf = fs.readFileSync(linux.executable);
+    assert.ok(linuxBuf.subarray(0, 8).equals(Buffer.from('ELFTEST-')));
+    const pack = extractPackFromExecutable(linux.executable);
+    const parsed = tmpk.readTmpk(pack);
+    assert.ok(parsed.entries.some(e => e.path === 'game.tslb'));
+    assert.equal(parsed.entries.find(e => e.path === 'runtime.cfg').data.toString('utf8'), 'title=Native Demo\nwidth=640\nheight=480\norientation=landscape\nappId=com.example.nativedemo\n');
+    const winPack = extractPackFromExecutable(win.executable);
+    assert.ok(tmpk.readTmpk(winPack).entries.some(e => e.type === tmpk.TYPE.FONT));
+    assert.throws(() => exportNative(dir, 'macos', { runtimeDir, fontDir: FONT_DIR }), /Unsupported native export platform/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(runtimeDir, { recursive: true, force: true }); }
+});
+
+test('native export rejects projects with strict TSL errors', () => {
+  const dir = makeProject();
+  try {
+    fs.writeFileSync(path.join(dir, 'game.tsl'), 'set x = -5\n');
+    assert.throws(() => exportNative(dir, 'linux', { runtimeDir: os.tmpdir(), fontDir: FONT_DIR }), /Unary minus/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+if (fs.existsSync(LINUX_RUNTIME_BIN)) {
+  test('exported Linux executable runs from a single file and draws text/image/audio', () => {
+    const dir = makeProject({
+      'assets/hero.png': makePng(4, 4, Buffer.alloc(64, 255)),
+      'sfx/hit.wav': makeWav({ frames: 1500 }),
+    });
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-rt-real-'));
+    try {
+      fs.copyFileSync(LINUX_RUNTIME_BIN, path.join(runtimeDir, 'tmr-linux'));
+      fs.chmodSync(path.join(runtimeDir, 'tmr-linux'), 0o755);
+      fs.writeFileSync(path.join(dir, 'game.tsl'), [
+        'function update(dt):',
+        '  pass',
+        'function draw():',
+        '  rect(10, 10, 120, 60, "#ff8c00")',
+        '  image("assets/hero.png", 20, 90)',
+        '  text("Native ไทย", 10, 140, 32, "#ffffff")',
+        '  audio.volume = 0.5',
+        '  audio.sfxVolume = 0.7',
+        '  audio.bgmVolume = 0.6',
+        '  audio.play("sfx/hit.wav", "sfx")',
+        '  audio.pause()',
+        '  audio.resume()',
+        '  audio.stop("sfx/hit.wav")',
+        '  audio.mutedSfx = false',
+        '  audio.mutedBgm = false',
+        '  preload(["assets/hero.png", "sfx/hit.wav"])',
+        '  print(checkpreload(), preloadfailed())',
+        '  unload("sfx/hit.wav")',
+        '  print(textWidth("Native ไทย", 32))',
+        'setGame({update: update, draw: draw})',
+        'fps(60)',
+        '',
+      ].join('\n'));
+      const exported = exportNative(dir, 'linux', { runtimeDir, fontDir: FONT_DIR });
+      const out = execFileSync(exported.executable, ['--frames', '2'], { encoding: 'utf8', timeout: 15000 });
+      const lines = out.trim().split('\n');
+      assert.ok(lines.includes('true false'));
+      assert.ok(lines.includes('152.00000000000003'));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
+} else {
+  console.log('SKIP: set TMR_LINUX_BIN to run the exported single-file Linux runtime test');
+}
+
+if (fs.existsSync(WINDOWS_RUNTIME_BIN)) {
+  test('Windows export embeds the real PE template with pack footer', () => {
+    const dir = makeProject();
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-win-rt-'));
+    try {
+      fs.copyFileSync(WINDOWS_RUNTIME_BIN, path.join(runtimeDir, 'tmr-windows.exe'));
+      const win = exportNative(dir, 'windows', { runtimeDir, fontDir: FONT_DIR });
+      const buf = fs.readFileSync(win.executable);
+      assert.equal(buf.subarray(0, 2).toString('ascii'), 'MZ');
+      assert.ok(tmpk.readTmpk(extractPackFromExecutable(win.executable)).entries.some(e => e.path === 'game.tslb'));
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(runtimeDir, { recursive: true, force: true }); }
+  });
+}
+
+console.log(`\nAll ${passed} native export tests passed`);

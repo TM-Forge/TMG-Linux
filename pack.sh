@@ -59,6 +59,13 @@ rm -rf "$OUT/tma-windows"
 cp -a "$TMA_WINDOWS_STAGE" "$OUT/tma-windows"
 rm -f "$OUT/tma-windows/install.bat"
 
+# --- native runtime templates (TMG-Runtime release) -------------------------
+# Fetch the pinned TMR release; if it cannot be downloaded warn and keep
+# packing the HTML/TMA editor as before (native export will require templates).
+if [[ -x "$ROOT/scripts/fetch_tmr.sh" ]]; then
+  "$ROOT/scripts/fetch_tmr.sh" || echo "warning: could not fetch TMR native runtime templates; native export will not be available until scripts/fetch_tmr.sh succeeds" >&2
+fi
+
 # --- baked font atlas -------------------------------------------------------
 # tools/bake_font.py requires Python 3, uharfbuzz and freetype-py from
 # tools/requirements.txt; stop packing if it fails.
@@ -71,6 +78,8 @@ python3 "$ROOT/tools/bake_font.py" || die "font atlas baking failed (see tools/r
 cp -a "$ROOT/server"        "$OUT/server"
 cp -a "$ROOT/public"        "$OUT/public"
 cp -a "$ROOT/tool"          "$OUT/tool"
+if [[ -d "$ROOT/runtimes" ]]; then cp -a "$ROOT/runtimes" "$OUT/runtimes"; fi
+if [[ -f "$ROOT/RUNTIME_VERSION" ]]; then cp "$ROOT/RUNTIME_VERSION" "$OUT/RUNTIME_VERSION"; fi
 cp -a "$ROOT/TME"           "$OUT/TME"
 cp -a "$ROOT/TSL"           "$OUT/TSL"
 rm -rf "$OUT/TME/.git" "$OUT/TME/website" "$OUT/TSL/.git" "$OUT/TSL/website"

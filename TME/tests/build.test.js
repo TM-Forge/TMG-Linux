@@ -175,6 +175,9 @@ test('build CLI compiles and copies local JS dependencies without installing pac
   const wav = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVE')]);
   fs.writeFileSync(path.join(game, 'assets/hero.png'), png);
   fs.writeFileSync(path.join(game, 'assets/hit.wav'), wav);
+  fs.mkdirSync(path.join(game, 'sound/clips'), { recursive: true });
+  fs.writeFileSync(path.join(game, 'sound/clips/raw.wav'), wav);
+  fs.writeFileSync(path.join(game, 'sound/demo.tmsong'), '{"format":"tmsong","version":1}');
   const result = spawnSync(process.execPath, [path.join(engine, 'tme/bin/tme'), 'build', game], {
     encoding: 'utf8', timeout: 15000
   });
@@ -187,6 +190,9 @@ test('build CLI compiles and copies local JS dependencies without installing pac
     '_font', 'assets', 'game.js', 'index.html', 'style.css', 'temf-webgl.js', 'temf-webgpu.js', 'temf.js'
   ]);
   assert.deepEqual(fs.readdirSync(path.join(game, 'dist/assets')).sort(), ['hero.png', 'hit.wav']);
+  assert.equal(fs.existsSync(path.join(game, 'dist/sound')), false);
+  assert.ok(fs.existsSync(path.join(game, 'sound/clips/raw.wav')));
+  assert.ok(fs.existsSync(path.join(game, 'sound/demo.tmsong')));
   assert.deepEqual(fs.readdirSync(path.join(game, 'dist/assets')).includes('example.txt'), false);
   // legacy files stay on disk untouched
   assert.equal(fs.readFileSync(path.join(game, 'index.html'), 'utf8'), '<canvas id="game"></canvas>');

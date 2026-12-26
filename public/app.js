@@ -518,6 +518,15 @@ function handleMenuAction(action) {
     case 'export-html':
       exportGame('web');
       break;
+    case 'export-native-windows':
+      exportNativeGame('windows');
+      break;
+    case 'export-native-linux':
+      exportNativeGame('linux');
+      break;
+    case 'export-native-android':
+      exportNativeGame('android');
+      break;
     case 'close-project':
       closeProject();
       break;
@@ -537,6 +546,7 @@ function handleMenuAction(action) {
     case 'docs-tool-pixel':
     case 'docs-tool-map':
     case 'docs-tool-tileset':
+    case 'docs-tool-sound':
       // opening/closing docs is bound directly in initDocsView
       break;
     default:
@@ -1273,6 +1283,43 @@ function doExportGame(platform) {
       } else {
         addOutput('Export failed.', 'stderr');
       }
+    }
+  }, () => {}, (err) => {
+    addOutput('Export connection error.', 'stderr');
+  });
+}
+
+function exportNativeGame(platform) {
+  if (!window.currentProjectPath) {
+    addOutput('No project open. Please open a project first.', 'stderr');
+    return;
+  }
+  checkCurrentFileErrors().then(errors => {
+    if (errors.length > 0) {
+      addOutput('Cannot export: ' + errors.length + ' error(s). Fix errors first.', 'stderr');
+      for (const e of errors) {
+        addOutput(e.filename + ':' + e.line + ' — ' + e.message, 'stderr');
+      }
+      return;
+    }
+    doExportNativeGame(platform);
+  });
+}
+
+function doExportNativeGame(platform) {
+  const label = platform === 'windows' ? 'EXPORT WINDOWS (NATIVE)' : platform === 'android' ? 'EXPORT ANDROID (NATIVE)' : 'EXPORT LINUX WAYLAND (NATIVE)';
+  addOutput(label, 'info');
+  postSSE('/api/export-native', { project: window.currentProjectPath, platform }, (data) => {
+    if (data.type === 'stdout') addOutput(data.data, 'stdout');
+    else if (data.type === 'stderr') addOutput(data.data, 'stderr');
+    else if (data.type === 'info') addOutput(data.data, 'info');
+    else if (data.type === 'error') { addOutput(data.data, 'stderr'); addOutput(label + ' FAILED', 'error'); }
+    else if (data.type === 'end') {
+      const result = JSON.parse(data.data);
+      if (result.success) {
+        addOutput('Export successful: ' + result.directory, 'stdout');
+        if (result.executable) addOutput('File: ' + result.executable, 'stdout');
+      } else addOutput('Export failed.', 'stderr');
     }
   }, () => {}, (err) => {
     addOutput('Export connection error.', 'stderr');
@@ -2309,7 +2356,7 @@ function initDocsView() {
   // ----- Docs as file tabs (TSL / TME / API open like files in the tab bar) -----
   const DOCS_TAB_NAMES = {
     tsl: 'TSL Docs', tme: 'TME Docs', api: 'API Docs', usage: 'Usage Docs',
-    'tool-pixel': 'Pixel Tool', 'tool-map': 'Tile Map', 'tool-tileset': 'Tile Set'
+    'tool-pixel': 'Pixel Tool', 'tool-map': 'Tile Map', 'tool-tileset': 'Tile Set', 'tool-sound': 'Sound Tool'
   };
 
   // Tool menu items: the tool page itself, shown as a full-size iframe in
@@ -2317,7 +2364,8 @@ function initDocsView() {
   const TOOL_FRAMES = {
     'tool-pixel': '/tool/pixel/index.html',
     'tool-map': '/tool/map/index.html',
-    'tool-tileset': '/tool/tileset/index.html'
+    'tool-tileset': '/tool/tileset/index.html',
+    'tool-sound': '/tool/sound/index.html'
   };
 
   // Embedded tools (the pixel editor) keep their state in the open project's

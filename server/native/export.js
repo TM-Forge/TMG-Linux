@@ -1,0 +1,170 @@
+// Owner: Time And Time Studio
+// Native single-file export for TSL projects (Linux Wayland / Windows / Android).
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const tslb = require('./tslb');
+const tmpk = require('./tmpk');
+const { sanitizeName } = require('../game-export');
+
+const FOOTER_MAGIC = Buffer.from([0x54, 0x4d, 0x52, 0x50, 0x4b, 0x31, 0x00, 0x00]); // "TMRPK1\0\0"
+const FOOTER_SIZE = 24;
+
+function getRoot(options = {}) {
+  return options.root ? path.resolve(options.root) : path.resolve(__dirname, '..', '..');
+}
+
+function readRuntimeVersion(root) {
+  const file = path.join(root, 'RUNTIME_VERSION');
+  if (!fs.existsSync(file)) return null;
+  const value = fs.readFileSync(file, 'utf8').trim();
+  return value || null;
+}
+
+function resolveRuntimeDir(root, options = {}) {
+  if (options.runtimeDir) return path.resolve(options.runtimeDir);
+  if (process.env.TMR_RUNTIME_DIR) return path.resolve(process.env.TMR_RUNTIME_DIR);
+  const version = readRuntimeVersion(root) || '0.1.0';
+  return path.join(root, 'runtimes', version);
+}
+
+function loadNativeConfig(projectDir, options = {}) {
+  const project = path.resolve(projectDir);
+  let cfg = {};
+  const cfgPath = path.join(project, '.tmeconfig');
+  if (fs.existsSync(cfgPath)) {
+    try { cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); }
+    catch (err) { throw new Error('Invalid .tmeconfig JSON: ' + err.message); }
+  }
+  const native = (cfg && typeof cfg.native === 'object' && cfg.native) ? cfg.native : {};
+  const errors = [];
+  const checkString = (key, fallback) => {
+    if (native[key] === undefined || native[key] === null) return fallback;
+    if (typeof native[key] !== 'string') { errors.push(`native.${key} must be a string`); return fallback; }
+    return native[key].trim();
+  };
+  const title = checkString('title', path.basename(project)) || path.basename(project);
+  const appIdRaw = checkString('appId', '');
+  const versionName = checkString('versionName', '1.0.0') || '1.0.0';
+  const orientation = checkString('orientation', 'landscape') || 'landscape';
+  if (!['landscape', 'portrait'].includes(orientation)) errors.push('native.orientation must be "landscape" or "portrait"');
+  let versionCode = 1;
+  if (native.versionCode !== undefined && native.versionCode !== null) {
+    if (!Number.isInteger(native.versionCode) || native.versionCode < 1) errors.push('native.versionCode must be a positive integer');
+    else versionCode = native.versionCode;
+  }
+  let width = 1280, height = 720;
+  if (native.width !== undefined && native.width !== null) {
+    if (!Number.isInteger(native.width) || native.width < 1 || native.width > 16384) errors.push('native.width must be an integer between 1 and 16384');
+    else width = native.width;
+  }
+  if (native.height !== undefined && native.height !== null) {
+    if (!Number.isInteger(native.height) || native.height < 1 || native.height > 16384) errors.push('native.height must be an integer between 1 and 16384');
+    else height = native.height;
+  }
+  let icon = checkString('icon', '');
+  if (icon) {
+    if (!icon.toLowerCase().endsWith('.png')) errors.push('native.icon must reference a .png file');
+    else {
+      const iconPath = path.resolve(project, icon);
+      if (!iconPath.startsWith(project + path.sep) || !fs.existsSync(iconPath)) errors.push(`native.icon not found in project: ${icon}`);
+    }
+  }
+  const slug = sanitizeName(title || path.basename(project)).toLowerCase().replace(/[^a-z0-9_-]+/g, '-') || 'game';
+  let appId = appIdRaw || `com.tmgstudio.${slug.replace(/[^a-z0-9_]/g, '_').replace(/^([0-9])/, '_$1')}`;
+  if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(appId)) {
+    if (appIdRaw) errors.push('native.appId must be a valid reverse-domain package name (for example com.example.mygame)');
+    else appId = 'com.tmgstudio.game';
+  }
+  if (errors.length) throw new Error('Invalid native config:\n' + errors.map(e => '  - ' + e).join('\n'));
+  return { title, appId, versionName, versionCode, icon: icon || null, width, height, orientation };
+}
+
+function writeEmbeddedPack(binary, pack) {
+  const aligned = (binary.length + 7) & ~7;
+  const out = Buffer.alloc(aligned + pack.length + FOOTER_SIZE);
+  binary.copy(out, 0);
+  pack.copy(out, aligned);
+  const footer = FOOTER_MAGIC;
+  footer.copy(out, aligned + pack.length);
+  out.writeBigUInt64LE(BigInt(aligned), aligned + pack.length + 8);
+  out.writeBigUInt64LE(BigInt(pack.length), aligned + pack.length + 16);
+  return out;
+}
+
+function exportNative(projectPath, platform, options = {}) {
+  if (!projectPath) throw new Error('Project path is required.');
+  platform = String(platform || '').toLowerCase();
+  if (!['linux', 'windows', 'android'].includes(platform)) {
+    throw new Error('Unsupported native export platform: ' + platform);
+  }
+  const project = path.resolve(projectPath);
+  const root = getRoot(options);
+  const log = typeof options.onLog === 'function' ? options.onLog : () => {};
+  const config = loadNativeConfig(project, options);
+  log('Validating TSL project...');
+  let compiled;
+  try {
+    compiled = tslb.compileProject(project);
+  } catch (err) {
+    throw new Error(err.message);
+  }
+  const fontDir = options.fontDir
+    ? path.resolve(options.fontDir)
+    : path.join(root, 'TME', 'tme', 'templates', 'web', '_font');
+  log('Packing assets and bytecode...');
+  const pack = tmpk.packGame({
+    projectDir: project,
+    tslbBuffer: compiled.buffer,
+    fontDir,
+    config,
+  });
+  log(`Packed ${compiled.functions.length} function(s), ${pack.length} packed bytes`);
+
+  const runtimeDir = resolveRuntimeDir(root, options);
+  const name = sanitizeName(options.name || path.basename(project));
+  const exportRoot = options.exportRoot ? path.resolve(options.exportRoot) : path.join(project, 'exports');
+  const folderName = `${name}-${platform}-native`;
+  const outDir = path.join(exportRoot, folderName);
+  fs.mkdirSync(exportRoot, { recursive: true });
+  fs.rmSync(outDir, { recursive: true, force: true });
+  fs.mkdirSync(outDir, { recursive: true });
+
+  if (platform === 'linux' || platform === 'windows') {
+    const templateName = platform === 'linux' ? 'tmr-linux' : 'tmr-windows.exe';
+    const templatePath = options.templatePath
+      ? path.resolve(options.templatePath)
+      : path.join(runtimeDir, templateName);
+    if (!fs.existsSync(templatePath)) {
+      throw new Error(`Native runtime template is missing: ${templatePath}. Run scripts/fetch_tmr.sh to fetch TMR ${readRuntimeVersion(root) || ''}, or set TMR_RUNTIME_DIR.`);
+    }
+    const binary = fs.readFileSync(templatePath);
+    const output = writeEmbeddedPack(binary, pack);
+    const fileName = platform === 'windows' ? `${name}.exe` : name;
+    const target = path.join(outDir, fileName);
+    fs.writeFileSync(target, output);
+    if (platform === 'linux') fs.chmodSync(target, 0o755);
+    log(`Embedded ${platform} runtime and game pack`);
+    return {
+      platform,
+      name,
+      config,
+      directory: outDir,
+      executable: target,
+      archive: null,
+      size: output.length,
+    };
+  }
+  // Android export (APK template patching + signing) is implemented in android.js.
+  const android = require('./android');
+  return android.exportAndroid({
+    project, root, outDir, name, config, pack, compiled,
+    runtimeDir, options, log,
+  });
+}
+
+module.exports = {
+  exportNative, loadNativeConfig, resolveRuntimeDir, readRuntimeVersion,
+  writeEmbeddedPack, FOOTER_MAGIC, FOOTER_SIZE,
+};
