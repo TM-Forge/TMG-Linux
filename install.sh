@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # Install tmg into ~/TMWorks/tmg, replacing any previous copy.
-# Also installs the desktop entry for the current user (application menu and
-# desktop shortcut) with paths pointing at the installed folder.
+# Also installs the desktop entry for the current user (application menu)
+# with paths pointing at the installed folder.
 set -euo pipefail
 
 APP_NAME="tmg"
-APP_TITLE="TMG"
 LAUNCHER="run-tmg.sh"
 DESKTOP_NAME="TMG.desktop"
 SRC_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -73,17 +72,6 @@ if [[ -f "$DESKTOP_SRC" ]]; then
   DESKTOP_TMP=""
   if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
-  fi
-
-  # Also put a clickable launcher on the user's Desktop when that folder exists.
-  DESKTOP_DIR="${XDG_DESKTOP_DIR:-}"
-  if [[ -z "$DESKTOP_DIR" ]] && command -v xdg-user-dir >/dev/null 2>&1; then
-    DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
-  fi
-  [[ -n "$DESKTOP_DIR" ]] || DESKTOP_DIR="$HOME/Desktop"
-  if [[ -d "$DESKTOP_DIR" ]]; then
-    install -m 0755 "$DESKTOP_FINAL" "$DESKTOP_DIR/$APP_TITLE.desktop"
-    printf 'เพิ่มทางลัดบนเดสก์ท็อปแล้วที่: %s\n' "$DESKTOP_DIR/$APP_TITLE.desktop"
   fi
   printf 'ติดตั้ง desktop entry แล้วที่: %s\n' "$DESKTOP_FINAL"
 fi

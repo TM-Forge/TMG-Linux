@@ -29,7 +29,7 @@ TMG-Linux รวมเซิร์ฟเวอร์โปรเจกต์ Nod
 ~/TMWorks/tmg/run-tmg.sh
 ```
 
-`install.sh` ติดตั้ง desktop entry ไว้ที่ `~/.local/share/applications/tmg.desktop` (พร้อมไอคอนใน `~/.local/share/icons/hicolor/scalable/apps/tmg.svg`) และสร้างทางลัด `~/Desktop/TMG.desktop` โดยชี้ `Exec` มาที่ตำแหน่งที่ติดตั้งจริง
+`install.sh` ติดตั้ง desktop entry ไว้ที่ `~/.local/share/applications/tmg.desktop` (พร้อมไอคอนใน `~/.local/share/icons/hicolor/scalable/apps/tmg.svg`) โดยชี้ `Exec` มาที่ตำแหน่งที่ติดตั้งจริง ทำให้ค้นหาเจอในเมนูแอป (Super)
 
 ตัว launcher จะเริ่มเซิร์ฟเวอร์ Node รอ `/api/health` แล้วเปิดหน้าต่าง TMA ด้วย `--app-id TMG --size 1280x720 --open-url`
 
