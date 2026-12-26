@@ -389,6 +389,49 @@ test('icon conversion encodes PNG, resizes square icons and builds Windows multi
   assert.deepEqual(Object.keys(ANDROID_DENSITIES), ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']);
 });
 
+test('Linux native export includes install.sh for Super menu desktop entry and icon', () => {
+  const dir = makeProject({ 'icon.png': makePng(8, 8, Buffer.alloc(8 * 8 * 4, 200)) });
+  const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-linux-inst-rt-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-linux-inst-home-'));
+  try {
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-linux'), Buffer.from('ELFTEST-BINARY\0\0\0'));
+    const linux = exportNative(dir, 'linux', { runtimeDir, fontDir: FONT_DIR });
+    const installPath = path.join(linux.directory, 'install.sh');
+    assert.ok(fs.existsSync(installPath), 'install.sh exists next to native executable');
+    assert.ok((fs.statSync(installPath).mode & 0o111) !== 0, 'install.sh is executable');
+    const exportedIcon = path.join(linux.directory, 'icon.png');
+    assert.ok(fs.existsSync(exportedIcon), 'icon.png copied for desktop use');
+    const iconDecoded = decodePng(fs.readFileSync(exportedIcon));
+    assert.equal(iconDecoded.width, 256);
+    assert.equal(iconDecoded.height, 256);
+    const root = path.join(home, 'TMWorks');
+    const dataHome = path.join(home, '.local', 'share');
+    execFileSync('/bin/bash', [installPath], {
+      env: { ...process.env, HOME: home, TMWORKS_ROOT: root, XDG_DATA_HOME: dataHome },
+      stdio: 'pipe',
+    });
+    const installedExe = path.join(root, linux.name, linux.name);
+    assert.ok(fs.existsSync(installedExe), 'executable installed into TMWorks');
+    assert.ok((fs.statSync(installedExe).mode & 0o111) !== 0);
+    assert.ok(fs.existsSync(path.join(root, linux.name, 'icon.png')));
+    const desktopPath = path.join(dataHome, 'applications', 'com.example.nativedemo.desktop');
+    assert.ok(fs.existsSync(desktopPath), 'desktop entry created in ~/.local/share/applications');
+    const desktop = fs.readFileSync(desktopPath, 'utf8');
+    assert.match(desktop, /^\[Desktop Entry\]$/m);
+    assert.match(desktop, /^Name=Native Demo$/m);
+    assert.match(desktop, new RegExp('^Exec="' + installedExe.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"$', 'm'));
+    assert.match(desktop, /^Icon=com\.example\.nativedemo$/m);
+    assert.match(desktop, /^Categories=Game;$/m);
+    assert.match(desktop, /^StartupWMClass=com\.example\.nativedemo$/m);
+    const installedIcon = path.join(dataHome, 'icons', 'hicolor', '256x256', 'apps', 'com.example.nativedemo.png');
+    assert.ok(fs.existsSync(installedIcon), 'desktop icon installed in hicolor theme');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(runtimeDir, { recursive: true, force: true });
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('project root icon.png is auto-detected for Linux and Windows native exports', () => {
   const icon = makePng(8, 8, Buffer.alloc(8 * 8 * 4, 255));
   const dir = makeProject({ 'icon.png': icon });

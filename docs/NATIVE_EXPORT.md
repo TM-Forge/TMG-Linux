@@ -45,6 +45,11 @@ Outputs go to separate folders so the TMA exports (`exports/<name>-linux`,
 `-windows`) stay untouched:
 
 - `exports/<name>-linux-native/<name>` — single executable (chmod 755)
+- `exports/<name>-linux-native/install.sh` — installs the game to
+  `~/TMWorks/<name>` and writes
+  `~/.local/share/applications/<appId>.desktop` (plus an icon in
+  `~/.local/share/icons/hicolor/256x256/apps/`) so it appears in the Super /
+  application menu; `icon.png` is included when an app icon is configured
 - `exports/<name>-windows-native/<name>.exe` — single PE executable
 - `exports/<name>-android-native/<name>.apk` — signed APK
 

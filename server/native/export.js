@@ -7,6 +7,7 @@ const path = require('node:path');
 const tslb = require('./tslb');
 const tmpk = require('./tmpk');
 const pe = require('./pe');
+const { iconPngAtSize } = require('./icon');
 const { sanitizeName } = require('../game-export');
 
 const FOOTER_MAGIC = Buffer.from([0x54, 0x4d, 0x52, 0x50, 0x4b, 0x31, 0x00, 0x00]); // "TMRPK1\0\0"
@@ -155,6 +156,24 @@ function validateNativeSettings(projectDir, input) {
   return out;
 }
 
+function shQuote(value) {
+  return "'" + String(value).replace(/'/g, "'\\''") + "'";
+}
+
+function buildLinuxInstallScript({ name, title, appId, execName, hasIcon }) {
+  const templatePath = path.join(__dirname, 'linux-install.sh');
+  let script = fs.readFileSync(templatePath, 'utf8');
+  const replacements = {
+    '@APP_NAME@': shQuote(name),
+    '@APP_TITLE@': shQuote(String(title || name).replace(/[\r\n]+/g, ' ')),
+    '@APP_ID@': shQuote(appId),
+    '@EXEC_NAME@': shQuote(execName),
+    '@ICON_SOURCE@': shQuote(hasIcon ? 'icon.png' : ''),
+  };
+  for (const [token, value] of Object.entries(replacements)) script = script.split(token).join(value);
+  return script;
+}
+
 function writeEmbeddedPack(binary, pack) {
   const aligned = (binary.length + 7) & ~7;
   const out = Buffer.alloc(aligned + pack.length + FOOTER_SIZE);
@@ -228,7 +247,26 @@ function exportNative(projectPath, platform, options = {}) {
     const output = writeEmbeddedPack(binary, pack);
     const target = path.join(outDir, fileName);
     fs.writeFileSync(target, output);
-    if (platform === 'linux') fs.chmodSync(target, 0o755);
+    if (platform === 'linux') {
+      fs.chmodSync(target, 0o755);
+      let hasIcon = false;
+      if (config.icon) {
+        const iconPng = iconPngAtSize(fs.readFileSync(path.resolve(project, config.icon)), 256);
+        fs.writeFileSync(path.join(outDir, 'icon.png'), iconPng);
+        hasIcon = true;
+      }
+      const installScript = buildLinuxInstallScript({
+        name,
+        title: config.title,
+        appId: config.appId,
+        execName: fileName,
+        hasIcon,
+      });
+      const installPath = path.join(outDir, 'install.sh');
+      fs.writeFileSync(installPath, installScript, { mode: 0o755 });
+      fs.chmodSync(installPath, 0o755);
+      log('Wrote install.sh for application menu installation' + (hasIcon ? ' with icon.png' : ''));
+    }
     log(`Embedded ${platform} runtime and game pack`);
     return {
       platform,
