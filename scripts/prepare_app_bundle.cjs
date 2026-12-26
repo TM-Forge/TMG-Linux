@@ -20,10 +20,15 @@ function transformTree(directory, app, relative = '') {
     if (app === 'tmb' && rel === 'extensions') fs.rmSync(file, {recursive: true, force: true});
     else if (entry.isDirectory()) transformTree(file, app, rel);
     else if (entry.isFile()) {
-      if (entry.name === 'package.json' && !(app === 'tms' && rel.startsWith('TTS/TikTok/'))) {
+      const keepPackageJson = (app === 'tms' && rel.startsWith('TTS/TikTok/')) ||
+        ((app === 'tms' || app === 'tml') && rel === 'src/package.json');
+      if (entry.name === 'package.json' && !keepPackageJson) {
         fs.rmSync(file);
       } else if (rel.endsWith('APP_VERSION') || rel.endsWith('TMOS-APP-VERSION')) {
         fs.writeFileSync(file, VERSION + '\n');
+      } else if (rel === app.toUpperCase() + '.desktop') {
+        fs.writeFileSync(file, fs.readFileSync(file, 'utf8')
+          .replace(/^X-TMOS-Version=.*$/m, `X-TMOS-Version=${VERSION}`));
       } else if (rel.endsWith('tma.conf')) {
         fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^version\s*=\s*.*$/gm, `version = ${VERSION}`));
       }

@@ -15,6 +15,7 @@ tmos_managed_begin() {
       ;;
   esac
   app_name=$(printf '%s' "$app_id" | tr '[:lower:]' '[:upper:]')
+  command -v node >/dev/null 2>&1 || { printf 'error: node is not installed — install Node.js 18.17 or newer first\n' >&2; return 1; }
   [[ -n "${XDG_RUNTIME_DIR:-}" ]] || { printf 'error: XDG_RUNTIME_DIR is not set\n' >&2; return 1; }
   command -v flock >/dev/null 2>&1 || { printf 'error: flock is required\n' >&2; return 1; }
   if [[ -f $ROOT/app-process.cjs ]]; then

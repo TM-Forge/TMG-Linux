@@ -24,6 +24,7 @@ APP="$ROOT/tma"
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 log() { printf '==> %s\n' "$*"; }
 
+command -v node >/dev/null 2>&1 || die "node is not installed — install Node.js 18.17 or newer first"
 [[ -x "$APP" ]] || die "shared TMA runtime not found (expected $ROOT/tma); run pack.sh first"
 [[ -n "${WAYLAND_DISPLAY:-}" ]] || die "WAYLAND_DISPLAY is not set; the TMG app needs a Wayland session"
 [[ -f "$ROOT/server/server.js" ]] || die "server not found — run this from dist/"
