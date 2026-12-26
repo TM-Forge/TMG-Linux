@@ -38,6 +38,11 @@ test('Open, New and restored projects hold the full loading bar for 500ms; Docs 
       const button = await page.evaluate(`(()=>{const b=document.querySelector('.modal-close');const r=b.getBoundingClientRect();const s=getComputedStyle(b);return {w:r.width,h:r.height,x:r.x+r.width/2,y:r.y+r.height/2,display:s.display,bg:s.backgroundColor};})()`);
       assert.equal(button.w, button.h, opener+' close X is square: '+JSON.stringify(button));
       assert.ok(button.w >= 24 && (button.display === 'flex' || button.display === 'inline-flex'), opener+' close X has a real square hit box: '+button.display);
+      const glyph = await page.evaluate(`(()=>{const s=getComputedStyle(document.querySelector('.modal-close'),'::before');return {w:s.width,h:s.height,t:s.transform,fs:getComputedStyle(document.querySelector('.modal-close')).fontSize};})()`);
+      assert.equal(glyph.w, '14px', opener+' close X glyph is drawn with centered bars');
+      assert.equal(glyph.h, '2px');
+      assert.notEqual(glyph.t, 'none');
+      assert.equal(glyph.fs, '0px', opener+' close X does not rely on an off-center font glyph');
       await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: button.x, y: button.y });
       const hoverBg = await page.evaluate(`getComputedStyle(document.querySelector('.modal-close')).backgroundColor`);
       assert.notEqual(hoverBg, button.bg, opener+' close X background changes on hover');

@@ -1866,6 +1866,7 @@ textarea:-moz-autofill:focus {
 }
 
 .modal-close {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1876,9 +1877,26 @@ textarea:-moz-autofill:focus {
   background: transparent;
   border: 1px solid transparent;
   color: var(--text-secondary);
-  font-size: 18px;
+  font-size: 0;
+  line-height: 0;
   cursor: pointer;
-  line-height: 1;
+}
+
+.modal-close::before,
+.modal-close::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 2px;
+  background: currentColor;
+  transform: translate(-50%, -50%) rotate(45deg);
+  pointer-events: none;
+}
+
+.modal-close::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
 }
 
 .modal-close:hover {

@@ -388,19 +388,22 @@ function hitNote(track, x, y) {
 }
 
 function onRollDown(event) {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
   const canvas = $('pianoRoll');
   const { x, y } = canvasPoint(event);
   if (x < LABEL_W) return;
   const track = activeTrack();
   const note = hitNote(track, x, y);
   const beat = (x - LABEL_W) / state.zoom;
+  event.preventDefault();
+  try { canvas.setPointerCapture?.(event.pointerId); } catch {}
+  canvas.focus?.({ preventScroll: true });
   if (note) {
     state.selectedNoteId = note.id;
     const rightEdge = LABEL_W + (note.start + note.duration) * state.zoom;
     const mode = Math.abs(x - rightEdge) <= 6 ? 'resize' : 'move';
     pushUndo();
     state.drag = { mode, note, startBeat: note.start, duration: note.duration, offsetBeat: beat - note.start, startX: x, startY: y };
-    canvas.setPointerCapture?.(event.pointerId);
   } else {
     const midi = HIGH_MIDI - Math.floor(y / ROW_H);
     if (midi < LOW_MIDI || midi > HIGH_MIDI) return;
@@ -408,6 +411,7 @@ function onRollDown(event) {
     const snap = Number($('snapSelect').value) || 0.5;
     const n = addNote(midi, start, Math.max(0.5, snap * 2));
     state.drag = { mode: 'move', note: n, startBeat: n.start, duration: n.duration, offsetBeat: 0, startX: x, startY: y };
+    setStatus('Inserted note at beat ' + start);
   }
   renderRollOnly();
 }
@@ -429,6 +433,9 @@ function onRollMove(event) {
 function onRollUp(event) {
   if (!state.drag) return;
   state.drag = null;
+  try {
+    if (event && event.pointerId !== undefined) $('pianoRoll').releasePointerCapture?.(event.pointerId);
+  } catch {}
   markDirty();
   renderRollOnly();
 }
@@ -1685,6 +1692,17 @@ function duplicateActiveTrack() {
   renderAll();
 }
 
+$('addNoteBtn').onclick = () => {
+  const snap = Number($('snapSelect').value) || 0.5;
+  const start = Math.max(0, snapBeat(state.playheadBeat || 0));
+  const selected = activeTrack().notes.find(n => n.id === state.selectedNoteId);
+  const pitch = selected ? selected.pitch : 60;
+  const note = addNote(pitch, start, Math.max(0.5, snap * 2));
+  renderAll();
+  requestAnimationFrame(centerRollOnActiveNotes);
+  setStatus(`Inserted note at beat ${start} (pitch ${midiLabel(note.pitch)})`);
+};
+
 $('addTrackBtn').onclick = () => {
   pushUndo();
   const id = 'track-' + Date.now().toString(36);
@@ -1742,6 +1760,16 @@ $('pianoRoll').addEventListener('pointerdown', onRollDown);
 $('pianoRoll').addEventListener('pointermove', onRollMove);
 $('pianoRoll').addEventListener('pointerup', onRollUp);
 $('pianoRoll').addEventListener('pointercancel', onRollUp);
+window.addEventListener('pointerup', (e) => { if (state.drag) onRollUp(e); });
+window.addEventListener('pointercancel', (e) => { if (state.drag) onRollUp(e); });
+
+const mixerSection = $('mixer-section');
+function setMixerCollapsed(collapsed) {
+  mixerSection.classList.toggle('collapsed', collapsed);
+  $('mixerToggle').setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+}
+$('mixerToggle').onclick = () => setMixerCollapsed(!mixerSection.classList.contains('collapsed'));
+if (window.matchMedia('(max-height: 620px)').matches) setMixerCollapsed(true);
 
 $('importWavBtn').onclick = () => $('clipFileInput').click();
 $('clipFileInput').onchange = async (e) => {

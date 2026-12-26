@@ -82,6 +82,28 @@ writeBlock();
     assert.equal(await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="snapSelect"] .cselect-text').textContent`), '1/4');
     await page.evaluate(`(()=>{const s=document.getElementById('snapSelect'); s.value='0.5'; s.dispatchEvent(new Event('change'));})()`);
     assert.equal(await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="snapSelect"] .cselect-text').textContent`), '1/8');
+    // Real mouse click on the empty grid inserts a note (not just the API).
+    const rollPoint = await page.evaluate(`(()=>{const w=document.getElementById('roll-wrap').getBoundingClientRect();return {x:w.x+180,y:w.y+Math.min(w.height-24,80)};})()`);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rollPoint.x, y: rollPoint.y });
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: rollPoint.x, y: rollPoint.y, button: 'left', clickCount: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rollPoint.x, y: rollPoint.y, button: 'left', clickCount: 1 });
+    await page.waitFor(`window.TmgSoundApp.getActiveTrack().notes.length===1 && window.TmgSoundApp.state.drag===null`);
+    assert.ok(await page.evaluate(`window.TmgSoundApp.getActiveTrack().notes[0].duration > 0`), 'grid click creates a real note');
+    assert.match(await page.evaluate(`document.getElementById('statusText').textContent`), /Inserted note/);
+    await page.evaluate(`document.querySelector('.menu-item[data-act="delete-note"]').click()`);
+    await page.waitFor(`window.TmgSoundApp.getActiveTrack().notes.length===0`);
+    // The explicit + Note button inserts a note at the playhead.
+    await page.evaluate(`document.getElementById('addNoteBtn').click()`);
+    await page.waitFor(`window.TmgSoundApp.getActiveTrack().notes.length===1`);
+    assert.equal(await page.evaluate(`window.TmgSoundApp.getActiveTrack().notes[0].pitch`), 60);
+    await page.evaluate(`document.querySelector('.menu-item[data-act="delete-note"]').click()`);
+    await page.waitFor(`window.TmgSoundApp.getActiveTrack().notes.length===0`);
+    // Mixer header collapses/expands cleanly.
+    assert.equal(await page.evaluate(`document.getElementById('mixer-section').classList.contains('collapsed')`), false, 'mixer is open on a tall viewport');
+    await page.evaluate(`document.getElementById('mixerToggle').click()`);
+    assert.equal(await page.evaluate(`document.getElementById('mixer-section').classList.contains('collapsed')`), true);
+    await page.evaluate(`document.getElementById('mixerToggle').click()`);
+    assert.equal(await page.evaluate(`document.getElementById('mixer-section').classList.contains('collapsed')`), false);
     // Add notes through the piano roll API and verify persistence + rendering.
     await page.evaluate(`window.TmgSoundApp.addNote(60, 0, 1, 0.9); window.TmgSoundApp.addNote(64, 1, 1, 0.8); window.TmgSoundApp.addNote(67, 2, 2, 0.85); window.TmgSoundApp.renderAll();`);
     assert.equal(await page.evaluate(`window.TmgSoundApp.getActiveTrack().notes.length`), 3);
@@ -209,5 +231,56 @@ writeBlock();
     fs.rmSync(fakeBin, { recursive: true, force: true });
     if (previousHome === undefined) delete process.env.TMG_HOME; else process.env.TMG_HOME = previousHome;
     if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath;
+  }
+});
+
+test('Sound Tool fits the embedded Tool frame and inserts notes by mouse and + Note', async t => {
+  if (!process.env.TMG_CHROMIUM) return t.skip('Set TMG_CHROMIUM to a test browser.');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tmg-sound-embed-'));
+  const project = path.join(base, 'game');
+  fs.mkdirSync(project, { recursive: true });
+  fs.writeFileSync(path.join(project, 'game.tsl'), 'fps(60)\n');
+  fs.writeFileSync(path.join(project, '.tmeconfig'), JSON.stringify({ exclude: [] }));
+  const previousHome = process.env.TMG_HOME;
+  process.env.TMG_HOME = path.join(base, 'state');
+  const server = http.createServer((req, res) => handleRequest(req, res));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let browser, page;
+  try {
+    await fetch(origin + '/api/project/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: project }) });
+    browser = await launchChromium(process.env.TMG_CHROMIUM);
+    page = await browser.page();
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('tmg-current-project',${JSON.stringify(project)});` });
+    await page.send('Page.navigate', { url: origin + '/' });
+    await page.waitFor(`window.currentProjectPath===${JSON.stringify(project)} && !document.getElementById('creating-overlay')`);
+    await page.evaluate(`showDocs('tool-sound')`);
+    await page.waitFor(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);return f&&f.contentWindow?.TmgSoundApp&&f.contentDocument.querySelectorAll('#presetSelect option').length===131})()`);
+    await page.evaluate(`new Promise(r=>setTimeout(r,350))`);
+    const layout = await page.evaluate(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);const d=f.contentDocument;const ws=d.getElementById('workspace').getBoundingClientRect();const rr=d.getElementById('roll-wrap').getBoundingClientRect();const rh=d.getElementById('roll-hint').getBoundingClientRect();const ms=d.getElementById('mixer-section').getBoundingClientRect();const tr=d.getElementById('transport').getBoundingClientRect();return {workspaceBottom:ws.bottom,rollTop:rr.top,rollHeight:rr.height,rollBottom:rr.bottom,hintBottom:rh.bottom,mixerBottom:ms.bottom,transportHeight:tr.height,collapsed:d.getElementById('mixer-section').classList.contains('collapsed'),frame:{x:f.getBoundingClientRect().x,y:f.getBoundingClientRect().y},wrap:{x:rr.x,y:rr.y,w:rr.width,h:rr.height}};})()`);
+    assert.ok(layout.rollHeight >= 150, 'embedded piano roll has usable height: ' + layout.rollHeight);
+    assert.ok(layout.mixerBottom <= layout.workspaceBottom + 1, 'embedded center content is not clipped');
+    assert.ok(layout.hintBottom <= layout.workspaceBottom + 1, 'embedded roll hint stays visible');
+    assert.ok(layout.transportHeight < 55, 'embedded transport fits a single row: ' + layout.transportHeight);
+    assert.equal(layout.collapsed, true, 'mixer starts collapsed in short embedded frames');
+    const clickX = layout.frame.x + layout.wrap.x + 220;
+    const clickY = layout.frame.y + layout.wrap.y + Math.min(layout.wrap.h - 20, 70);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: clickX, y: clickY });
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: clickX, y: clickY, button: 'left', clickCount: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: clickX, y: clickY, button: 'left', clickCount: 1 });
+    await page.waitFor(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);return f.contentWindow.TmgSoundApp.getActiveTrack().notes.length===1 && f.contentWindow.TmgSoundApp.state.drag===null})()`);
+    assert.match(await page.evaluate(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);return f.contentDocument.getElementById('statusText').textContent})()`), /Inserted note/);
+    await page.evaluate(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);f.contentDocument.getElementById('addNoteBtn').click();})()`);
+    await page.waitFor(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);return f.contentWindow.TmgSoundApp.getActiveTrack().notes.length===2})()`);
+    await page.evaluate(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);f.contentDocument.getElementById('mixerToggle').click();})()`);
+    assert.equal(await page.evaluate(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);return f.contentDocument.getElementById('mixer-section').classList.contains('collapsed')})()`), false);
+    assert.ok(await page.evaluate(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);return f.contentDocument.getElementById('roll-wrap').getBoundingClientRect().height>=70})()`), 'expanded mixer still leaves a usable roll');
+    assert.deepEqual(page.errors, []);
+  } finally {
+    try { await page?.close(); await browser?.close(); } finally { await new Promise(resolve => server.close(resolve)); }
+    fs.rmSync(base, { recursive: true, force: true });
+    if (previousHome === undefined) delete process.env.TMG_HOME; else process.env.TMG_HOME = previousHome;
   }
 });

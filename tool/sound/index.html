@@ -120,17 +120,18 @@
         <div id="transport">
           <button id="playBtn" type="button">▶ Play</button>
           <button id="stopBtn" type="button">■ Stop</button>
-          <label class="inline">Tempo <input id="tempoInput" type="number" min="20" max="300" step="1" value="120" aria-label="Tempo BPM"> BPM</label>
-          <label class="inline check"><input id="loopToggle" type="checkbox"> Loop</label>
-          <label class="inline">Loop start <input id="loopStart" type="number" min="0" step="0.25" value="0" aria-label="Loop start beat"></label>
-          <label class="inline">Loop end <input id="loopEnd" type="number" min="1" step="0.25" value="16" aria-label="Loop end beat"></label>
-          <label class="inline check"><input id="metronomeToggle" type="checkbox" checked> Metronome</label>
-          <label class="inline">Snap <select id="snapSelect" aria-label="Snap"><option value="0.25">1/16</option><option value="0.5" selected>1/8</option><option value="1">1/4</option><option value="2">1/2</option><option value="4">1 bar</option></select></label>
+          <label class="inline"><span class="transport-label">Tempo</span><input id="tempoInput" type="number" min="20" max="300" step="1" value="120" aria-label="Tempo BPM"><span class="transport-unit">BPM</span></label>
+          <label class="inline check"><input id="loopToggle" type="checkbox"><span>Loop</span></label>
+          <label class="inline" title="Loop start beat"><span class="long-label">Loop start</span><span class="short-label">Start</span><input id="loopStart" type="number" min="0" step="0.25" value="0" aria-label="Loop start beat"></label>
+          <label class="inline" title="Loop end beat"><span class="long-label">Loop end</span><span class="short-label">End</span><input id="loopEnd" type="number" min="1" step="0.25" value="16" aria-label="Loop end beat"></label>
+          <label class="inline check"><input id="metronomeToggle" type="checkbox" checked><span>Metronome</span></label>
+          <label class="inline"><span class="transport-label">Snap</span><select id="snapSelect" aria-label="Snap"><option value="0.25">1/16</option><option value="0.5" selected>1/8</option><option value="1">1/4</option><option value="2">1/2</option><option value="4">1 bar</option></select></label>
           <span id="timeDisplay" class="mono">0.00 s</span>
         </div>
 
         <div id="track-bar">
           <div id="trackTabs"></div>
+          <button id="addNoteBtn" type="button" title="Insert note at playhead">+ Note</button>
           <button id="addTrackBtn" type="button">+ Track</button>
           <button id="removeTrackBtn" type="button">− Track</button>
         </div>
@@ -141,7 +142,7 @@
         <div id="roll-hint" class="hint">Click empty grid to add a note · drag notes to move · drag right edge to resize · click a note and press Delete to remove.</div>
 
         <section id="mixer-section">
-          <h2>Mixer</h2>
+          <button id="mixerToggle" type="button" class="section-toggle" aria-expanded="true">Mixer<span class="section-caret">▾</span></button>
           <div id="mixer"></div>
         </section>
       </main>
