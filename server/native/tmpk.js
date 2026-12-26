@@ -214,6 +214,7 @@ function packGame(options = {}) {
   if (cfg.height) cfgLines.push('height=' + Math.max(1, Math.floor(cfg.height)));
   if (cfg.orientation) cfgLines.push('orientation=' + String(cfg.orientation).replace(/[\r\n]/g, ' '));
   if (cfg.appId) cfgLines.push('appId=' + String(cfg.appId).replace(/[\r\n]/g, ' '));
+  if (cfg.icon) cfgLines.push('icon=' + String(cfg.icon).replace(/[\r\n]/g, ' '));
   if (cfgLines.length) {
     entries.push({
       path: 'runtime.cfg', type: TYPE.CFG,

@@ -209,6 +209,36 @@ function verifyV2Signature(apk) {
   assert.ok(cert.publicKey.export({ type: 'spki', format: 'der' }).equals(publicKey));
 }
 
+function makePng(width, height, rgba) {
+  const zlib = require('node:zlib');
+  const raw = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    raw[y * (width * 4 + 1)] = 0;
+    rgba.copy(raw, y * (width * 4 + 1) + 1, y * width * 4, (y + 1) * width * 4);
+  }
+  function crc32(buf) {
+    let c = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) {
+      c ^= buf[i];
+      for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  function chunk(type, data) {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([len, body, crc]);
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; ihdr[9] = 6;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
 let passed = 0;
 function test(name, fn) {
   try { fn(); passed++; console.log('PASS:', name); }
@@ -313,6 +343,27 @@ test('Android export rejects missing template APK', () => {
   try {
     assert.throws(() => exportNative(dir, 'android', { runtimeDir: os.tmpdir(), keyDir: os.tmpdir(), fontDir: FONT_DIR }), /template APK is missing/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Android export uses project root icon.png automatically as launcher icon', () => {
+  const dir = makeProject();
+  const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-android-rt-'));
+  const keyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-android-keys-'));
+  try {
+    const icon = makePng(8, 8, Buffer.alloc(8 * 8 * 4, 0xcc));
+    fs.writeFileSync(path.join(dir, 'icon.png'), icon);
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-android-template.apk'), makeTemplateApk());
+    const result = exportNative(dir, 'android', { runtimeDir, keyDir, fontDir: FONT_DIR });
+    assert.equal(result.config.icon, 'icon.png');
+    const entries = readZip(fs.readFileSync(result.apk));
+    const launcher = entries.find(e => e.name === 'res/mipmap-xxxhdpi/ic_launcher.png');
+    assert.ok(launcher, 'launcher icon entry exists');
+    assert.ok(launcher.data.equals(icon), 'launcher icon bytes match root icon.png');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(runtimeDir, { recursive: true, force: true });
+    fs.rmSync(keyDir, { recursive: true, force: true });
+  }
 });
 
 console.log(`\nAll ${passed} Android export tests passed`);

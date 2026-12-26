@@ -363,4 +363,39 @@ test('Windows export embeds the real PE template with pack footer', () => {
   });
 }
 
+test('project root icon.png is auto-detected for Linux and Windows native exports', () => {
+  const icon = makePng(8, 8, Buffer.alloc(8 * 8 * 4, 255));
+  const dir = makeProject({ 'icon.png': icon });
+  const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-icon-rt-'));
+  try {
+    const cfg = loadNativeConfig(dir);
+    assert.equal(cfg.icon, 'icon.png');
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-linux'), Buffer.from('ELFTEST-BINARY\0\0\0'));
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-windows.exe'), makeFakePe());
+    const linux = exportNative(dir, 'linux', { runtimeDir, fontDir: FONT_DIR });
+    assert.equal(linux.config.icon, 'icon.png');
+    const pack = tmpk.readTmpk(extractPackFromExecutable(linux.executable));
+    assert.ok(pack.entries.some(e => e.path === 'icon.png' && e.type === tmpk.TYPE.PNG));
+    const runtimeCfg = pack.entries.find(e => e.path === 'runtime.cfg').data.toString('utf8');
+    assert.match(runtimeCfg, /^icon=icon\.png$/m);
+    const win = exportNative(dir, 'windows', { runtimeDir, fontDir: FONT_DIR });
+    assert.equal(win.config.icon, 'icon.png');
+    const winBuf = fs.readFileSync(win.executable);
+    assert.ok(winBuf.includes(Buffer.from('.rsrc', 'ascii')));
+    assert.ok(winBuf.includes(Buffer.from('VS_VERSION_INFO', 'utf16le')));
+    // Explicit empty icon disables the root icon.
+    fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({ native: { title: 'No Icon', icon: '' } }));
+    assert.equal(loadNativeConfig(dir).icon, null);
+    // An explicit other PNG overrides the root icon.
+    fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'assets/alt.png'), makePng(4, 4, Buffer.alloc(4 * 4 * 4, 128)));
+    fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({ native: { title: 'Alt Icon', icon: 'assets/alt.png' } }));
+    assert.equal(loadNativeConfig(dir).icon, 'assets/alt.png');
+    // A malformed root icon.png is rejected.
+    fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({ native: { title: 'Bad Icon' } }));
+    fs.writeFileSync(path.join(dir, 'icon.png'), Buffer.from('not a png'));
+    assert.throws(() => loadNativeConfig(dir), /valid PNG/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(runtimeDir, { recursive: true, force: true }); }
+});
+
 console.log(`\nAll ${passed} native export tests passed`);

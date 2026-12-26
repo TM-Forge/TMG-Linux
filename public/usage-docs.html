@@ -88,6 +88,9 @@
 
     <p>Unsaved Tile Set work is restored from <code>.tileset-session.json</code>; Tile Map drafts and its tileset palette are restored from <code>.tilemap-session.json</code>. Both files live in the open project root and are skipped by the build. Existing browser drafts are moved into the open project once, then removed from browser storage. Each project keeps its own work. Closing or switching projects waits for pending tool saves.</p>
 
+    <h2>Native export (TMR)</h2>
+    <p>Use <b>Export → Export Windows (Native .exe)</b>, <b>Export Linux (Wayland Native)</b> or <b>Export Android (Native .apk)</b> to build a single native runtime file. To change the app icon, put <code>icon.png</code> in the project root: the same file is used for the Android launcher icon, the Windows executable/window icon, and the Linux Wayland window icon. You can select a different PNG with <code>native.icon</code> in <code>.tmeconfig</code>. Linux native apps require a Wayland session; Android requires API 26+.</p>
+
     <h2>App data files</h2>
     <p>App preferences, recent projects, and window state are stored in <code>~/.tmg-studio/app-state.json</code>. Set <code>TMG_HOME</code> to use a different app data folder. These files are separate from the tool drafts inside each project. Existing browser data is imported once and removed from browser storage only after the JSON files have been saved successfully. Active app state uses JSON files.</p>
 

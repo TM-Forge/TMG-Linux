@@ -10,7 +10,14 @@ compiled `game.tslb` bytecode plus PNG/WAV/font assets in one `game.tmpk` pack.
 1. Write the project using only `.tsl`, `.png` and `.wav` files (embedded
    TME/TSL are always used; legacy `.html/.css/.js`, `TME/` and `TSL/` are
    skipped with warnings and never deleted).
-2. Configure optional native settings in `.tmeconfig`:
+2. Put an app icon named `icon.png` in the project root. It is detected
+   automatically and used for every native export: the Android launcher icon,
+   the Windows `.exe` icon resource (plus window icon) and the Linux Wayland
+   window icon (`xdg-toplevel-icon-v1` when the compositor supports it). A
+   different PNG can be selected explicitly with `native.icon` in
+   `.tmeconfig`; an explicit empty `native.icon` disables the root icon.
+
+   Configure optional native settings in `.tmeconfig`:
 
 ```json
 {
@@ -72,10 +79,11 @@ Android requires API 26+ and a Vulkan-capable device.
   resamples to 48 kHz. No external `tar`/`zip`/tool is called.
 - The pack also contains the baked Kanit font atlas and layout table, plus the
   TSLB entry. The runtime executable gets the pack and a 24-byte
-  `TMRPK1\0\0` footer appended. Windows exports add a PE `.rsrc` section with
-  `VS_VERSION_INFO` (title/version) and replace the launcher icon resource
-  when `native.icon` is set; Android exports patch the binary AXML manifest,
-  replace `res/mipmap-*/ic_launcher.png`, and align `.so` files to 16 KB.
+  `TMRPK1\0\0` footer appended. A root `icon.png` (or `native.icon`) is packed
+  as the runtime icon; Windows exports add a PE `.rsrc` section with
+  `VS_VERSION_INFO` (title/version) and the launcher icon resource; Android
+  exports patch the binary AXML manifest, replace
+  `res/mipmap-*/ic_launcher.png`, and align `.so` files to 16 KB.
 - Sound Tool microphone capture uses the local Node server with PipeWire/PulseAudio
   (`pactl`/`parec`, 48 kHz mono s16le), matching TMS; it does not rely on the TMA
   content shell's microphone permission.
