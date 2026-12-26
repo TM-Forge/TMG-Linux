@@ -1,5 +1,6 @@
 'use strict';
 const { test } = require('node:test');
+
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -7,6 +8,18 @@ const path = require('node:path');
 const { buildProject, findTSLFiles } = require('../tme/src/build/build');
 const { loadBuildConfig } = require('../tme/src/build/build-config');
 const { initProject } = require('../tme/src/build/init');
+
+function ensureTestFont() {
+  const dir = path.resolve(__dirname, '../tme/templates/web/_font');
+  fs.mkdirSync(dir, { recursive: true });
+  if (!fs.existsSync(path.join(dir, 'kanit.js'))) {
+    fs.writeFileSync(path.join(dir, 'kanit.js'), 'export const TEMF_FONT = { size: 64, lineHeight: 97, baseline: 71, atlasWidth: 1, atlasHeight: 1, glyphs: {}, groups: {} };\n');
+  }
+  if (!fs.existsSync(path.join(dir, 'kanit.png'))) {
+    fs.writeFileSync(path.join(dir, 'kanit.png'), Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
+  }
+}
+ensureTestFont();
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tme-exclude-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

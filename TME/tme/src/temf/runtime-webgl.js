@@ -150,15 +150,16 @@ async function _loadImage(path) {
   });
 }
 
-function _createTexture(gl, img) {
+function _createTexture(gl, img, linear) {
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  const filter = linear ? gl.LINEAR : gl.NEAREST;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
   return texture;
 }
 
@@ -205,7 +206,7 @@ function _getOrCreateTexture(path) {
     .then((img) => {
       loadedWidth = img.width;
       loadedHeight = img.height;
-      return _createTexture(TEMF._gl, img);
+      return _createTexture(TEMF._gl, img, path === '_font/kanit.png');
     })
     .then((texture) => {
       entry.status = 'loaded';
@@ -340,9 +341,11 @@ function _createRenderer() {
     attribute vec4 aData0; // x, y, w, h
     attribute vec4 aData1; // u0, v0, u1, v1
     attribute vec4 aData2; // rotation, scale, alpha, padding
+    attribute vec4 aColor;
     uniform vec2 uCanvasSize;
     varying vec2 vUV;
     varying float vAlpha;
+    varying vec4 vColor;
     void main() {
       vec2 pos = aData0.xy + aCorner * aData0.zw;
       vUV = mix(aData1.xy, aData1.zw, aCorner); // corner (0,0)=top-left samples (u0,v0)=top-left of image
@@ -356,6 +359,7 @@ function _createRenderer() {
       float py = 1.0 - (pos.y / uCanvasSize.y) * 2.0;
       gl_Position = vec4(px, py, 0.0, 1.0);
       vAlpha = aData2.z;
+      vColor = aColor;
     }
   `;
 
@@ -364,14 +368,15 @@ function _createRenderer() {
     uniform sampler2D uTexture;
     varying vec2 vUV;
     varying float vAlpha;
+    varying vec4 vColor;
     void main() {
       vec4 texColor = texture2D(uTexture, vUV);
-      gl_FragColor = vec4(texColor.rgb, texColor.a * vAlpha);
+      gl_FragColor = vec4(texColor.rgb * vColor.rgb, texColor.a * vAlpha * vColor.a);
     }
   `;
 
   const imgProg = _linkProgram(gl, _compileShader(gl, gl.VERTEX_SHADER, imgVS), _compileShader(gl, gl.FRAGMENT_SHADER, imgFS));
-  const imgLocs = _getLocations(gl, imgProg, ['aCorner', 'aData0', 'aData1', 'aData2'], ['uCanvasSize', 'uTexture']);
+  const imgLocs = _getLocations(gl, imgProg, ['aCorner', 'aData0', 'aData1', 'aData2', 'aColor'], ['uCanvasSize', 'uTexture']);
   TEMF._imageProgram = imgProg;
   TEMF._imageLocs = imgLocs;
 
@@ -381,7 +386,7 @@ function _createRenderer() {
 
   TEMF._imageInstanceBuffer = gl.createBuffer();
   const imageMax = TEMF._imageMax;
-  TEMF._imageScratch = new Float32Array(imageMax * 12); // 12 floats/instance: x,y,w,h,u0,v0,u1,v1,rotation,scale,alpha,pad
+  TEMF._imageScratch = new Float32Array(imageMax * 16); // 16 floats/instance: x,y,w,h,u0,v0,u1,v1,rotation,scale,alpha,pad,r,g,b,a
 }
 
 async function initWebGL() {
@@ -477,7 +482,137 @@ function _image(path, x, y, rotation, scale, alpha, cropX, cropY, cropEndX, crop
     alpha: optAlpha,
     rotation: optRotation,
     scale: optScale,
+    color: [1, 1, 1, 1],
   });
+}
+
+
+let _fontWarned = false;
+
+async function _loadFont() {
+  if (TEMF._font) return TEMF._font;
+  try {
+    const mod = await import('./_font/kanit.js');
+    if (!mod || !mod.TEMF_FONT) throw new Error('invalid font table');
+    TEMF._font = mod.TEMF_FONT;
+    _loadImage('_font/kanit.png').then((img) => {
+      TEMF._imageElements.set('_font/kanit.png', img);
+      _getOrCreateTexture('_font/kanit.png');
+    }).catch((err) => console.warn('TEMF font atlas unavailable:', err.message));
+    return TEMF._font;
+  } catch (err) {
+    console.warn('TEMF font data unavailable; run tools/bake_font.py:', err.message);
+    return null;
+  }
+}
+
+function _fontGroups(text) {
+  const chars = Array.from(text);
+  const out = [];
+  let i = 0;
+  while (i < chars.length) {
+    let found = null;
+    for (let len = Math.min(3, chars.length - i); len >= 1; len--) {
+      const key = chars.slice(i, i + len).join('');
+      if (TEMF._font.groups[key]) {
+        found = { key, len };
+        break;
+      }
+    }
+    if (found) {
+      out.push(found);
+      i += found.len;
+    } else {
+      out.push({ key: chars[i], len: 1 });
+      if (!_fontWarned) {
+        _fontWarned = true;
+        console.warn('TEMF font has no glyph for character:', chars[i]);
+      }
+      i++;
+    }
+  }
+  return out;
+}
+
+function _measureLine(line, scale) {
+  const f = TEMF._font;
+  let width = 0;
+  for (const { key, len } of _fontGroups(line)) {
+    const run = f.groups[key];
+    if (run) {
+      for (const entry of run) width += entry[1] * scale;
+    } else {
+      const ch = Array.from(line).slice(0, len).join('');
+      const single = f.groups[ch];
+      if (single) for (const entry of single) width += entry[1] * scale;
+      else width += f.size * 0.6 * scale;
+    }
+  }
+  return width;
+}
+
+function _text(str, x, y, size, color) {
+  const f = TEMF._font;
+  if (!f) return;
+  const value = String(str == null ? '' : str);
+  const fontSize = (typeof size === 'number' && size > 0) ? size : 16;
+  const scale = fontSize / f.size;
+  const rgba = _parseColor(color || '#ffffff');
+  const lines = value.split('\n');
+  let baselineY = y + f.baseline * scale;
+  const atlasW = f.atlasWidth, atlasH = f.atlasHeight;
+  for (const line of lines) {
+    let penX = x;
+    for (const { key, len } of _fontGroups(line)) {
+      let run = f.groups[key];
+      if (!run) {
+        const ch = Array.from(line).slice(0, len).join('');
+        run = f.groups[ch] || [];
+      }
+      for (const [gid, adv, xoff, yoff] of run) {
+        const glyph = f.glyphs[String(gid)];
+        if (glyph) {
+          const [gx, gy, gw, gh, left, top] = glyph;
+          if (gw > 0 && gh > 0 && TEMF._drawList.length < TEMF._rectMax) {
+            TEMF._drawList.push({
+              type: 'image',
+              path: '_font/kanit.png',
+              x: penX + (xoff + left) * scale,
+              y: baselineY - (yoff + top) * scale,
+              width: gw * scale,
+              height: gh * scale,
+              u0: gx / atlasW,
+              v0: gy / atlasH,
+              u1: (gx + gw) / atlasW,
+              v1: (gy + gh) / atlasH,
+              alpha: 1,
+              rotation: 0,
+              scale: 1,
+              color: [rgba[0], rgba[1], rgba[2], rgba[3]],
+            });
+          }
+        }
+        penX += adv * scale;
+      }
+    }
+    baselineY += f.lineHeight * scale;
+  }
+}
+
+function text(str, x, y, size, color) {
+  _text(str, x, y, size, color);
+}
+
+function textWidth(str, size) {
+  const f = TEMF._font;
+  if (!f) return 0;
+  const fontSize = (typeof size === 'number' && size > 0) ? size : 16;
+  const scale = fontSize / f.size;
+  let maxWidth = 0;
+  for (const line of String(str == null ? '' : str).split('\n')) {
+    maxWidth = Math.max(maxWidth, _measureLine(line, scale));
+  }
+  return maxWidth;
 }
 
 function _drawRects(rects, locs) {
@@ -537,18 +672,23 @@ function _drawImageBatch(texture, items, locs) {
   const data = TEMF._imageScratch; // reused every call/frame, no per-draw allocation
   for (let i = 0; i < count; i++) {
     const item = items[i];
-    data[i * 12 + 0] = item.x;
-    data[i * 12 + 1] = item.y;
-    data[i * 12 + 2] = item.width;
-    data[i * 12 + 3] = item.height;
-    data[i * 12 + 4] = item.u0 || 0;
-    data[i * 12 + 5] = item.v0 || 0;
-    data[i * 12 + 6] = item.u1 || 1;
-    data[i * 12 + 7] = item.v1 || 1;
-    data[i * 12 + 8] = item.rotation || 0;
-    data[i * 12 + 9] = item.scale || 1;
-    data[i * 12 + 10] = item.alpha || 1;
-    data[i * 12 + 11] = 0; // padding, unused
+    const c = item.color || [1, 1, 1, 1];
+    data[i * 16 + 0] = item.x;
+    data[i * 16 + 1] = item.y;
+    data[i * 16 + 2] = item.width;
+    data[i * 16 + 3] = item.height;
+    data[i * 16 + 4] = item.u0 || 0;
+    data[i * 16 + 5] = item.v0 || 0;
+    data[i * 16 + 6] = item.u1 || 1;
+    data[i * 16 + 7] = item.v1 || 1;
+    data[i * 16 + 8] = item.rotation || 0;
+    data[i * 16 + 9] = item.scale || 1;
+    data[i * 16 + 10] = item.alpha || 1;
+    data[i * 16 + 11] = 0;
+    data[i * 16 + 12] = c[0];
+    data[i * 16 + 13] = c[1];
+    data[i * 16 + 14] = c[2];
+    data[i * 16 + 15] = c[3];
   }
 
   gl.useProgram(TEMF._imageProgram);
@@ -560,8 +700,8 @@ function _drawImageBatch(texture, items, locs) {
   ext.vertexAttribDivisorANGLE(locs.aCorner, 0);
 
   gl.bindBuffer(gl.ARRAY_BUFFER, TEMF._imageInstanceBuffer);
-  gl.bufferData(gl.ARRAY_BUFFER, data.buffer, gl.DYNAMIC_DRAW, 0, count * 12 * 4);
-  const stride = 12 * 4;
+  gl.bufferData(gl.ARRAY_BUFFER, data.buffer, gl.DYNAMIC_DRAW, 0, count * 16 * 4);
+  const stride = 16 * 4;
   gl.enableVertexAttribArray(locs.aData0);
   gl.vertexAttribPointer(locs.aData0, 4, gl.FLOAT, false, stride, 0);
   ext.vertexAttribDivisorANGLE(locs.aData0, 1);
@@ -571,6 +711,9 @@ function _drawImageBatch(texture, items, locs) {
   gl.enableVertexAttribArray(locs.aData2);
   gl.vertexAttribPointer(locs.aData2, 4, gl.FLOAT, false, stride, 32);
   ext.vertexAttribDivisorANGLE(locs.aData2, 1);
+  gl.enableVertexAttribArray(locs.aColor);
+  gl.vertexAttribPointer(locs.aColor, 4, gl.FLOAT, false, stride, 48);
+  ext.vertexAttribDivisorANGLE(locs.aColor, 1);
 
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -1414,7 +1557,8 @@ function _bootstrap() {
   TEMF._lastTime = 0;
   TEMF._started = true;
 
-  initWebGL().then(() => {
+  initWebGL().then(async () => {
+    await _loadFont();
     window.addEventListener('orientationchange', resizeCanvas);
     window.addEventListener('resize', resizeCanvas);
     _initKeyboard();
@@ -1554,6 +1698,8 @@ if (typeof window !== 'undefined') {
   window.unload = unload;
   window.rect = _rect;
   window.image = _image;
+  window.text = text;
+  window.textWidth = textWidth;
   window.key = key;
   window.mouse = mouse;
   window.touch = touch;

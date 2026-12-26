@@ -319,6 +319,12 @@ function copyUserFiles(projectDir, tslFiles, config = loadBuildConfig(projectDir
   const templateDir = path.join(TME_ROOT, 'tme', 'templates', 'web');
   fs.mkdirSync(distDir, { recursive: true });
 
+  const fontDir = path.join(templateDir, '_font');
+  if (!fs.existsSync(path.join(fontDir, 'kanit.js')) ||
+      !fs.existsSync(path.join(fontDir, 'kanit.png'))) {
+    throw new Error('_font is missing; run from the TMG repository: python3 tools/bake_font.py');
+  }
+
   const indexTemplate = fs.readFileSync(path.join(templateDir, 'index.html'), 'utf8');
   fs.writeFileSync(
     path.join(distDir, 'index.html'),
@@ -327,10 +333,7 @@ function copyUserFiles(projectDir, tslFiles, config = loadBuildConfig(projectDir
   );
   fs.copyFileSync(path.join(templateDir, 'style.css'), path.join(distDir, 'style.css'));
 
-  const fontDir = path.join(templateDir, '_font');
-  if (fs.existsSync(fontDir)) {
-    fs.cpSync(fontDir, path.join(distDir, '_font'), { recursive: true, force: true });
-  }
+  fs.cpSync(fontDir, path.join(distDir, '_font'), { recursive: true, force: true });
 
   for (const srcPath of projectFiles(projectDir, config)) {
     if (isExcluded(srcPath)) continue;

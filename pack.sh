@@ -59,6 +59,12 @@ rm -rf "$OUT/tma-windows"
 cp -a "$TMA_WINDOWS_STAGE" "$OUT/tma-windows"
 rm -f "$OUT/tma-windows/install.bat"
 
+# --- baked font atlas -------------------------------------------------------
+# tools/bake_font.py requires Python 3, uharfbuzz and freetype-py from
+# tools/requirements.txt; stop packing if it fails.
+command -v python3 >/dev/null || die "python3 is required to bake the PNG font atlas"
+python3 "$ROOT/tools/bake_font.py" || die "font atlas baking failed (see tools/requirements.txt)"
+
 # --- server + UI + metadata -------------------------------------------------
 # server/paths.js resolves everything from the bundle root. Include the
 # bundled TME/TSL templates so project creation works without a network.

@@ -74,6 +74,7 @@ function getDiagnostics(projectPath, source, filename) {
     'key', 'mouse', 'audio', 'print', 'wait', 'listThreads', 'createThread',
     'send', 'stopThread', 'daw', 'self', 'update', 'draw', 'sqrt', 'abs', 'floor',
     'ceil', 'round', 'min', 'max', 'sin', 'cos', 'tan', 'random', 'PI',
+    'text', 'textWidth',
   ];
 
   try {

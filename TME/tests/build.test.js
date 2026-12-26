@@ -1,4 +1,16 @@
 import { test, before, after } from 'node:test';
+function ensureTestFont() {
+  const dir = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../tme/templates/web/_font');
+  fs.mkdirSync(dir, { recursive: true });
+  if (!fs.existsSync(path.join(dir, 'kanit.js'))) {
+    fs.writeFileSync(path.join(dir, 'kanit.js'), 'export const TEMF_FONT = { size: 64, lineHeight: 97, baseline: 71, atlasWidth: 1, atlasHeight: 1, glyphs: {}, groups: {} };\n');
+  }
+  if (!fs.existsSync(path.join(dir, 'kanit.png'))) {
+    fs.writeFileSync(path.join(dir, 'kanit.png'), Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
+  }
+}
+ensureTestFont();
+
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -170,7 +182,7 @@ test('build CLI compiles and copies local JS dependencies without installing pac
   assert.match(result.stderr, /Skipping legacy web file: helper\.js/);
   assert.match(result.stderr, /Skipping legacy web file: index\.html/);
   assert.deepEqual(fs.readdirSync(path.join(game, 'dist')).sort(), [
-    'assets', 'game.js', 'index.html', 'style.css', 'temf-webgl.js', 'temf-webgpu.js', 'temf.js'
+    '_font', 'assets', 'game.js', 'index.html', 'style.css', 'temf-webgl.js', 'temf-webgpu.js', 'temf.js'
   ]);
   assert.deepEqual(fs.readdirSync(path.join(game, 'dist/assets')).sort(), ['hero.png', 'hit.wav']);
   assert.deepEqual(fs.readdirSync(path.join(game, 'dist/assets')).includes('example.txt'), false);

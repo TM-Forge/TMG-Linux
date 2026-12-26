@@ -479,8 +479,18 @@
       "description": "Create a Web Worker on CPU thread slot id (1..threadCount()-1; 0 is main thread). Throws if out of range or already running.",
       "returnDesc": "Returns { id, isMain: false, status: 'running' }",
       "parameters": [
-        { "name": "id", "type": "number", "required": true, "description": "Thread slot number (1 to threadCount()-1)" },
-        { "name": "handler", "type": "function", "required": true, "description": "Function(data, reply) running on the worker thread" }
+        {
+          "name": "id",
+          "type": "number",
+          "required": true,
+          "description": "Thread slot number (1 to threadCount()-1)"
+        },
+        {
+          "name": "handler",
+          "type": "function",
+          "required": true,
+          "description": "Function(data, reply) running on the worker thread"
+        }
       ]
     },
     {
@@ -489,9 +499,24 @@
       "description": "Send a command or data to thread slot id without blocking the main thread",
       "returnDesc": "No return value",
       "parameters": [
-        { "name": "id", "type": "number|object", "required": true, "description": "Thread slot number (e.g. 1) or handle from createThread()" },
-        { "name": "data", "type": "any", "required": true, "description": "Data or command payload to send" },
-        { "name": "onReply", "type": "function", "required": false, "description": "Optional callback receiving the worker reply" }
+        {
+          "name": "id",
+          "type": "number|object",
+          "required": true,
+          "description": "Thread slot number (e.g. 1) or handle from createThread()"
+        },
+        {
+          "name": "data",
+          "type": "any",
+          "required": true,
+          "description": "Data or command payload to send"
+        },
+        {
+          "name": "onReply",
+          "type": "function",
+          "required": false,
+          "description": "Optional callback receiving the worker reply"
+        }
       ]
     },
     {
@@ -507,7 +532,12 @@
       "description": "Terminate worker thread slot id and mark it idle",
       "returnDesc": "Returns boolean",
       "parameters": [
-        { "name": "id", "type": "number|object", "required": true, "description": "Thread slot number or handle" }
+        {
+          "name": "id",
+          "type": "number|object",
+          "required": true,
+          "description": "Thread slot number or handle"
+        }
       ]
     },
     {
@@ -516,6 +546,64 @@
       "description": "Worker thread persistent storage object (alias for self). Store data like daw.map = data.map to keep it across send() calls.",
       "returnDesc": "Worker global scope object",
       "parameters": []
+    },
+    {
+      "name": "text",
+      "signature": "text(str, x, y, size, color)",
+      "description": "Draw text using the baked Kanit PNG glyph atlas (ASCII and Thai)",
+      "returnDesc": "No return value",
+      "parameters": [
+        {
+          "name": "str",
+          "type": "string",
+          "required": true,
+          "description": "Text to draw"
+        },
+        {
+          "name": "x",
+          "type": "number",
+          "required": true,
+          "description": "Left X position"
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "required": true,
+          "description": "Top Y position"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "required": true,
+          "description": "Font size in canvas pixels"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "required": false,
+          "description": "Text color"
+        }
+      ]
+    },
+    {
+      "name": "textWidth",
+      "signature": "textWidth(str, size)",
+      "description": "Return the width of the longest line of text using the baked Kanit atlas",
+      "returnDesc": "Number of pixels",
+      "parameters": [
+        {
+          "name": "str",
+          "type": "string",
+          "required": true,
+          "description": "Text to measure"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "required": true,
+          "description": "Font size in canvas pixels"
+        }
+      ]
     }
   ]
 }

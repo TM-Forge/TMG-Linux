@@ -231,6 +231,7 @@ function _getOrCreateTexture(path) {
       entry.width = loadedWidth;
       entry.height = loadedHeight;
       entry.lastUsed = performance.now();
+      if (path === '_font/kanit.png') TEMF._fontTexture = texture;
       // No need to replay _pendingImageDraws here: the game loop calls the
       // game's draw() again every tick, so the next _draw() call will simply
       // find this texture 'loaded' and draw it in its correct call order.
@@ -405,6 +406,10 @@ function _createRenderer() {
       scale: f32,
       alpha: f32,
       padding: f32,
+      r: f32,
+      g: f32,
+      b: f32,
+      ca: f32,
     };
     @group(0) @binding(0) var<uniform> canvasSize: vec2f;
     @group(0) @binding(1) var<storage, read> imageData: array<ImageUniforms>;
@@ -414,6 +419,7 @@ function _createRenderer() {
       @builtin(position) position: vec4f,
       @location(0) uv: vec2f,
       @location(1) alpha: f32,
+      @location(2) color: vec4f,
     };
     @vertex
     fn vs(@builtin(vertex_index) vertIdx: u32, @builtin(instance_index) imgIdx: u32) -> VSOut {
@@ -450,12 +456,12 @@ function _createRenderer() {
         (pos.x / canvasSize.x) * 2.0 - 1.0,
         1.0 - (pos.y / canvasSize.y) * 2.0
       );
-      return VSOut(vec4f(clipPos, 0.0, 1.0), uv, base.alpha);
+      return VSOut(vec4f(clipPos, 0.0, 1.0), uv, base.alpha, vec4f(base.r, base.g, base.b, base.ca));
     }
     @fragment
     fn fs(input: VSOut) -> @location(0) vec4f {
       let texColor = textureSample(myTexture, mySampler, input.uv);
-      return vec4f(texColor.rgb, texColor.a * input.alpha);
+      return vec4f(texColor.rgb * input.color.rgb, texColor.a * input.alpha * input.color.a);
     }
   `;
 
@@ -492,10 +498,10 @@ function _createRenderer() {
 
   const imageMax = TEMF._imageMax;
   const imageUniformBuffer = device.createBuffer({
-    size: imageMax * 12 * 4, // 12 floats/item (48-byte stride incl. padding); storage buffer, no 64KB ceiling
+    size: imageMax * 16 * 4, // 16 floats/item (64-byte stride); storage buffer, no 64KB ceiling
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
   });
-  TEMF._imageScratch = new Float32Array(imageMax * 12);
+  TEMF._imageScratch = new Float32Array(imageMax * 16);
 
   const imageBindGroupLayout = imagePipeline.getBindGroupLayout(0);
 
@@ -503,11 +509,17 @@ function _createRenderer() {
     magFilter: 'nearest',
     minFilter: 'nearest',
   });
+  const fontSampler = device.createSampler({
+    magFilter: 'linear',
+    minFilter: 'linear',
+  });
 
   TEMF._imagePipeline = imagePipeline;
   TEMF._imageBindGroupLayout = imageBindGroupLayout;
   TEMF._imageUniformBuffer = imageUniformBuffer;
   TEMF._imageSampler = sampler;
+  TEMF._fontSampler = fontSampler;
+  TEMF._fontTexture = null;
   TEMF._imageBindGroups = new Map();
 }
 
@@ -615,7 +627,135 @@ function _image(path, x, y, rotation, scale, alpha, cropX, cropY, cropEndX, crop
     alpha: optAlpha,
     rotation: optRotation,
     scale: optScale,
+    color: [1, 1, 1, 1],
   });
+}
+
+
+let _fontWarned = false;
+
+async function _loadFont() {
+  if (TEMF._font) return TEMF._font;
+  try {
+    const mod = await import('./_font/kanit.js');
+    if (!mod || !mod.TEMF_FONT) throw new Error('invalid font table');
+    TEMF._font = mod.TEMF_FONT;
+    _loadImage('_font/kanit.png').then((img) => {
+      TEMF._imageElements.set('_font/kanit.png', img);
+      _getOrCreateTexture('_font/kanit.png');
+    }).catch((err) => console.warn('TEMF font atlas unavailable:', err.message));
+    return TEMF._font;
+  } catch (err) {
+    console.warn('TEMF font data unavailable; run tools/bake_font.py:', err.message);
+    return null;
+  }
+}
+
+function _fontGroups(text) {
+  const chars = Array.from(text);
+  const out = [];
+  let i = 0;
+  while (i < chars.length) {
+    let found = null;
+    for (let len = Math.min(3, chars.length - i); len >= 1; len--) {
+      const key = chars.slice(i, i + len).join('');
+      if (TEMF._font.groups[key]) {
+        found = { key, len };
+        break;
+      }
+    }
+    if (found) {
+      out.push(found);
+      i += found.len;
+    } else {
+      out.push({ key: chars[i], len: 1 });
+      if (!_fontWarned) {
+        _fontWarned = true;
+        console.warn('TEMF font has no glyph for character:', chars[i]);
+      }
+      i++;
+    }
+  }
+  return out;
+}
+
+function _measureLine(line, scale) {
+  const f = TEMF._font;
+  let width = 0;
+  for (const { key, len } of _fontGroups(line)) {
+    const run = f.groups[key];
+    if (run) {
+      for (const entry of run) width += entry[1] * scale;
+    } else {
+      width += f.size * 0.6 * scale;
+      void len;
+    }
+  }
+  return width;
+}
+
+function _text(str, x, y, size, color) {
+  const f = TEMF._font;
+  if (!f) return;
+  const value = String(str == null ? '' : str);
+  const fontSize = (typeof size === 'number' && size > 0) ? size : 16;
+  const scale = fontSize / f.size;
+  const rgba = _parseColor(color || '#ffffff');
+  const lines = value.split('\n');
+  let baselineY = y + f.baseline * scale;
+  const atlasW = f.atlasWidth, atlasH = f.atlasHeight;
+  for (const line of lines) {
+    let penX = x;
+    for (const { key, len } of _fontGroups(line)) {
+      let run = f.groups[key];
+      if (!run) {
+        const ch = Array.from(line).slice(0, len).join('');
+        run = f.groups[ch] || [];
+      }
+      for (const [gid, adv, xoff, yoff] of run) {
+        const glyph = f.glyphs[String(gid)];
+        if (glyph) {
+          const [gx, gy, gw, gh, left, top] = glyph;
+          if (gw > 0 && gh > 0 && TEMF._drawList.length < TEMF._rectMax) {
+            TEMF._drawList.push({
+              type: 'image',
+              path: '_font/kanit.png',
+              x: penX + (xoff + left) * scale,
+              y: baselineY - (yoff + top) * scale,
+              width: gw * scale,
+              height: gh * scale,
+              u0: gx / atlasW,
+              v0: gy / atlasH,
+              u1: (gx + gw) / atlasW,
+              v1: (gy + gh) / atlasH,
+              alpha: 1,
+              rotation: 0,
+              scale: 1,
+              color: [rgba[0], rgba[1], rgba[2], rgba[3]],
+            });
+          }
+        }
+        penX += adv * scale;
+      }
+    }
+    baselineY += f.lineHeight * scale;
+  }
+}
+
+function text(str, x, y, size, color) {
+  _text(str, x, y, size, color);
+}
+
+function textWidth(str, size) {
+  const f = TEMF._font;
+  if (!f) return 0;
+  const fontSize = (typeof size === 'number' && size > 0) ? size : 16;
+  const scale = fontSize / f.size;
+  let maxWidth = 0;
+  for (const line of String(str == null ? '' : str).split('\n')) {
+    maxWidth = Math.max(maxWidth, _measureLine(line, scale));
+  }
+  return maxWidth;
 }
 
 function _getOrCreateImageBindGroup(texture) {
@@ -638,7 +778,7 @@ function _getOrCreateImageBindGroup(texture) {
       },
       {
         binding: 2,
-        resource: TEMF._imageSampler,
+        resource: texture === TEMF._fontTexture ? TEMF._fontSampler : TEMF._imageSampler,
       },
       {
         binding: 3,
@@ -700,18 +840,23 @@ function _drawImageBatch(texture, items, rp) {
   const uniformData = TEMF._imageScratch; // reused every call/frame, no per-draw allocation
   for (let i = 0; i < count; i++) {
     const item = items[i];
-    uniformData[i * 12 + 0] = item.x;
-    uniformData[i * 12 + 1] = item.y;
-    uniformData[i * 12 + 2] = item.width;
-    uniformData[i * 12 + 3] = item.height;
-    uniformData[i * 12 + 4] = item.u0 || 0;
-    uniformData[i * 12 + 5] = item.v0 || 0;
-    uniformData[i * 12 + 6] = item.u1 || 1;
-    uniformData[i * 12 + 7] = item.v1 || 1;
-    uniformData[i * 12 + 8] = item.rotation || 0;
-    uniformData[i * 12 + 9] = item.scale || 1;
-    uniformData[i * 12 + 10] = item.alpha || 1;
-    uniformData[i * 12 + 11] = 0; // padding to match WGSL struct's 48-byte stride
+    const c = item.color || [1, 1, 1, 1];
+    uniformData[i * 16 + 0] = item.x;
+    uniformData[i * 16 + 1] = item.y;
+    uniformData[i * 16 + 2] = item.width;
+    uniformData[i * 16 + 3] = item.height;
+    uniformData[i * 16 + 4] = item.u0 || 0;
+    uniformData[i * 16 + 5] = item.v0 || 0;
+    uniformData[i * 16 + 6] = item.u1 || 1;
+    uniformData[i * 16 + 7] = item.v1 || 1;
+    uniformData[i * 16 + 8] = item.rotation || 0;
+    uniformData[i * 16 + 9] = item.scale || 1;
+    uniformData[i * 16 + 10] = item.alpha || 1;
+    uniformData[i * 16 + 11] = 0;
+    uniformData[i * 16 + 12] = c[0];
+    uniformData[i * 16 + 13] = c[1];
+    uniformData[i * 16 + 14] = c[2];
+    uniformData[i * 16 + 15] = c[3];
   }
 
   device.queue.writeBuffer(
@@ -719,7 +864,7 @@ function _drawImageBatch(texture, items, rp) {
     0,
     uniformData.buffer,
     0,
-    count * 48
+    count * 64
   );
 
   const canvasSizeData = new Float32Array([TEMF._canvas.width, TEMF._canvas.height]);
@@ -1603,7 +1748,8 @@ function _bootstrap() {
   TEMF._lastTime = 0;
   TEMF._started = true;
 
-  initWebGPU().then(() => {
+  initWebGPU().then(async () => {
+    await _loadFont();
     window.addEventListener('orientationchange', resizeCanvas);
     window.addEventListener('resize', resizeCanvas);
     _initKeyboard();
@@ -1747,6 +1893,8 @@ if (typeof window !== 'undefined') {
   window.unload = unload;
   window.rect = _rect;
   window.image = _image;
+  window.text = text;
+  window.textWidth = textWidth;
   window.key = key;
   window.mouse = mouse;
   window.touch = touch;
