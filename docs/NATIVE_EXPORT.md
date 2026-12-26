@@ -76,6 +76,9 @@ Android requires API 26+ and a Vulkan-capable device.
   `VS_VERSION_INFO` (title/version) and replace the launcher icon resource
   when `native.icon` is set; Android exports patch the binary AXML manifest,
   replace `res/mipmap-*/ic_launcher.png`, and align `.so` files to 16 KB.
+- Sound Tool microphone capture uses the local Node server with PipeWire/PulseAudio
+  (`pactl`/`parec`, 48 kHz mono s16le), matching TMS; it does not rely on the TMA
+  content shell's microphone permission.
 - Sound Tool work files in `sound/` (raw clips and `.tmsong`) are kept in the
   project but excluded from `dist/` and the native pack.
 

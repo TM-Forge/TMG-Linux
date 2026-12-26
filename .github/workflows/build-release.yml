@@ -37,7 +37,7 @@ jobs:
           set -euo pipefail
           node TSL/tests/strict/strict.test.js >/tmp/strict.log && tail -2 /tmp/strict.log
           node tests/sound-core.test.mjs >/tmp/sound.log && tail -2 /tmp/sound.log
-          node --test tests/sound-voice-denoiser.test.mjs >/tmp/denoise.log && tail -4 /tmp/denoise.log
+          node --test tests/sound-voice-denoiser.test.mjs tests/sound-audio.test.cjs >/tmp/denoise.log && tail -4 /tmp/denoise.log
           node tests/native-export.cjs >/tmp/native-export.log && tail -2 /tmp/native-export.log
           node tests/native-android.cjs >/tmp/native-android.log && tail -2 /tmp/native-android.log
           node --test TME/tests/*.test.js tests/game-export.cjs >/tmp/tme.log && tail -4 /tmp/tme.log

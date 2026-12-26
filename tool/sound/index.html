@@ -74,8 +74,13 @@
             <label for="countInBeats">Count-in (beats)</label>
             <input id="countInBeats" type="number" min="0" max="8" step="1" value="4">
           </div>
+          <div class="row">
+            <label for="micSourceSelect">Microphone</label>
+            <select id="micSourceSelect"></select>
+            <button id="refreshMicBtn" type="button">Refresh</button>
+          </div>
           <div class="meter"><div id="recordMeter" class="meter-fill"></div></div>
-          <div id="recordState" class="hint">Microphone idle. Raw audio is always kept.</div>
+          <div id="recordState" class="hint">Microphone idle (native 48 kHz mono capture). Raw audio is always kept.</div>
           <label class="check"><input id="denoiseToggle" type="checkbox"> Noise reduction (voice only — off by default)</label>
           <div id="denoiseWarning" class="warning">The denoiser is tuned for speech and silences non-speech sounds; do not use it on musical instruments or effects. Latency is compensated by 2,048 samples (≈43 ms) on playback/export.</div>
           <label for="clipSelect">Selected clip</label>

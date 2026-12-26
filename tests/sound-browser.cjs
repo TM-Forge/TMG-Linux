@@ -14,8 +14,37 @@ test('Sound Tool loads, edits notes/tracks/mixer/presets, records/saves clips an
   fs.writeFileSync(path.join(project, 'game.tsl'), 'fps(60)\n');
   fs.writeFileSync(path.join(project, '.tmeconfig'), JSON.stringify({ exclude: [] }));
   fs.mkdirSync(path.join(project, 'assets'), { recursive: true });
+  // Native capture uses pactl/parec like TMS; provide deterministic fakes.
+  const fakeBin = fs.mkdtempSync(path.join(os.tmpdir(), 'tmg-fake-audio-'));
+  fs.writeFileSync(path.join(fakeBin, 'pactl'), `#!${process.execPath}
+const args = process.argv.slice(2);
+if (args.includes('json')) {
+  console.log(JSON.stringify([
+    { name: 'fake-speaker.monitor', description: 'Monitor', properties: { 'device.class': 'monitor' } },
+    { name: 'fake-mic', description: 'Fake Microphone', properties: { 'device.class': 'sound' } },
+  ]));
+} else if (args[0] === 'get-default-source') console.log('fake-mic');
+else process.exit(1);
+`, { mode: 0o755 });
+  fs.writeFileSync(path.join(fakeBin, 'parec'), `#!${process.execPath}
+const rate = 48000, block = 960;
+let phase = 0, stopped = false;
+function writeBlock() {
+  if (stopped) return;
+  const buf = Buffer.alloc(block * 2);
+  for (let i = 0; i < block; i++) {
+    buf.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 440 * (phase++ % rate) / rate) * 0.4 * 32767), i * 2);
+  }
+  process.stdout.write(buf);
+}
+process.on('SIGTERM', () => { stopped = true; process.exit(0); });
+setInterval(writeBlock, 20);
+writeBlock();
+`, { mode: 0o755 });
   const previousHome = process.env.TMG_HOME;
+  const previousPath = process.env.PATH;
   process.env.TMG_HOME = path.join(project, 'state');
+  process.env.PATH = fakeBin + path.delimiter + (previousPath || '');
   let browser, page;
   const server = http.createServer((req, res) => handleRequest(req, res));
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -28,6 +57,8 @@ test('Sound Tool loads, edits notes/tracks/mixer/presets, records/saves clips an
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
     await page.send('Page.navigate', { url: origin + '/tool/sound/index.html?project=' + encodeURIComponent(project) });
     await page.waitFor(`typeof window.TmgSoundApp==='object' && !!document.querySelector('#pianoRoll')`);
+    await page.waitFor(`document.querySelectorAll('#micSourceSelect option').length>0 && document.getElementById('micSourceSelect').value==='fake-mic'`);
+    assert.equal(await page.evaluate(`document.querySelector('#micSourceSelect option').textContent`), 'Fake Microphone');
     assert.equal(await page.evaluate(`document.querySelectorAll('#presetSelect option').length`), 131, 'GM 1-120 + 11 Chinese instruments');
     // Add notes through the piano roll API and verify persistence + rendering.
     await page.evaluate(`window.TmgSoundApp.addNote(60, 0, 1, 0.9); window.TmgSoundApp.addNote(64, 1, 1, 0.8); window.TmgSoundApp.addNote(67, 2, 2, 0.85); window.TmgSoundApp.renderAll();`);
@@ -51,7 +82,7 @@ test('Sound Tool loads, edits notes/tracks/mixer/presets, records/saves clips an
     assert.equal(await page.evaluate(`window.TmgSoundApp.getSong().tracks.length`), 4);
     await page.evaluate(`window.TmgSoundApp.state.song.tracks[0].volume=0.6; window.TmgSoundApp.state.song.tracks[0].pan=-0.3; window.TmgSoundApp.renderAll();`);
     assert.equal(await page.evaluate(`window.TmgSoundApp.getSong().tracks[0].volume`), 0.6);
-    // Record a short clip through the microphone fake device and AudioWorklet recorder.
+    // Record a short clip through the Node native capture service (pactl/parec, like TMS).
     await page.evaluate(`document.getElementById('countInBeats').value='0'; document.getElementById('recordBtn').click();`);
     await page.waitFor(`window.TmgSoundApp.state.audio.recording.active===true`);
     await page.evaluate(`new Promise(r=>setTimeout(r,350))`);
@@ -61,6 +92,7 @@ test('Sound Tool loads, edits notes/tracks/mixer/presets, records/saves clips an
     assert.ok(recorded.name.startsWith('Recording'));
     assert.equal(recorded.sampleRate, 48000);
     assert.equal(recorded.channels, 1);
+    assert.ok(recorded.durationSec > 0.1, 'native capture produced audio frames');
     assert.ok(fs.existsSync(path.join(project, recorded.path)), 'recorded raw clip is saved in sound/clips');
     assert.match(fs.readFileSync(path.join(project, recorded.path)).toString('ascii', 0, 4), /RIFF/);
     // Clip edits: trim/normalize/reverse raw controls keep metadata valid.
@@ -139,6 +171,8 @@ test('Sound Tool loads, edits notes/tracks/mixer/presets, records/saves clips an
   } finally {
     try { await page?.close(); await browser?.close(); } finally { await new Promise(resolve => server.close(resolve)); }
     fs.rmSync(project, { recursive: true, force: true });
+    fs.rmSync(fakeBin, { recursive: true, force: true });
     if (previousHome === undefined) delete process.env.TMG_HOME; else process.env.TMG_HOME = previousHome;
+    if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath;
   }
 });

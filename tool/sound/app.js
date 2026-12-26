@@ -80,8 +80,7 @@ const state = {
     ctx: null, master: null, worklet: null, ready: false,
     playbackSource: null, playbackStartCtx: 0, playTimer: null, metronomeTimer: null, nextClickBeat: 0, nextClickTime: 0,
     clipSource: null,
-    recording: { active: false, pending: false, node: null, stream: null, source: null, chunks: [], countInTimer: null, previewTimer: null },
-    recNodeReady: false,
+    recording: { active: false, pending: false, chunks: [], countInTimer: null, previewTimer: null, pollTimer: null, inflight: null },
   },
   playing: false,
   playheadBeat: 0,
@@ -929,81 +928,134 @@ async function exportClipWav(clip = selectedClip()) {
 }
 
 // ------------------------- Recording / import WAV -------------------------
-async function ensureMic() {
-  const ctx = await ensureAudio();
-  if (!ctx.audioWorklet) throw new Error('AudioWorklet is required for recording');
-  if (!state.audio.recNodeReady) {
-    await ctx.audioWorklet.addModule('recorder-worklet.js');
-    state.audio.recNodeReady = true;
+async function apiJson(path, options = {}) {
+  const response = await fetch(path, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || ('Request failed (' + response.status + ')'));
+  return data;
+}
+
+function pcmBase64ToFloat32(base64) {
+  if (!base64) return new Float32Array(0);
+  const binary = atob(base64);
+  const count = Math.floor(binary.length / 2);
+  if (!count) return new Float32Array(0);
+  const bytes = new Uint8Array(count * 2);
+  for (let i = 0; i < binary.length && i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+  const view = new DataView(bytes.buffer);
+  const samples = new Float32Array(count);
+  for (let i = 0; i < count; i++) samples[i] = view.getInt16(i * 2, true) / 32768;
+  return samples;
+}
+
+async function refreshMicSources() {
+  const select = $('micSourceSelect');
+  if (!select) return;
+  try {
+    const data = await apiJson('/api/sound/audio/sources');
+    const previous = select.value;
+    select.replaceChildren();
+    if (!data.sources || !data.sources.length) {
+      const option = document.createElement('option');
+      option.value = '';
+      option.textContent = 'No microphone inputs found';
+      select.appendChild(option);
+      return;
+    }
+    for (const source of data.sources) {
+      const option = document.createElement('option');
+      option.value = source.name;
+      option.textContent = source.description || source.name;
+      select.appendChild(option);
+    }
+    if (previous && data.sources.some(s => s.name === previous)) select.value = previous;
+    else if (data.defaultSource && data.sources.some(s => s.name === data.defaultSource)) select.value = data.defaultSource;
+  } catch (err) {
+    select.replaceChildren();
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = 'Microphone unavailable (PipeWire/PulseAudio required)';
+    select.appendChild(option);
+    console.warn('Could not list microphone inputs:', err.message);
   }
-  if (!state.audio.recording.stream) {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        sampleRate: 48000, channelCount: 1,
-        noiseSuppression: false, echoCancellation: false, autoGainControl: false,
-      },
-    });
-    state.audio.recording.stream = stream;
-    const source = ctx.createMediaStreamSource(stream);
-    const node = new AudioWorkletNode(ctx, 'tmg-recorder-processor', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
-    const silent = ctx.createGain(); silent.gain.value = 0;
-    source.connect(node); node.connect(silent); silent.connect(ctx.destination);
-    node.port.onmessage = (event) => {
-      const msg = event.data || {};
-      if (msg.type === 'chunk' && state.audio.recording.active) {
-        state.audio.recording.chunks.push(msg.samples);
-      } else if (msg.type === 'level') {
-        $('recordMeter').style.width = Math.min(100, Math.round(msg.value * 140)) + '%';
+}
+
+function recordingTick() {
+  const rec = state.audio.recording;
+  if (!rec.active || rec.inflight) return;
+  rec.inflight = apiJson('/api/sound/audio/record/poll')
+    .then((data) => {
+      if (!rec.active) return;
+      if (data.pcm) {
+        const samples = pcmBase64ToFloat32(data.pcm);
+        if (samples.length) rec.chunks.push(samples);
       }
-    };
-    state.audio.recording.node = node;
-    state.audio.recording.source = source;
-    state.audio.recording.silent = silent;
-  }
-  return ctx;
+      $('recordMeter').style.width = Math.min(100, Math.round((data.level || 0) * 140)) + '%';
+      if (data.error) $('recordState').textContent = data.error;
+    })
+    .catch(() => {})
+    .finally(() => { rec.inflight = null; });
+}
+
+async function beginNativeCapture() {
+  const rec = state.audio.recording;
+  const select = $('micSourceSelect');
+  const device = select ? select.value : '';
+  await apiJson('/api/sound/audio/record/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ device }),
+  });
+  rec.active = true;
+  $('recordState').textContent = 'Recording… press Stop to finish (native 48 kHz mono capture)';
+  rec.pollTimer = setInterval(recordingTick, 80);
+  recordingTick();
 }
 
 async function startRecording() {
-  try {
-    const ctx = await ensureMic();
-    if (state.audio.recording.active || state.audio.recording.pending) return;
-    const beats = Math.max(0, Math.min(8, Number($('countInBeats').value) || 0));
-    state.audio.recording.chunks = [];
-    $('recordBtn').disabled = true;
-    $('stopRecordBtn').disabled = false;
-    if (beats > 0) {
-      state.audio.recording.pending = true;
-      const beatSec = 60 / state.song.tempo;
-      let remaining = beats;
-      $('recordState').textContent = `Count-in… ${remaining} beat${remaining === 1 ? '' : 's'}`;
-      const click = () => {
-        if (!state.audio.recording.pending) return;
-        if (remaining <= 0) {
-          state.audio.recording.pending = false;
-          state.audio.recording.active = true;
-          $('recordState').textContent = 'Recording… press Stop to finish';
-          return;
-        }
-        playClick(remaining % state.song.timeSignature[0] === 1);
-        remaining--;
-        $('recordState').textContent = `Count-in… ${remaining} beat${remaining === 1 ? '' : 's'}`;
-        state.audio.recording.previewTimer = setTimeout(click, beatSec * 1000);
-      };
-      click();
-    } else {
-      state.audio.recording.active = true;
-      $('recordState').textContent = 'Recording… press Stop to finish';
-    }
-    void ctx;
-  } catch (err) {
+  const rec = state.audio.recording;
+  if (rec.active || rec.pending) return;
+  const beats = Math.max(0, Math.min(8, Number($('countInBeats').value) || 0));
+  rec.chunks = [];
+  rec.pollTimer = null;
+  rec.inflight = null;
+  $('recordBtn').disabled = true;
+  $('stopRecordBtn').disabled = false;
+  $('recordMeter').style.width = '0%';
+  const failure = (err) => {
+    rec.pending = false;
+    rec.active = false;
+    clearInterval(rec.pollTimer);
+    rec.pollTimer = null;
     $('recordBtn').disabled = false;
     $('stopRecordBtn').disabled = true;
     $('recordState').textContent = 'Microphone error: ' + err.message;
     setStatus('Recording failed: ' + err.message);
+  };
+  if (beats > 0) {
+    rec.pending = true;
+    const beatSec = 60 / state.song.tempo;
+    let remaining = beats;
+    $('recordState').textContent = `Count-in… ${remaining} beat${remaining === 1 ? '' : 's'}`;
+    const click = () => {
+      if (!rec.pending) return;
+      if (remaining <= 0) {
+        rec.pending = false;
+        beginNativeCapture().catch(failure);
+        return;
+      }
+      playClick(remaining % state.song.timeSignature[0] === 1);
+      remaining--;
+      $('recordState').textContent = `Count-in… ${remaining} beat${remaining === 1 ? '' : 's'}`;
+      rec.previewTimer = setTimeout(click, beatSec * 1000);
+    };
+    click();
+  } else {
+    try { await beginNativeCapture(); } catch (err) { failure(err); }
   }
 }
 
-function stopRecording() {
+async function stopRecording() {
   const rec = state.audio.recording;
   if (rec.pending) {
     clearTimeout(rec.previewTimer);
@@ -1015,10 +1067,23 @@ function stopRecording() {
   }
   if (!rec.active) return;
   rec.active = false;
-  clearTimeout(rec.previewTimer);
+  clearInterval(rec.pollTimer);
+  rec.pollTimer = null;
+  if (rec.inflight) await rec.inflight.catch(() => {});
   $('recordBtn').disabled = false;
   $('stopRecordBtn').disabled = true;
   $('recordMeter').style.width = '0%';
+  try {
+    const finalData = await apiJson('/api/sound/audio/record/stop', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    });
+    if (finalData.pcm) {
+      const samples = pcmBase64ToFloat32(finalData.pcm);
+      if (samples.length) rec.chunks.push(samples);
+    }
+  } catch (err) {
+    console.warn('Microphone stop failed', err);
+  }
   const total = rec.chunks.reduce((s, c) => s + c.length, 0);
   const samples = new Float32Array(total);
   let off = 0;
@@ -1267,9 +1332,9 @@ async function loadClipRawFiles() {
   }
 }
 
-function newSong() {
+async function newSong() {
   if (state.playing) stopPlayback(false);
-  stopRecording();
+  await stopRecording();
   panicAll();
   state.song = Core.defaultSong();
   state.clipSamples.clear();
@@ -1473,6 +1538,8 @@ $('clipFileInput').onchange = async (e) => {
 };
 $('recordBtn').onclick = startRecording;
 $('stopRecordBtn').onclick = stopRecording;
+$('refreshMicBtn').onclick = () => refreshMicSources();
+$('micSourceSelect').onfocus = () => { if (!$('micSourceSelect').options.length) void refreshMicSources(); };
 $('denoiseToggle').onchange = () => {
   const on = $('denoiseToggle').checked;
   pushUndo();
@@ -1565,7 +1632,14 @@ window.addEventListener('beforeunload', () => {
   stopPlayback(false);
   stopClipPreview();
   const rec = state.audio.recording;
-  if (rec.stream) rec.stream.getTracks().forEach(t => t.stop());
+  if (rec.active) {
+    clearInterval(rec.pollTimer);
+    try {
+      fetch('/api/sound/audio/record/stop', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', keepalive: true,
+      }).catch(() => {});
+    } catch { /* page is leaving */ }
+  }
 });
 
 // Restore project draft/session and load raw clip files.
@@ -1579,6 +1653,7 @@ window.addEventListener('beforeunload', () => {
       await loadClipRawFiles();
     }
   } catch (err) { console.warn('Sound session restore failed', err); }
+  await refreshMicSources();
   renderAll();
   setStatus('Sound Tool ready — presets: 120 General MIDI + 11 Chinese instruments; engines: Karplus-Strong, bowed waveguide, wind waveguide, modal, FM, additive, subtractive, drums');
 })();
@@ -1589,6 +1664,6 @@ window.TmgSoundApp = {
   addNote, deleteSelectedNote, getActiveTrack: activeTrack, currentInstrumentParams,
   playSong, stopPlayback, exportSongWav, exportClipWav, importWavArrayBuffer, createClipFromRaw,
   selectedClip, processedClipSamples, renderAll, drawPianoRoll, saveSong, loadSongText,
-  liveNoteOn, liveNoteOff, panicAll, startRecording, stopRecording, applyClipControls,
+  liveNoteOn, liveNoteOff, panicAll, startRecording, stopRecording, applyClipControls, refreshMicSources,
   getSong: () => state.song, setActiveTrack: (id) => { state.activeTrackId = id; renderAll(); },
 };

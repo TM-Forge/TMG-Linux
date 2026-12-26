@@ -22,11 +22,14 @@ const gameRunner = require('./game-runner');
 const gameExport = require('./game-export');
 const nativeExport = require('./native/export');
 const assetManager = require('./asset-manager');
+const { createAudioCapture } = require('./audio-capture');
 const { getPublic, getRoot } = require('./paths');
 
 // File APIs use only a project explicitly opened in this server session.
 let activeProjectPath = null;
 let projectClosed = false;
+const soundAudio = createAudioCapture();
+process.once('exit', () => soundAudio.stopSync());
 function currentProjectPath() { return projectClosed ? null : activeProjectPath; }
 
 function requireProject(requested) {
@@ -1216,6 +1219,44 @@ route('POST', '/api/process/:id/kill', async (req, res) => {
       return sendError(res, 400, result.error);
     }
     sendJson(res, 200, result);
+  } catch (e) {
+    sendError(res, 500, e.message);
+  }
+});
+
+// Sound Tool microphone capture runs in Node over PipeWire/PulseAudio
+// (pactl/parec), matching TMS, because the TMA content shell denies getUserMedia.
+route('GET', '/api/sound/audio/sources', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    sendJson(res, 200, await soundAudio.listMicrophones());
+  } catch (e) {
+    sendError(res, 500, e.message);
+  }
+});
+
+route('POST', '/api/sound/audio/record/start', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const body = await readBody(req);
+    if (body.device !== undefined && typeof body.device !== 'string') {
+      return sendError(res, 400, 'Invalid microphone selection');
+    }
+    sendJson(res, 200, await soundAudio.start(body.device || ''));
+  } catch (e) {
+    sendError(res, 500, e.message);
+  }
+});
+
+route('GET', '/api/sound/audio/record/poll', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  sendJson(res, 200, soundAudio.poll());
+});
+
+route('POST', '/api/sound/audio/record/stop', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    sendJson(res, 200, await soundAudio.stop());
   } catch (e) {
     sendError(res, 500, e.message);
   }
