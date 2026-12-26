@@ -21,6 +21,7 @@ const tmeBuild = require('./build');
 const gameRunner = require('./game-runner');
 const gameExport = require('./game-export');
 const nativeExport = require('./native/export');
+const githubPush = require('./github-push');
 const assetManager = require('./asset-manager');
 const { createAudioCapture } = require('./audio-capture');
 const { getPublic, getRoot } = require('./paths');
@@ -430,6 +431,29 @@ route('POST', '/api/project/build-config', async (req, res) => {
     if (!Array.isArray(body.exclude)) return sendError(res, 400, 'Excluded folders must be an array.');
     sendJson(res, 200, { config: projectSettings.save(root, body.exclude, body.native) });
   } catch (error) { sendError(res, error.statusCode || 400, error.message); }
+});
+
+route('GET', '/api/github/info', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const query = url.parse(req.url, true).query;
+    const root = requireProject(query.project);
+    sendJson(res, 200, await githubPush.info(root));
+  } catch (error) {
+    sendError(res, error.statusCode || 400, error.message);
+  }
+});
+
+route('POST', '/api/github/push', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const body = await readBody(req);
+    const root = requireProject(body.project);
+    const result = await githubPush.push(root, { url: body.url, key: body.key, message: body.message });
+    sendJson(res, 200, result);
+  } catch (error) {
+    sendError(res, error.statusCode || 400, error.message);
+  }
 });
 
 route('GET', '/api/project/current', (req, res) => {

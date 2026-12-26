@@ -277,18 +277,21 @@ function midiLabel(midi) {
 function isBlackKey(midi) { return [1, 3, 6, 8, 10].includes(((midi % 12) + 12) % 12); }
 
 function resizeRollCanvas() {
-  const wrap = $('roll-wrap');
   const canvas = $('pianoRoll');
   const beats = totalBeats();
-  canvas.width = Math.max(720, LABEL_W + beats * state.zoom);
-  canvas.height = (HIGH_MIDI - LOW_MIDI + 1) * ROW_H;
-  void wrap;
+  const width = Math.max(720, LABEL_W + beats * state.zoom);
+  const height = (HIGH_MIDI - LOW_MIDI + 1) * ROW_H;
+  // Only touch the canvas dimensions when they actually change: assigning
+  // width/height resets the backing store, which is expensive and can leave
+  // a cleared frame on GPU-backed canvases during playback.
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
 }
 
 function drawPianoRoll() {
   resizeRollCanvas();
   const canvas = $('pianoRoll');
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
   const W = canvas.width, H = canvas.height;
   const beats = totalBeats();
   ctx.clearRect(0, 0, W, H);
@@ -635,7 +638,7 @@ function renderPresetSelect() {
 // ------------------------------ Clip UI -----------------------------------
 function drawClipWaveform() {
   const canvas = $('clipWaveform');
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
   const W = canvas.width, H = canvas.height;
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#111';
@@ -1917,6 +1920,10 @@ function centerRollOnActiveNotes() {
   await refreshMicSources();
   renderAll();
   requestAnimationFrame(centerRollOnActiveNotes);
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => drawPianoRoll()).observe($('roll-wrap'));
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) drawPianoRoll(); });
   setStatus('Sound Tool ready — presets: 120 General MIDI + 11 Chinese instruments; engines: Karplus-Strong, bowed waveguide, wind waveguide, modal, FM, additive, subtractive, drums');
 })();
 

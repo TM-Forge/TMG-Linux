@@ -18,7 +18,8 @@ const server = http.createServer(async (req,res) => {
     res.setHeader('Content-Type','text/html');
     res.end(`<!doctype html><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
       <div class="panel-header" style="height:36px"><div id="editor-tabs" class="editor-tabs"></div></div><div style="position:relative;height:calc(100vh - 36px)">
-      <div id="editor-wrapper"></div><div id="editor-placeholder"></div><div id="line-numbers"></div><textarea id="code-editor"></textarea><div id="docs-view" class="docs-view"></div></div>
+      <div id="editor-wrapper"></div><div id="editor-placeholder"></div><div id="line-numbers"></div><textarea id="code-editor"></textarea><div id="docs-view" class="docs-view"></div>
+      <div id="status-bar" class="status-bar" style="position:fixed;bottom:0;left:0;right:0;z-index:5"><span id="tool-pos" class="status-bar-item tool-status"></span><span id="tool-size" class="status-bar-item tool-status"></span><span id="tool-zoom" class="status-bar-item tool-status"></span><span id="tool-rot" class="status-bar-item tool-status"></span></div></div>
       <script>function saveUIState(){};window.editor={currentFile:null};window.currentProjectPath=null;${escape}${docs};initDocsView();</script>`);return;
   }
   if(pathname==='/api/tsl-api/items'||pathname==='/api/tme-api/items') {
@@ -73,9 +74,14 @@ test('docs reuse loaded pages below fixed toolbars and tools retain their state'
     console.log('Docs: one fetch per page, concurrent loads, scroll/topic/search/filter retention and toolbar layout passed.');
     await page.evaluate(`showDocs('tool-pixel')`);
     await page.waitFor(`document.querySelector('[data-docs-type="tool-pixel"] iframe')?.contentDocument?.querySelector('#topbar')`);
-    await page.evaluate(`window.pixelWindow=document.querySelector('[data-docs-type="tool-pixel"] iframe').contentWindow;pixelWindow.cacheMarker=123`);
+    await page.evaluate(`window.pixelWindow=document.querySelector('[data-docs-type="tool-pixel"] iframe').contentWindow;pixelWindow.cacheMarker=123;document.getElementById('tool-size').textContent='32 × 32';document.getElementById('tool-zoom').textContent='400%';document.getElementById('tool-rot').textContent='90°'`);
+    assert.equal(await page.evaluate(`getComputedStyle(document.getElementById('tool-size')).display !== 'none' && document.body.classList.contains('pixel-tool-active')`), true, 'pixel tool status shows while Pixel Tool is open');
+    assert.notEqual(await page.evaluate(`getComputedStyle(document.querySelector('[data-docs-type="tool-pixel"] iframe')).backgroundColor`), 'rgb(255, 255, 255)', 'tool frame has no white background flash');
+    assert.equal(await page.evaluate(`getComputedStyle(pixelWindow.document.documentElement).backgroundColor`), 'rgb(30, 30, 30)', 'tool document paints dark before stylesheet');
     await page.evaluate(`showDocs('tool-map')`);
     await page.waitFor(`document.querySelector('[data-docs-type="tool-map"] iframe')?.contentDocument?.querySelector('.tm-dropdown-trigger')`);
+    assert.equal(await page.evaluate(`getComputedStyle(document.getElementById('tool-size')).display === 'none' && !document.body.classList.contains('pixel-tool-active')`), true, 'pixel tool status hides after switching tools');
+    assert.notEqual(await page.evaluate(`getComputedStyle(document.querySelector('[data-docs-type="tool-map"] iframe')).backgroundColor`), 'rgb(255, 255, 255)', 'tool frame stays dark while loading');
     const styles=await page.evaluate(`(()=>{
       const frame=document.querySelector('[data-docs-type="tool-map"] iframe');window.mapWindow=frame.contentWindow;const d=frame.contentDocument,w=mapWindow;
       const p=pixelWindow.document;
@@ -92,10 +98,17 @@ test('docs reuse loaded pages below fixed toolbars and tools retain their state'
     assert.equal(await page.evaluate(`document.querySelector('[data-docs-type="tool-pixel"] iframe').contentWindow===pixelWindow && pixelWindow.cacheMarker===123`),true);
     await page.evaluate(`showDocs('tool-map')`);
     assert.equal(await page.evaluate(`document.querySelector('[data-docs-type="tool-map"] iframe').contentWindow===mapWindow && mapWindow.document.getElementById('fieldName').value==='Unsaved selection'`),true);
+    await page.evaluate(`showDocs('tool-pixel')`);
+    assert.equal(await page.evaluate(`getComputedStyle(document.getElementById('tool-size')).display !== 'none'`), true, 'pixel tool status returns with Pixel Tool');
+    await page.evaluate(`showDocs('tsl')`);
+    assert.equal(await page.evaluate(`getComputedStyle(document.getElementById('tool-size')).display === 'none' && !document.body.classList.contains('pixel-tool-active')`), true, 'pixel tool status hides when docs are open');
+    assert.equal(await page.evaluate(`document.querySelector('[data-docs-type="tool-pixel"] iframe').contentWindow===pixelWindow && pixelWindow.cacheMarker===123`),true);
+    await page.evaluate(`showDocs('tool-map')`);
     assert.equal(counts['/tool/map/index.html'],1);assert.equal(counts['/tool/pixel/index.html'],1);
     console.log('Tools: iframe reuse, Tile Map theme parity with Pixel, dropdown placement and map creation passed.');
     await page.evaluate(`onAllTabsClosed()`);
     assert.equal(await page.evaluate(`document.querySelectorAll('.docs-page').length`),0);
+    assert.equal(await page.evaluate(`getComputedStyle(document.getElementById('tool-size')).display === 'none' && !document.body.classList.contains('pixel-tool-active')`), true, 'pixel tool status hides when all tabs close');
     await page.evaluate(`showDocs('tsl')`);assert.equal(counts['/docs/tsl.json'],1);
     assert.deepEqual(page.errors,[]);
     console.log('Project cleanup and cached data reuse after resetting tabs passed.');

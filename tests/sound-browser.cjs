@@ -217,6 +217,15 @@ writeBlock();
     // AudioWorklet synth processor actually produces sound through the graph.
     const meter = await page.evaluate(`(async()=>{window.TmgSoundApp.liveNoteOn(69,0.9); await new Promise(r=>setTimeout(r,250)); window.TmgSoundApp.liveNoteOff(69); return document.getElementById('liveMeter').style.width;})()`);
     void meter;
+    // Playing must not blank or resize-clear the piano roll canvas; notes/grid stay painted.
+    await page.evaluate(`window.TmgSoundApp.playSong()`);
+    await page.waitFor(`window.TmgSoundApp.state.playing===true`);
+    await page.evaluate(`new Promise(r=>setTimeout(r,180))`);
+    const painted = await page.evaluate(`(()=>{const c=document.getElementById('pianoRoll');const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let nonBg=0;for(let i=0;i<d.length;i+=4){if(!(d[i]===23&&d[i+1]===23&&d[i+2]===23))nonBg++;}return {nonBg,w:c.width,h:c.height,playing:window.TmgSoundApp.state.playing,time:document.getElementById('timeDisplay').textContent};})()`);
+    assert.ok(painted.w > 0 && painted.h > 0);
+    assert.ok(painted.nonBg > 500, 'piano roll grid/notes remain painted during playback: ' + painted.nonBg);
+    assert.equal(painted.playing, true);
+    await page.evaluate(`window.TmgSoundApp.stopPlayback(false)`);
     assert.deepEqual(page.errors, []);
     // Session draft restores in a fresh page load.
     await page.send('Page.navigate', { url: origin + '/tool/sound/index.html?project=' + encodeURIComponent(project) });

@@ -482,6 +482,9 @@ function handleMenuAction(action) {
     case 'project-settings':
       window.TmgProjectSettings.open();
       break;
+    case 'github-push':
+      showGithubDialog();
+      break;
     case 'save-file':
       saveFile();
       break;
@@ -552,6 +555,143 @@ function handleMenuAction(action) {
     default:
       console.log('Unknown action:', action);
   }
+}
+
+function readGithubSettings(project) {
+  if (!project) return {};
+  try {
+    const all = JSON.parse(window.TmgJsonState.getItem('tmg-github-settings') || '{}');
+    const entry = all && all[project];
+    return entry && typeof entry === 'object' ? entry : {};
+  } catch (error) {
+    return {};
+  }
+}
+
+function saveGithubSettings(project, url, message) {
+  if (!project) return;
+  try {
+    let all = {};
+    try { all = JSON.parse(window.TmgJsonState.getItem('tmg-github-settings') || '{}') || {}; } catch (error) { all = {}; }
+    all[project] = { url: String(url || ''), message: String(message || '') };
+    window.TmgJsonState.setItem('tmg-github-settings', JSON.stringify(all));
+  } catch (error) {}
+}
+
+function showGithubDialog() {
+  if (document.getElementById('github-overlay')) return;
+  const project = window.currentProjectPath || null;
+  const overlay = document.createElement('div');
+  overlay.id = 'github-overlay';
+  overlay.className = 'modal-overlay clear';
+  overlay.innerHTML =
+    '<div class="modal github-modal" role="dialog" aria-modal="true" aria-label="Push to GitHub">' +
+      '<div class="modal-header github-header">' +
+        '<button type="button" class="modal-btn github-back" id="github-back">&#8592; Back</button>' +
+        '<span class="modal-title">Push to GitHub</span>' +
+      '</div>' +
+      '<div class="modal-body">' +
+        '<div class="github-field"><label for="github-url">Repository URL</label>' +
+          '<input id="github-url" class="find-input" type="text" spellcheck="false" autocomplete="off" placeholder="https://github.com/owner/repo"></div>' +
+        '<div class="github-field"><label for="github-key">Access Key</label>' +
+          '<input id="github-key" class="find-input" type="password" spellcheck="false" autocomplete="off" placeholder="ghp_… or github_pat_…"></div>' +
+        '<div class="github-field"><label for="github-commit">Commit message</label>' +
+          '<input id="github-commit" class="find-input" type="text" spellcheck="false" autocomplete="off" placeholder="Update from TMG"></div>' +
+        '<div id="github-status" class="github-status" role="status"></div>' +
+      '</div>' +
+      '<div class="modal-footer"><button type="button" class="modal-btn primary" id="github-push">Push</button></div>' +
+    '</div>';
+  document.body.appendChild(overlay);
+
+  const urlInput = overlay.querySelector('#github-url');
+  const keyInput = overlay.querySelector('#github-key');
+  const commitInput = overlay.querySelector('#github-commit');
+  const statusEl = overlay.querySelector('#github-status');
+  const pushBtn = overlay.querySelector('#github-push');
+  const backBtn = overlay.querySelector('#github-back');
+  const saved = readGithubSettings(project);
+  urlInput.value = saved.url || '';
+  commitInput.value = saved.message || 'Update from TMG';
+  let pushing = false;
+
+  function setStatus(text, cls) {
+    statusEl.textContent = text || '';
+    statusEl.className = 'github-status' + (cls ? ' ' + cls : '');
+  }
+  function syncControls() {
+    const disabled = pushing || !project;
+    urlInput.disabled = disabled;
+    keyInput.disabled = disabled;
+    commitInput.disabled = disabled;
+    pushBtn.disabled = disabled;
+    backBtn.disabled = pushing;
+  }
+  function closeDialog() {
+    if (pushing) return;
+    if (project) saveGithubSettings(project, urlInput.value.trim(), commitInput.value.trim());
+    document.removeEventListener('keydown', onKey);
+    overlay.remove();
+  }
+  function onKey(event) {
+    if (event.key === 'Escape') closeDialog();
+  }
+  document.addEventListener('keydown', onKey);
+  backBtn.addEventListener('click', closeDialog);
+  syncControls();
+
+  if (!project) {
+    setStatus('Open a project before pushing to GitHub.', 'error');
+  } else {
+    fetch('/api/github/info?project=' + encodeURIComponent(project))
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (!data || !overlay.isConnected) return;
+        if (!urlInput.value && data.url) urlInput.value = data.url;
+        if (!statusEl.textContent) {
+          if (data.gitAvailable === false) setStatus('Git is not installed on this machine.', 'error');
+          else if (data.branch) setStatus('Repository branch: ' + data.branch);
+        }
+      })
+      .catch(() => {});
+  }
+
+  pushBtn.addEventListener('click', async () => {
+    if (!project || pushing) return;
+    const url = urlInput.value.trim();
+    const key = keyInput.value.trim();
+    const message = commitInput.value.trim();
+    if (!url) { setStatus('Enter the repository URL.', 'error'); urlInput.focus(); return; }
+    if (!message) { setStatus('Enter a commit message.', 'error'); commitInput.focus(); return; }
+    if (!/^file:/i.test(url) && !key) { setStatus('Enter the access key for this repository.', 'error'); keyInput.focus(); return; }
+    pushing = true;
+    syncControls();
+    pushBtn.textContent = 'Pushing…';
+    setStatus('Pushing to GitHub…');
+    try {
+      const response = await fetch('/api/github/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project, url, key, message }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.error || ('Push failed (' + response.status + ')'));
+      saveGithubSettings(project, url, message);
+      keyInput.value = '';
+      const branch = data.branch ? ' · branch ' + data.branch : '';
+      const commit = data.commit ? ' · ' + data.commit : '';
+      const suffix = data.committed === false ? ' (no new changes)' : '';
+      setStatus('Pushed to ' + (data.url || url) + branch + commit + suffix, 'success');
+      if (typeof addOutput === 'function') addOutput('GitHub push: ' + (data.url || url) + branch + commit, 'info');
+    } catch (error) {
+      setStatus('Push failed: ' + error.message, 'error');
+    } finally {
+      pushing = false;
+      pushBtn.textContent = 'Push';
+      syncControls();
+    }
+  });
+
+  window.TmgGithubDialog = { close: closeDialog };
 }
 
 function showNewProjectModal() {
@@ -2387,8 +2527,13 @@ function initDocsView() {
     });
   }
 
+  function setToolStatusVisible(visible) {
+    document.body.classList.toggle('pixel-tool-active', !!visible);
+  }
+
   function restoreEditorView() {
     flushToolFrames();
+    setToolStatusVisible(false);
     docsView.classList.remove('active');
     const codeEditor = document.getElementById('code-editor');
     if (window.editor && window.editor.currentFile) {
@@ -2516,6 +2661,7 @@ function initDocsView() {
     const codeEditor = document.getElementById('code-editor');
     if (codeEditor) codeEditor.disabled = true;
     setDocsButtonsActive(type);
+    setToolStatusVisible(type === 'tool-pixel');
     activeDocs = type;
     ensureDocsTab(type);
     let page = docsPages.get(type);

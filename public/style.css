@@ -688,7 +688,8 @@ button:disabled:hover {
   width: 100%;
   height: 100%;
   border: 0;
-  background: #fff;
+  background: var(--bg-primary);
+  color-scheme: dark;
 }
 
 .docs-view.active {
@@ -1905,6 +1906,62 @@ textarea:-moz-autofill:focus {
   color: var(--accent);
 }
 
+/* GitHub push dialog */
+.github-modal {
+  width: min(520px, 92vw);
+  max-width: 520px;
+}
+
+.github-header {
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+.github-back {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.github-field {
+  margin-bottom: 12px;
+}
+
+.github-field label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.github-field input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.github-status {
+  min-height: 18px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.github-status.success {
+  color: var(--success);
+}
+
+.github-status.error {
+  color: var(--error);
+}
+
 .modal-body {
   padding: 16px;
   max-height: 60vh;
@@ -2276,8 +2333,9 @@ textarea:-moz-autofill:focus {
 /* Pixel tool live values (position/size/zoom/rotation) - far left of the
    bar, hidden while empty. They shrink/ellipsize before anything else, so
    the path and clock never shift when they fill up. */
-.tool-status { color: var(--text-secondary); }
-.tool-status:empty { display: none; }
+.tool-status { display: none; color: var(--text-secondary); }
+body.pixel-tool-active .tool-status { display: inline; }
+body.pixel-tool-active .tool-status:empty { display: none; }
 .tool-status { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .status-clock {
