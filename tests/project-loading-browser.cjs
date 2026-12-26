@@ -50,6 +50,20 @@ test('Open, New and restored projects hold the full loading bar for 500ms; Docs 
       await page.evaluate(`document.querySelector('.modal-close').click()`);
       assert.equal(await page.evaluate(`document.querySelectorAll('.modal-close').length`), 0, opener+' close X closes the modal');
     }
+    // Recent-project remove X uses the same centered 1:1 square hover control.
+    await page.evaluate(`window.TmgJsonState.setItem('tmg-recent-projects', JSON.stringify([{name:'existing',path:${JSON.stringify(project)}}])); openProjectDialog()`);
+    await page.waitFor(`document.querySelector('#recent-projects-list .recent-remove')`);
+    const recentX = await page.evaluate(`(()=>{const b=document.querySelector('#recent-projects-list .recent-remove');const r=b.getBoundingClientRect();const s=getComputedStyle(b);const ps=getComputedStyle(b,'::before');return {w:r.width,h:r.height,x:r.x+r.width/2,y:r.y+r.height/2,bg:s.backgroundColor,fs:s.fontSize,glyphW:ps.width,glyphH:ps.height,transform:ps.transform};})()`);
+    assert.equal(recentX.w, recentX.h, 'recent remove X is square');
+    assert.ok(recentX.w >= 22 && recentX.fs === '0px', 'recent remove X uses centered bars, not a font glyph');
+    assert.equal(recentX.glyphW, '12px');
+    assert.equal(recentX.glyphH, '2px');
+    assert.notEqual(recentX.transform, 'none');
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: recentX.x, y: recentX.y });
+    assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('#recent-projects-list .recent-remove')).backgroundColor`), 'rgb(55, 55, 61)', 'recent remove X hover fills the square');
+    await page.evaluate(`document.querySelector('#recent-projects-list .recent-remove').click()`);
+    assert.equal(await page.evaluate(`document.querySelectorAll('#recent-projects-list .recent-remove').length`), 0, 'recent remove X removes the entry');
+    await page.evaluate(`document.querySelector('.modal-close').click()`);
     await page.evaluate(`openProjectDialog()`);
     await page.evaluate(`document.getElementById('open-project-path').value=${JSON.stringify(project)};document.getElementById('open-project-btn').click()`);
     await page.waitFor(`loadingRecords.length===1`);

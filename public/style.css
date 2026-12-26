@@ -2346,18 +2346,42 @@ textarea:-moz-autofill:focus {
 }
 
 .recent-remove {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  font-family: 'Kanit', sans-serif;
-  font-size: 13px;
-  line-height: 1;
-  padding: 0 3px;
-  cursor: pointer;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  font-size: 0;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.recent-remove::before,
+.recent-remove::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 2px;
+  background: currentColor;
+  transform: translate(-50%, -50%) rotate(45deg);
+  pointer-events: none;
+}
+
+.recent-remove::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
 }
 
 .recent-remove:hover {
+  background: var(--bg-active);
+  border-color: var(--border-dark);
   color: var(--accent);
 }
 

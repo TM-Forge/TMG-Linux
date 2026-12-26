@@ -773,9 +773,11 @@ function openProjectDialog() {
       label.style.cssText = 'flex:1 1 auto;white-space:nowrap;';
       label.textContent = p.name + ' — ' + p.path;
       const del = document.createElement('button');
+      del.type = 'button';
       del.className = 'recent-remove';
       del.innerHTML = '&times;';
       del.title = 'Remove from Recent Projects';
+      del.setAttribute('aria-label', 'Remove from Recent Projects');
       del.addEventListener('click', (e) => {
         e.stopPropagation();
         removeFromRecent(p.path);
