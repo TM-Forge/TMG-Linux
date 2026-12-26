@@ -712,9 +712,10 @@ function validateFile(file, source, project, state) {
         for (const arg of args) visitExpr(arg);
         return;
       }
-      if (found.symbol.kind === 'param') {
-        // Function parameters may hold callback functions (for example the
-        // createThread handler's reply callback).
+      if (found.symbol.kind === 'param' || found.symbol.kind === 'variable') {
+        // Function values are first-class in TSL: parameters can hold
+        // callbacks (for example the createThread handler's reply callback)
+        // and variables can hold functions returned from other functions.
         for (const arg of args) visitExpr(arg);
         return;
       }
