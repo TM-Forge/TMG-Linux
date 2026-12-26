@@ -13,9 +13,9 @@ test('Explorer creation survives collapse, repeated actions and delayed folder l
   const base=fs.mkdtempSync(path.join(os.tmpdir(),'tmg-explorer-ui-')),project=path.join(base,'game');
   for(const folder of ['TME/tme','art/nested','slow','dist/nested/deeper'])fs.mkdirSync(path.join(project,folder),{recursive:true});
   fs.writeFileSync(path.join(project,'game.tsl'),'fps(60)');
-  fs.writeFileSync(path.join(project,'slow/existing.txt'),'Keep this content');
-  for(const name of ['game.js','index.html','style.css'])fs.writeFileSync(path.join(project,'dist',name),name);
-  fs.writeFileSync(path.join(project,'dist/nested/deeper/leaf.txt'),'leaf');
+  fs.writeFileSync(path.join(project,'slow/existing.png'),Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
+  for(const name of ['game.tsl','index.html','style.css'])fs.writeFileSync(path.join(project,'dist',name),name);
+  fs.writeFileSync(path.join(project,'dist/nested/deeper/leaf.png'),Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
   const previousHome=process.env.TMG_HOME;process.env.TMG_HOME=path.join(base,'state');
   let delaySlow=false, delayCreate=false, uploads=0;
   const server=http.createServer((req,res)=>{
@@ -104,17 +104,17 @@ test('Explorer creation survives collapse, repeated actions and delayed folder l
     await page.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
     await page.waitFor(`document.querySelector('.explorer-item[data-path="slow/delayed.tsl"]')`);
     await click('.explorer-item[data-path="dist"] > .explorer-item-row > .explorer-item-expand');
-    await page.waitFor(`document.querySelector('.explorer-item[data-path="dist/game.js"]')`);
+    await page.waitFor(`document.querySelector('.explorer-item[data-path="dist/game.tsl"]')`);
     await click('.explorer-item[data-path="dist/nested"] > .explorer-item-row > .explorer-item-expand');
     await page.waitFor(`document.querySelector('.explorer-item[data-path="dist/nested/deeper"]')`);
     await click('.explorer-item[data-path="dist/nested/deeper"] > .explorer-item-row > .explorer-item-expand');
-    await page.waitFor(`document.querySelector('.explorer-item[data-path="dist/nested/deeper/leaf.txt"]')`);
+    await page.waitFor(`document.querySelector('.explorer-item[data-path="dist/nested/deeper/leaf.png"]')`);
     // Re-select dist, open a new field, and inspect the exact layout in the screenshot.
     await page.evaluate(`document.querySelector('.explorer-item[data-path="dist"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));document.body.click()`);
     await click('#explorer-new-folder');await expectInput('dist');
     const alignment=await page.evaluate(`(()=>{
       const draft=document.querySelector('.explorer-inline-input');
-      const file=document.querySelector('.explorer-item[data-path="dist/game.js"] > .explorer-item-row');
+      const file=document.querySelector('.explorer-item[data-path="dist/game.tsl"] > .explorer-item-row');
       return {draftIcon:draft.querySelector('.explorer-item-icon').getBoundingClientRect().x,fileIcon:file.querySelector('.explorer-item-icon').getBoundingClientRect().x,
         draftRail:draft.getBoundingClientRect().x+parseFloat(getComputedStyle(draft,'::after').left),fileRail:file.getBoundingClientRect().x+parseFloat(getComputedStyle(file,'::after').left)};
     })()`);
@@ -126,15 +126,15 @@ test('Explorer creation survives collapse, repeated actions and delayed folder l
       return {left:panel.left,right:panel.left+content.clientWidth,rows:rows.map(e=>({left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right})),clip:{x:panel.x,y:panel.y,width:panel.width,height:Math.min(panel.height,500),scale:1}};
     })()`);
     for(const row of bounds.rows){assert.ok(Math.abs(row.left-bounds.left)<1,'hover starts at the panel edge');assert.ok(Math.abs(row.right-bounds.right)<1,'hover fills the panel width');}
-    const hover=await page.evaluate(`(()=>{const r=document.querySelector('.explorer-item[data-path="dist/nested/deeper/leaf.txt"] > .explorer-item-row').getBoundingClientRect();return {x:r.x+2,y:r.y+r.height/2}})()`);
+    const hover=await page.evaluate(`(()=>{const r=document.querySelector('.explorer-item[data-path="dist/nested/deeper/leaf.png"] > .explorer-item-row').getBoundingClientRect();return {x:r.x+2,y:r.y+r.height/2}})()`);
     await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',...hover});
-    assert.equal(await page.evaluate(`document.querySelector('.explorer-item[data-path="dist/nested/deeper/leaf.txt"] > .explorer-item-row').matches(':hover')`),true,'nested rows hover even in the left gutter');
+    assert.equal(await page.evaluate(`document.querySelector('.explorer-item[data-path="dist/nested/deeper/leaf.png"] > .explorer-item-row').matches(':hover')`),true,'nested rows hover even in the left gutter');
     const screenshot=await page.send('Page.captureScreenshot',{format:'png',clip:bounds.clip});fs.writeFileSync('/tmp/tmg-explorer-guides.png',Buffer.from(screenshot.data,'base64'));
     await page.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
-    await click('.explorer-item[data-path="dist/game.js"] > .explorer-item-row > .explorer-item-name');
-    await page.waitFor(`document.querySelector('.explorer-inline-input-field')?.value==='game.js'`);
+    await click('.explorer-item[data-path="dist/game.tsl"] > .explorer-item-row > .explorer-item-name');
+    await page.waitFor(`document.querySelector('.explorer-inline-input-field')?.value==='game.tsl'`);
     await page.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
-    assert.equal(await page.evaluate(`document.querySelector('.explorer-item[data-path="dist/game.js"] > .explorer-item-row > .explorer-item-name').textContent`),'game.js');
+    assert.equal(await page.evaluate(`document.querySelector('.explorer-item[data-path="dist/game.tsl"] > .explorer-item-row > .explorer-item-name').textContent`),'game.tsl');
     async function checkFileDrop(selector) {
       const result=await page.evaluate(`(()=>{
         const target=document.querySelector(${JSON.stringify(selector)}),transfer=new DataTransfer();
