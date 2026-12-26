@@ -47,14 +47,14 @@ test('project file APIs and build settings enforce the active root and symbolic-
     assert.equal(saved.status,200); assert.deepEqual(saved.data.config,{exclude:['art/source','tools'],custom:{keep:true}});
     fs.mkdirSync(path.join(project,'assets'),{recursive:true});
     fs.writeFileSync(path.join(project,'assets/icon.png'),Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
-    const withNative=await api('/api/project/build-config',{project,exclude:['art/source'],native:{title:'My Game',appId:'com.example.mygame',versionName:'2.0.0',versionCode:'3',width:'800',height:600,orientation:'portrait',icon:'assets/icon.png'}});
+    const withNative=await api('/api/project/build-config',{project,exclude:['art/source'],native:{studioName:'My Studio',title:'My Game',appId:'com.example.mygame',versionName:'2.0.0',versionCode:'3',width:'800',height:600,orientation:'portrait',icon:'assets/icon.png'}});
     assert.equal(withNative.status,200);
-    assert.deepEqual(withNative.data.config,{exclude:['art/source'],custom:{keep:true},native:{title:'My Game',appId:'com.example.mygame',versionName:'2.0.0',orientation:'portrait',versionCode:3,width:800,height:600,icon:'assets/icon.png'}});
+    assert.deepEqual(withNative.data.config,{exclude:['art/source'],custom:{keep:true},native:{studioName:'My Studio',title:'My Game',appId:'com.example.mygame',versionName:'2.0.0',orientation:'portrait',versionCode:3,width:800,height:600,icon:'assets/icon.png'}});
     const noNative=await api('/api/project/build-config',{project,exclude:['art/source'],native:{title:'Only title'}});
     assert.equal(noNative.status,200); assert.deepEqual(noNative.data.config.native,{title:'Only title'});
     const excludedOnly=await api('/api/project/build-config',{project,exclude:['art/source']});
     assert.equal(excludedOnly.status,200); assert.deepEqual(excludedOnly.data.config.native,{title:'Only title'},'omitting native preserves existing native settings');
-    for (const bad of [{appId:'not valid'},{icon:'missing.png'},{icon:'../outside/secret.txt'},{width:0},{orientation:'sideways'},{versionCode:0}]) {
+    for (const bad of [{appId:'not valid'},{icon:'missing.png'},{icon:'../outside/secret.txt'},{width:0},{orientation:'sideways'},{versionCode:0},{studioName:'bad/name'},{studioName:'..'}]) {
       assert.equal((await api('/api/project/build-config',{project,exclude:['art/source'],native:bad})).status,400,JSON.stringify(bad));
     }
     const original=fs.readFileSync(path.join(project,'.tmeconfig'),'utf8');

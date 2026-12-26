@@ -31,6 +31,7 @@ test('Build Settings saves files and folders; Explorer hides TSL; right-click an
     await page.evaluate(`document.body.click();document.querySelector('.menu-item[data-menu="file"]').click();document.querySelector('[data-action="project-settings"]').click()`);
     await page.waitFor(`document.querySelector('#project-settings [data-action="save"]')?.disabled===false`);
     await page.evaluate(`document.getElementById('build-excludes').value='art/source'+String.fromCharCode(10)+'tools'+String.fromCharCode(10)+'notes.txt';
+      document.getElementById('native-studio-name').value='Studio Name';
       document.getElementById('native-title').value='Native Settings Game';
       document.getElementById('native-app-id').value='com.example.settingsgame';
       document.getElementById('native-version-name').value='2.0.0';
@@ -41,12 +42,13 @@ test('Build Settings saves files and folders; Explorer hides TSL; right-click an
       document.getElementById('native-disable-icon').click();
       document.querySelector('#project-settings [data-action="save"]').click()`);
     await page.waitFor(`document.querySelector('.project-settings-status').textContent==='Saved to .tmeconfig.'`);
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(project,'.tmeconfig'),'utf8')),{exclude:['art/source','tools','notes.txt'],custom:{keep:true},native:{title:'Native Settings Game',appId:'com.example.settingsgame',versionName:'2.0.0',orientation:'portrait',versionCode:3,width:800,height:600,icon:''}});
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(project,'.tmeconfig'),'utf8')),{exclude:['art/source','tools','notes.txt'],custom:{keep:true},native:{studioName:'Studio Name',title:'Native Settings Game',appId:'com.example.settingsgame',versionName:'2.0.0',orientation:'portrait',versionCode:3,width:800,height:600,icon:''}});
     assert.equal(await page.evaluate(`document.querySelector('.project-settings-folders')===null && document.querySelector('.project-settings-nav')===null`),true,'settings page stays inside one modal');
     const screenshot=await page.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync('/tmp/tmg-build-settings.png',Buffer.from(screenshot.data,'base64'));
     await page.evaluate(`document.querySelector('#project-settings .modal-close').click();handleMenuAction('project-settings')`);
     await page.waitFor(`document.getElementById('build-excludes')?.value.split(String.fromCharCode(10)).join(',')==='art/source,tools,notes.txt'`);
     assert.equal(await page.evaluate(`document.getElementById('native-title').value`),'Native Settings Game');
+    assert.equal(await page.evaluate(`document.getElementById('native-studio-name').value`),'Studio Name');
     assert.equal(await page.evaluate(`document.getElementById('native-disable-icon').checked`),true);
     await page.evaluate(`document.getElementById('build-excludes').value='../outside';document.querySelector('#project-settings [data-action="save"]').click()`);
     await page.waitFor(`document.querySelector('.project-settings-status.error')?.textContent.includes('project-relative')`);

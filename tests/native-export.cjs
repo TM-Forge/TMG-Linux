@@ -394,6 +394,10 @@ test('Linux native export includes install.sh for Super menu desktop entry and i
   const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-linux-inst-rt-'));
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-linux-inst-home-'));
   try {
+    fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({
+      exclude: [],
+      native: { title: 'Native Demo', studioName: 'Studio Name', appId: 'com.example.nativedemo', width: 640, height: 480, orientation: 'landscape', versionName: '1.2.3', versionCode: 7 },
+    }));
     fs.writeFileSync(path.join(runtimeDir, 'tmr-linux'), Buffer.from('ELFTEST-BINARY\0\0\0'));
     const linux = exportNative(dir, 'linux', { runtimeDir, fontDir: FONT_DIR });
     const installPath = path.join(linux.directory, 'install.sh');
@@ -404,14 +408,14 @@ test('Linux native export includes install.sh for Super menu desktop entry and i
     const iconDecoded = decodePng(fs.readFileSync(exportedIcon));
     assert.equal(iconDecoded.width, 256);
     assert.equal(iconDecoded.height, 256);
-    const root = path.join(home, 'TMWorks');
+    const root = path.join(home, 'Studio Name');
     const dataHome = path.join(home, '.local', 'share');
     execFileSync('/bin/bash', [installPath], {
-      env: { ...process.env, HOME: home, TMWORKS_ROOT: root, XDG_DATA_HOME: dataHome },
+      env: { ...process.env, HOME: home, XDG_DATA_HOME: dataHome },
       stdio: 'pipe',
     });
     const installedExe = path.join(root, linux.name, linux.name);
-    assert.ok(fs.existsSync(installedExe), 'executable installed into TMWorks');
+    assert.ok(fs.existsSync(installedExe), 'executable installed into ~/<Studio Name>/<name>');
     assert.ok((fs.statSync(installedExe).mode & 0o111) !== 0);
     assert.ok(fs.existsSync(path.join(root, linux.name, 'icon.png')));
     const desktopPath = path.join(dataHome, 'applications', 'com.example.nativedemo.desktop');
@@ -430,6 +434,32 @@ test('Linux native export includes install.sh for Super menu desktop entry and i
     fs.rmSync(runtimeDir, { recursive: true, force: true });
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+test('Windows native export writes setup scripts installing under Studio Name', () => {
+  const dir = makeProject();
+  const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-win-setup-rt-'));
+  try {
+    fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({
+      exclude: [],
+      native: { title: 'Win Setup Game', studioName: 'My Studio', appId: 'com.example.winsetup', width: 640, height: 480 },
+    }));
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-windows.exe'), makeFakePe());
+    const win = exportNative(dir, 'windows', { runtimeDir, fontDir: FONT_DIR });
+    assert.equal(win.config.studioName, 'My Studio');
+    for (const file of ['install.bat', 'setup.bat', 'setup.ps1']) {
+      assert.ok(fs.existsSync(path.join(win.directory, file)), file + ' exists');
+    }
+    const ps1 = fs.readFileSync(path.join(win.directory, 'setup.ps1'), 'utf8');
+    assert.match(ps1, /\$StudioName = 'My Studio'/);
+    assert.match(ps1, /\$AppTitle = 'Win Setup Game'/);
+    assert.match(ps1, /Join-Path \$env:USERPROFILE \$StudioName/);
+    assert.match(ps1, /TMFORGE_GAMES_ROOT/);
+    const bat = fs.readFileSync(path.join(win.directory, 'install.bat'), 'utf8');
+    assert.match(bat, /setup\.ps1/);
+    const setupBat = fs.readFileSync(path.join(win.directory, 'setup.bat'), 'utf8');
+    assert.match(setupBat, /install\.bat/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(runtimeDir, { recursive: true, force: true }); }
 });
 
 test('project root icon.png is auto-detected for Linux and Windows native exports', () => {

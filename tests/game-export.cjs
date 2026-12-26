@@ -30,6 +30,7 @@ function mkProject(base, name) {
   fs.writeFileSync(path.join(project, 'dist/game.js'), 'console.log("game");');
   fs.writeFileSync(path.join(project, 'dist/style.css'), 'body{margin:0}');
   fs.writeFileSync(path.join(project, 'dist/assets/hero.png'), 'png');
+  fs.writeFileSync(path.join(project, '.tmeconfig'), JSON.stringify({ native: { studioName: 'Studio Name' } }));
   return project;
 }
 
@@ -55,6 +56,10 @@ test('exports a Linux game with embedded TMA-Linux runtime and launcher', t => {
   assert.equal(spawnSync(process.execPath, ['--check', path.join(first.directory, 'launch.cjs')]).status, 0);
   assert.equal(spawnSync('bash', ['-n', path.join(first.directory, 'run.sh')]).status, 0);
   assert.equal(spawnSync('bash', ['-n', path.join(first.directory, 'install.sh')]).status, 0);
+  const install = fs.readFileSync(path.join(first.directory, 'install.sh'), 'utf8');
+  assert.match(install, /STUDIO_NAME='Studio Name'/);
+  assert.match(install, /TMFORGE_GAMES_ROOT/);
+  assert.match(install, /\$HOME\/\$STUDIO_NAME/);
   const launch = fs.readFileSync(path.join(first.directory, 'launch.cjs'), 'utf8');
   assert.match(launch, /--open-url/);
   assert.match(launch, /--app-id/);
@@ -95,7 +100,8 @@ test('exports a Windows game with renamed TMA .exe and Windows launch/install sc
   assert.match(ps1, /space-game\.exe/);
   assert.match(ps1, /space-game/);
   const install = fs.readFileSync(path.join(result.directory, 'install.bat'), 'utf8');
-  assert.match(install, /TMWorks/);
+  assert.match(install, /Studio Name/);
+  assert.match(install, /TMFORGE_GAMES_ROOT/);
   assert.match(install, /space-game/);
   if (result.archive) assert.ok(fs.existsSync(result.archive));
 });

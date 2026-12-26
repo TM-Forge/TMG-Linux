@@ -26,6 +26,7 @@ compiled `game.tslb` bytecode plus PNG/WAV/font assets in one `game.tmpk` pack.
   "exclude": [],
   "native": {
     "title": "My Game",
+    "studioName": "Time And Time Studio",
     "appId": "com.example.mygame",
     "versionName": "1.0.0",
     "versionCode": 1,
@@ -46,10 +47,14 @@ Outputs go to separate folders so the TMA exports (`exports/<name>-linux`,
 
 - `exports/<name>-linux-native/<name>` — single executable (chmod 755)
 - `exports/<name>-linux-native/install.sh` — installs the game to
-  `~/TMWorks/<name>` and writes
+  `~/<Studio Name>/<name>` (Studio Name from Project Settings / `native.studioName`,
+  default `Time And Time Studio`) and writes
   `~/.local/share/applications/<appId>.desktop` (plus an icon in
   `~/.local/share/icons/hicolor/256x256/apps/`) so it appears in the Super /
   application menu; `icon.png` is included when an app icon is configured
+- `exports/<name>-windows-native/install.bat`, `setup.bat`, `setup.ps1` — install
+  the game to `%USERPROFILE%\<Studio Name>\<name>` and create Desktop + Start
+  Menu shortcuts
 - `exports/<name>-windows-native/<name>.exe` — single PE executable
 - `exports/<name>-android-native/<name>.apk` — signed APK
 

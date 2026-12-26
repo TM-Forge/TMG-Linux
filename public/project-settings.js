@@ -25,6 +25,7 @@
         <section class="project-settings-section">
           <h3>Native export (TMR)</h3>
           <div class="project-settings-grid">
+            <label for="native-studio-name">Studio Name<input id="native-studio-name" type="text" spellcheck="false" placeholder="Time And Time Studio"></label>
             <label for="native-title">Title<input id="native-title" type="text" spellcheck="false" placeholder="Project name"></label>
             <label for="native-app-id">App ID<input id="native-app-id" type="text" spellcheck="false" placeholder="com.example.mygame"></label>
             <label for="native-version-name">Version name<input id="native-version-name" type="text" spellcheck="false" placeholder="1.0.0"></label>
@@ -35,7 +36,7 @@
             <label for="native-icon">Icon PNG<input id="native-icon" type="text" spellcheck="false" placeholder="icon.png (auto from root)"></label>
           </div>
           <label class="project-settings-check"><input id="native-disable-icon" type="checkbox"> Disable automatic project-root icon.png</label>
-          <div class="project-settings-hint">Android icons are converted to mipmap sizes 48/72/96/144/192 px, Windows to 16/32/48/256 px, and Linux to Wayland ARGB sizes 16–256 px. Enter a project-relative PNG path to override the root icon.</div>
+          <div class="project-settings-hint">Studio Name sets the install folder for exported games: Linux <code>~/&lt;Studio Name&gt;/&lt;name&gt;</code> and Windows <code>%USERPROFILE%\&lt;Studio Name&gt;\&lt;name&gt;</code>. Android icons are converted to mipmap sizes 48/72/96/144/192 px, Windows to 16/32/48/256 px, and Linux to Wayland ARGB sizes 16–256 px. Enter a project-relative PNG path to override the root icon.</div>
         </section>
         <div class="project-settings-status" role="status">Loading…</div>
       </div>
@@ -46,6 +47,7 @@
     const input = $('#build-excludes');
     const status = $('.project-settings-status'), save = $('[data-action="save"]');
     const fields = {
+      studioName: $('#native-studio-name'),
       title: $('#native-title'),
       appId: $('#native-app-id'),
       versionName: $('#native-version-name'),

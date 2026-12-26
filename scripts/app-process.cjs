@@ -62,8 +62,8 @@ async function processSnapshot() {
 }
 
 function appPathMatches(candidate, appId) {
-  // Accept /opt/tmos/apps/<app>, ~/TMWorks/<app> and extracted <app>-<version>
-  // folders; custom TMWORKS_ROOT locations also contain the app id directory.
+  // Accept /opt/tmos/apps/<app>, ~/TM-Forge/<app> and extracted <app>-<version>
+  // folders; custom TMFORGE_ROOT locations also contain the app id directory.
   const pattern = new RegExp('^' + appId + '(?:$|-)');
   return path.resolve(candidate).toLowerCase().split(path.sep).filter(Boolean)
     .some((part) => pattern.test(part));

@@ -106,4 +106,4 @@ printf '\n  folder    %s  (%s)\n' "$OUT"   "$(du -sh --apparent-size "$OUT" | cu
 printf '  tarball   %s  (%s)\n' "$DIST/$NAME.tar.gz" "$(du -sh "$DIST/$NAME.tar.gz" | cut -f1)"
 printf '\nOn the other machine:\n'
 printf '  1. untar, then run:      ./run-tmg.sh\n'
-printf '  2. run ./install.sh to install ~/TMWorks/tmg and its desktop entry\n'
+printf '  2. run ./install.sh to install ~/TM-Forge/tmg and its desktop entry\n'

@@ -25,8 +25,8 @@ TMG-Linux รวมเซิร์ฟเวอร์โปรเจกต์ Nod
 ## วิธีรัน
 
 ```bash
-./install.sh          # ติดตั้งไปที่ ~/TMWorks/tmg และแทนที่ของเดิมถ้ามีอยู่แล้ว
-~/TMWorks/tmg/run-tmg.sh
+./install.sh          # ติดตั้งไปที่ ~/TM-Forge/tmg และแทนที่ของเดิมถ้ามีอยู่แล้ว
+~/TM-Forge/tmg/run-tmg.sh
 ```
 
 `install.sh` ติดตั้ง desktop entry ไว้ที่ `~/.local/share/applications/tmg.desktop` (พร้อมไอคอนใน `~/.local/share/icons/hicolor/scalable/apps/tmg.svg`) โดยชี้ `Exec` มาที่ตำแหน่งที่ติดตั้งจริง ทำให้ค้นหาเจอในเมนูแอป (Super)
@@ -48,7 +48,7 @@ workflow ของ GitHub Actions จะติดตั้ง Node.js ดึง 
 
 ## asset ของ release
 
-`tmg-linux-<version>.tar.gz` มี bundle `tmg-<version>/` ที่รันได้ ประกอบด้วย TMA runtime, `tma-windows/` สำหรับ Export Windows, `server/`, `public/`, `tool/`, `TME/`, `TSL/`, launcher, ข้อมูล desktop และ `install.sh` สำหรับติดตั้งไปที่ `~/TMWorks/tmg`
+`tmg-linux-<version>.tar.gz` มี bundle `tmg-<version>/` ที่รันได้ ประกอบด้วย TMA runtime, `tma-windows/` สำหรับ Export Windows, `server/`, `public/`, `tool/`, `TME/`, `TSL/`, launcher, ข้อมูล desktop และ `install.sh` สำหรับติดตั้งไปที่ `~/TM-Forge/tmg`
 
 ในแอปสามารถใช้เมนู **Export → Export Windows / Export Linux** เพื่อ build เกมแล้วแพ็กเป็นโฟลเดอร์และไฟล์ archive ไว้ใน `exports/` ของโปรเจกต์ โดยใช้ TMA runtime ที่ฝังมาในตัว TMG
 

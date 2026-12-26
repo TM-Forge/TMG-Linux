@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install tmg into ~/TMWorks/tmg, replacing any previous copy.
+# Install tmg into ~/TM-Forge/tmg, replacing any previous copy.
 # Also installs the desktop entry for the current user (application menu)
 # with paths pointing at the installed folder.
 set -euo pipefail
@@ -8,7 +8,7 @@ APP_NAME="tmg"
 LAUNCHER="run-tmg.sh"
 DESKTOP_NAME="TMG.desktop"
 SRC_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="${TMWORKS_ROOT:-$HOME/TMWorks}"
+ROOT="${TMFORGE_ROOT:-$HOME/TM-Forge}"
 DEST="$ROOT/$APP_NAME"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 APPS_DIR="$DATA_HOME/applications"
@@ -100,7 +100,7 @@ install_nodejs_dnf() {
     printf 'warning: dnf install nodejs ไม่สำเร็จ; ติดตั้ง Node.js 18.17 ขึ้นไปเองแล้วรัน install.sh อีกครั้ง\n' >&2
   fi
 }
-if [[ "${TMWORKS_SKIP_DNF_NODE:-0}" != 1 ]]; then
+if [[ "${TMFORGE_SKIP_DNF_NODE:-0}" != 1 ]]; then
   install_nodejs_dnf
 fi
 

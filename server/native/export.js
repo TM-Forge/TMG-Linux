@@ -8,6 +8,7 @@ const tslb = require('./tslb');
 const tmpk = require('./tmpk');
 const pe = require('./pe');
 const { iconPngAtSize } = require('./icon');
+const { DEFAULT_STUDIO_NAME, validateStudioName, shellQuote, powershellQuote } = require('./studio');
 const { sanitizeName } = require('../game-export');
 
 const FOOTER_MAGIC = Buffer.from([0x54, 0x4d, 0x52, 0x50, 0x4b, 0x31, 0x00, 0x00]); // "TMRPK1\0\0"
@@ -47,6 +48,13 @@ function loadNativeConfig(projectDir, options = {}) {
     return native[key].trim();
   };
   const title = checkString('title', path.basename(project)) || path.basename(project);
+  const studioNameRaw = checkString('studioName', '');
+  let studioName = DEFAULT_STUDIO_NAME;
+  if (studioNameRaw) {
+    const studioCheck = validateStudioName(studioNameRaw);
+    if (!studioCheck.ok) errors.push(studioCheck.error);
+    else studioName = studioCheck.name;
+  }
   const appIdRaw = checkString('appId', '');
   const versionName = checkString('versionName', '1.0.0') || '1.0.0';
   const orientation = checkString('orientation', 'landscape') || 'landscape';
@@ -94,7 +102,7 @@ function loadNativeConfig(projectDir, options = {}) {
     else appId = 'com.tmgstudio.game';
   }
   if (errors.length) throw new Error('Invalid native config:\n' + errors.map(e => '  - ' + e).join('\n'));
-  return { title, appId, versionName, versionCode, icon: icon || null, width, height, orientation };
+  return { title, studioName, appId, versionName, versionCode, icon: icon || null, width, height, orientation };
 }
 
 function validateNativeSettings(projectDir, input) {
@@ -111,6 +119,12 @@ function validateNativeSettings(projectDir, input) {
   };
   const title = checkString('title');
   if (title) out.title = title;
+  const studioName = checkString('studioName');
+  if (studioName) {
+    const studioCheck = validateStudioName(studioName);
+    if (!studioCheck.ok) errors.push(studioCheck.error);
+    else out.studioName = studioCheck.name;
+  }
   const appId = checkString('appId');
   if (appId) {
     if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(appId)) {
@@ -156,23 +170,50 @@ function validateNativeSettings(projectDir, input) {
   return out;
 }
 
-function shQuote(value) {
-  return "'" + String(value).replace(/'/g, "'\\''") + "'";
-}
-
-function buildLinuxInstallScript({ name, title, appId, execName, hasIcon }) {
+function buildLinuxInstallScript({ name, title, appId, execName, hasIcon, studioName }) {
   const templatePath = path.join(__dirname, 'linux-install.sh');
   let script = fs.readFileSync(templatePath, 'utf8');
   const replacements = {
-    '@APP_NAME@': shQuote(name),
-    '@APP_TITLE@': shQuote(String(title || name).replace(/[\r\n]+/g, ' ')),
-    '@APP_ID@': shQuote(appId),
-    '@EXEC_NAME@': shQuote(execName),
-    '@ICON_SOURCE@': shQuote(hasIcon ? 'icon.png' : ''),
+    '@APP_NAME@': shellQuote(name),
+    '@APP_TITLE@': shellQuote(String(title || name).replace(/[\r\n]+/g, ' ')),
+    '@APP_ID@': shellQuote(appId),
+    '@EXEC_NAME@': shellQuote(execName),
+    '@ICON_SOURCE@': shellQuote(hasIcon ? 'icon.png' : ''),
+    '@STUDIO_NAME@': shellQuote(studioName || DEFAULT_STUDIO_NAME),
   };
   for (const [token, value] of Object.entries(replacements)) script = script.split(token).join(value);
   return script;
 }
+
+function buildWindowsSetupScript({ name, title, appId, execName, studioName }) {
+  const templatePath = path.join(__dirname, 'windows-install.ps1');
+  let script = fs.readFileSync(templatePath, 'utf8');
+  const replacements = {
+    '@APP_NAME@': powershellQuote(name),
+    '@APP_TITLE@': powershellQuote(String(title || name).replace(/[\r\n]+/g, ' ')),
+    '@APP_ID@': powershellQuote(appId),
+    '@EXEC_NAME@': powershellQuote(execName),
+    '@STUDIO_NAME@': powershellQuote(studioName || DEFAULT_STUDIO_NAME),
+  };
+  for (const [token, value] of Object.entries(replacements)) script = script.split(token).join(value);
+  return script;
+}
+
+const WINDOWS_INSTALL_BAT = [
+  '@echo off',
+  'setlocal',
+  'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0setup.ps1" %*',
+  'exit /b %errorlevel%',
+  '',
+].join('\r\n');
+
+const WINDOWS_SETUP_BAT = [
+  '@echo off',
+  'setlocal',
+  'call "%~dp0install.bat" %*',
+  'exit /b %errorlevel%',
+  '',
+].join('\r\n');
 
 function writeEmbeddedPack(binary, pack) {
   const aligned = (binary.length + 7) & ~7;
@@ -261,11 +302,24 @@ function exportNative(projectPath, platform, options = {}) {
         appId: config.appId,
         execName: fileName,
         hasIcon,
+        studioName: config.studioName,
       });
       const installPath = path.join(outDir, 'install.sh');
       fs.writeFileSync(installPath, installScript, { mode: 0o755 });
       fs.chmodSync(installPath, 0o755);
-      log('Wrote install.sh for application menu installation' + (hasIcon ? ' with icon.png' : ''));
+      log(`Wrote install.sh (installs to ~/${config.studioName}/${name})`);
+    } else {
+      const setupScript = buildWindowsSetupScript({
+        name,
+        title: config.title,
+        appId: config.appId,
+        execName: fileName,
+        studioName: config.studioName,
+      });
+      fs.writeFileSync(path.join(outDir, 'setup.ps1'), setupScript);
+      fs.writeFileSync(path.join(outDir, 'install.bat'), WINDOWS_INSTALL_BAT);
+      fs.writeFileSync(path.join(outDir, 'setup.bat'), WINDOWS_SETUP_BAT);
+      log(`Wrote Windows setup scripts (installs to %USERPROFILE%\\${config.studioName}\\${name})`);
     }
     log(`Embedded ${platform} runtime and game pack`);
     return {
@@ -288,5 +342,5 @@ function exportNative(projectPath, platform, options = {}) {
 
 module.exports = {
   exportNative, loadNativeConfig, validateNativeSettings, resolveRuntimeDir, readRuntimeVersion,
-  writeEmbeddedPack, FOOTER_MAGIC, FOOTER_SIZE,
+  writeEmbeddedPack, FOOTER_MAGIC, FOOTER_SIZE, DEFAULT_STUDIO_NAME,
 };
