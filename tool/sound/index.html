@@ -63,7 +63,7 @@
               <button id="panicBtn" type="button">All Off</button>
             </div>
             <div class="meter"><div id="liveMeter" class="meter-fill"></div></div>
-            <div class="hint">Piano keys below play through the AudioWorklet synth. Computer keys: A W S E D F T G Y H U J K O L P.</div>
+            <div class="hint">Piano keys below play through the AudioWorklet synth. Computer keys: A W S E D F T G Y H U J K O L P. Scroll the piano keys to change octave.</div>
           </section>
         </div>
 
@@ -151,12 +151,10 @@
 
     <footer id="keyboard-bar">
       <div id="keyboard-controls">
-        <button id="octaveDownBtn" type="button">Oct −</button>
         <span id="octaveLabel" class="mono">C3–C5</span>
-        <button id="octaveUpBtn" type="button">Oct +</button>
         <span id="activeTrackLabel" class="hint"></span>
       </div>
-      <div id="pianoKeys"></div>
+      <div id="pianoKeys" title="Scroll to change octave" aria-label="Piano keyboard — scroll to change octave"></div>
     </footer>
 
     <div id="statusBar"><span id="statusText">Ready</span><span id="trackSummary" class="hint"></span></div>

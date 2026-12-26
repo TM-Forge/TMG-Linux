@@ -38,7 +38,7 @@ export class TilePalette {
       const cell = document.createElement('canvas'); cell.width = this.tileset.tileWidth; cell.height = this.tileset.tileHeight;
       cell.className = 'tile-palette-cell' + (i === this.selectedTileId ? ' selected' : ''); cell.dataset.tileId = String(i); cell.title = 'Tile ' + i;
       cell.setAttribute('role', 'button'); cell.tabIndex = 0; cell.setAttribute('aria-label', cell.title);
-      this.drawTile(cell.getContext('2d'), i, 0, 0, cell.width, cell.height);
+      this.drawTile(cell.getContext('2d', { willReadFrequently: true }), i, 0, 0, cell.width, cell.height);
       const select = () => { this.selectedTileId = i; this.container.querySelector('.selected')?.classList.remove('selected'); cell.classList.add('selected'); this.onSelect(i); };
       cell.onclick = select; cell.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(); } };
       grid.appendChild(cell);

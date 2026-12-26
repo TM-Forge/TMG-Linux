@@ -78,6 +78,7 @@ test('docs reuse loaded pages below fixed toolbars and tools retain their state'
     assert.equal(await page.evaluate(`getComputedStyle(document.getElementById('tool-size')).display !== 'none' && document.body.classList.contains('pixel-tool-active')`), true, 'pixel tool status shows while Pixel Tool is open');
     assert.notEqual(await page.evaluate(`getComputedStyle(document.querySelector('[data-docs-type="tool-pixel"] iframe')).backgroundColor`), 'rgb(255, 255, 255)', 'tool frame has no white background flash');
     assert.equal(await page.evaluate(`getComputedStyle(pixelWindow.document.documentElement).backgroundColor`), 'rgb(30, 30, 30)', 'tool document paints dark before stylesheet');
+    assert.equal(await page.evaluate(`pixelWindow.document.getElementById('display-canvas').getContext('2d').getContextAttributes().willReadFrequently`), true, 'pixel canvases use CPU 2D raster (renders in TMA)');
     await page.evaluate(`showDocs('tool-map')`);
     await page.waitFor(`document.querySelector('[data-docs-type="tool-map"] iframe')?.contentDocument?.querySelector('.tm-dropdown-trigger')`);
     assert.equal(await page.evaluate(`getComputedStyle(document.getElementById('tool-size')).display === 'none' && !document.body.classList.contains('pixel-tool-active')`), true, 'pixel tool status hides after switching tools');

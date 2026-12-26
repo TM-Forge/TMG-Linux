@@ -137,7 +137,7 @@ $('openSheet').onclick = async () => {
 };
 async function outputCanvas() {
   const output = document.createElement('canvas'); output.width = sheet.width; output.height = sheet.height;
-  const ctx = output.getContext('2d'); ctx.imageSmoothingEnabled = false;
+  const ctx = output.getContext('2d', { willReadFrequently: true }); ctx.imageSmoothingEnabled = false;
   for (const item of sheet.items) { const image = imageFor(item); await image.decode(); ctx.drawImage(image, item.x, item.y, item.width, item.height); }
   return output;
 }

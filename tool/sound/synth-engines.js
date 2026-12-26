@@ -10,8 +10,10 @@
 
   const SAMPLE_RATE = 48000;
   const TAU = Math.PI * 2;
+  // ISO 16:1975 concert pitch: A4 = 440 Hz, 12-tone equal temperament.
+  const TUNING_REFERENCE = { standard: 'ISO 16:1975', a4Hz: 440, temperament: '12-TET' };
 
-  function midiToFreq(midi) { return 440 * Math.pow(2, (midi - 69) / 12); }
+  function midiToFreq(midi) { return TUNING_REFERENCE.a4Hz * Math.pow(2, (midi - 69) / 12); }
 
   function clamp(x, lo, hi) { return x < lo ? lo : x > hi ? hi : x; }
   function num(v, d) { return typeof v === 'number' && Number.isFinite(v) ? v : d; }
@@ -48,6 +50,47 @@
     const b0 = alpha, b1 = 0, b2 = -alpha;
     const a0 = 1 + alpha, a1 = -2 * cos, a2 = 1 - alpha;
     return { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0, z1: 0, z2: 0 };
+  }
+
+  // Read a ring buffer |delaySamples| back from the current write slot.
+  // buf[pos] holds the sample written one full buffer length ago; stepping
+  // forward in the ring moves toward newer samples, so the read interpolates
+  // between the two slots that bracket the requested delay.
+  function readDelayLine(buf, pos, delaySamples) {
+    const n = buf.length;
+    const a = n - delaySamples;
+    if (!(a > 0)) return buf[pos];
+    const whole = Math.floor(a);
+    const frac = a - whole;
+    const i0 = (pos + whole) % n;
+    const i1 = (i0 + 1) % n;
+    return buf[i0] * (1 - frac) + buf[i1] * frac;
+  }
+
+  // Phase delay (in samples) of a biquad at |freq|, used to compensate for
+  // the loop filter so the total round trip is exactly sr / freq samples.
+  function biquadPhaseDelay(filter, freq, sr) {
+    const w = TAU * freq / sr;
+    const c1 = Math.cos(-w), s1 = Math.sin(-w);
+    const c2 = Math.cos(-2 * w), s2 = Math.sin(-2 * w);
+    const nr = filter.b0 + filter.b1 * c1 + filter.b2 * c2;
+    const ni = filter.b1 * s1 + filter.b2 * s2;
+    const dr = 1 + filter.a1 * c1 + filter.a2 * c2;
+    const di = filter.a1 * s1 + filter.a2 * s2;
+    const hr = nr * dr + ni * di;
+    const hi = ni * dr - nr * di;
+    let phase = Math.atan2(hi, hr);
+    if (phase > 0) phase -= TAU;
+    const delay = -phase / w;
+    return Number.isFinite(delay) && delay > 0 ? delay : 0;
+  }
+
+  function tunedDelay(freq, sr, filter, extraDelay, headroom) {
+    const target = sr / freq;
+    const filterDelay = filter ? Math.min(target * 0.45, biquadPhaseDelay(filter, freq, sr)) : 0;
+    const wanted = Math.max(2, target - (extraDelay || 0) - filterDelay);
+    const n = Math.max(4, Math.ceil(wanted + (headroom || 0)) + 2);
+    return { n, wanted, target };
   }
 
   // ------------------------------ base voice ------------------------------
@@ -104,6 +147,7 @@
       channels = channels || 2;
       for (let i = 0; i < frames && !this.done; i++) {
         const env = this.envelope();
+        this.currentEnv = env;
         let s = this.renderSample() * env * this.gain;
         if (!Number.isFinite(s)) s = 0;
         s = clamp(s, -1.2, 1.2);
@@ -123,20 +167,33 @@
       super(spec);
       const p = this.params;
       const sr = this.sr;
-      const n = Math.max(2, Math.round(sr / this.freq));
+      // The averaging lowpass in the feedback path adds half a sample of
+      // delay, so tune the loop to sr / freq - 0.5 with a fractional read.
+      const tune = tunedDelay(this.freq, sr, null, 0.5, 0);
+      const n = tune.n;
+      this.delaySamples = tune.wanted;
+      this.lastDelayed = 0;
       this.buf = new Float32Array(n);
       this.pos = 0;
       const rnd = xorshift(Math.floor(this.freq * 1000) + (spec.id || 1) * 7919);
       const bright = clamp(num(p.brightness, 0.5), 0, 1);
       let last = 0;
+      const raw = new Float32Array(n);
       for (let i = 0; i < n; i++) {
         const w = rnd();
         last = last + (w - last) * (1 - bright);
-        this.buf[i] = last;
+        raw[i] = last;
+      }
+      // Pick plucking the string at pluckPos creates the classic comb notch
+      // at that fraction of the string; a small mix keeps the tone natural.
+      const pluckPos = clamp(num(p.pluckPos, 0.25), 0.05, 0.95);
+      const pick = Math.max(1, Math.round(n * pluckPos));
+      for (let i = 0; i < n; i++) {
+        this.buf[i] = raw[i] - 0.65 * raw[(i + pick) % n];
       }
       this.damping = clamp(num(p.damping, 0.996), 0.9, 0.9999);
-      this.loopGain = clamp(num(p.decay, 0.996), 0.9, 0.99999);
-      this.pluckPos = clamp(num(p.pluckPos, 0.25), 0.05, 0.95);
+      this.loopGain = clamp(num(p.loopGain, 0.997), 0.9, 0.99999);
+      this.pluckPos = pluckPos;
       this.lastOut = 0;
       this.stretch = num(p.stretch, 0);
       this.maxTime = num(p.maxTime, 8) * sr;
@@ -144,12 +201,13 @@
     }
     renderSample() {
       const n = this.buf.length;
-      const cur = this.buf[this.pos];
-      const prev = this.buf[(this.pos + n - 1) % n];
-      let filtered = this.damping * (0.5 * cur + 0.5 * prev);
+      const cur = readDelayLine(this.buf, this.pos, this.delaySamples);
+      const older = this.lastDelayed;
+      this.lastDelayed = cur;
+      let filtered = this.damping * (0.5 * cur + 0.5 * older);
       if (this.params.pianoBody) {
         const bp = (this.time % 4800) / 4800;
-        filtered *= 1 - 0.15 * Math.exp(-bp * 18);
+        filtered *= 1 - 0.12 * Math.exp(-bp * 18);
       }
       this.buf[this.pos] = filtered * this.loopGain;
       this.pos = (this.pos + 1) % n;
@@ -166,27 +224,32 @@
     constructor(spec) {
       super(spec);
       const p = this.params;
-      const n = Math.max(4, Math.round(this.sr / this.freq));
-      this.delay = new Float32Array(n);
-      this.pos = 0;
       this.loopFilter = biquadLowpass(this.sr, num(p.brightness, 0.5) * 6000 + 600, 0.9);
       this.bodyFilter = biquadLowpass(this.sr, num(p.body, 800), 0.7);
+      this.vibrato = num(p.vibrato, 0) * 0.006;
+      const target = this.sr / this.freq;
+      const tune = tunedDelay(this.freq, this.sr, this.loopFilter, 0, Math.abs(this.vibrato) * target);
+      this.delaySamples = tune.wanted;
+      this.delay = new Float32Array(tune.n);
+      this.pos = 0;
       this.bow = clamp(num(p.bow, 0.45), 0, 1);
       this.noise = xorshift(Math.floor(this.freq * 131) + 17);
-      this.decayAmt = clamp(num(p.decay, 0.99), 0.85, 0.9999);
-      this.vibrato = num(p.vibrato, 0) * 0.006;
-      this.period = n;
+      this.decayAmt = clamp(num(p.decayAmt, 0.992), 0.85, 0.9999);
+      this.period = target;
       this.slipPhase = 0;
     }
     renderSample() {
-      const cur = this.delay[this.pos];
+      const t = this.time / this.sr;
+      const vibratoSamples = this.vibrato ? Math.sin(TAU * 5.4 * t) * this.vibrato * this.period : 0;
+      const cur = readDelayLine(this.delay, this.pos, this.delaySamples + vibratoSamples);
       const next = bqProcess(this.loopFilter, cur * this.decayAmt);
-      // Stick-slip excitation: a pulse once per period, plus filtered bow noise.
-      const n = this.delay.length;
-      const pulse = (this.pos % this.period) < Math.max(1, this.period * 0.06) ? this.bow * 0.7 : 0;
+      // Stick-slip excitation: one short pulse per round trip, plus bow noise.
+      this.slipPhase += 1;
+      if (this.slipPhase >= this.period) this.slipPhase -= this.period;
+      const pulse = this.slipPhase < Math.max(1, this.period * 0.06) ? this.bow * 0.7 : 0;
       const exc = pulse + this.noise() * this.bow * 0.12;
       this.delay[this.pos] = clamp(next + exc, -1.5, 1.5);
-      this.pos = (this.pos + 1) % n;
+      this.pos = (this.pos + 1) % this.delay.length;
       return bqProcess(this.bodyFilter, cur) * 1.2 + exc * 0.3;
     }
   }
@@ -196,26 +259,28 @@
     constructor(spec) {
       super(spec);
       const p = this.params;
-      const n = Math.max(4, Math.round(this.sr / this.freq));
-      this.delay = new Float32Array(n);
-      this.pos = 0;
       this.filter = biquadLowpass(this.sr, num(p.brightness, 0.5) * 7000 + 800, 1.0);
       this.body = biquadBandpass(this.sr, num(p.formant, 1200), 1.2);
+      const tune = tunedDelay(this.freq, this.sr, this.filter, 0, 0);
+      this.delaySamples = tune.wanted;
+      this.delay = new Float32Array(tune.n);
+      this.pos = 0;
       this.breath = clamp(num(p.breath, 0.2), 0, 1);
       this.reed = clamp(num(p.reed, 0.15), 0, 1);
-      this.decayAmt = clamp(num(p.decay, 0.995), 0.85, 0.9999);
+      this.decayAmt = clamp(num(p.decayAmt, 0.994), 0.85, 0.9999);
       this.noise = xorshift(Math.floor(this.freq * 73) + 41);
       this.reedPhase = 0;
-      this.period = n;
+      this.period = tune.target;
     }
     renderSample() {
-      const cur = this.delay[this.pos];
-      const n = this.delay.length;
-      const reedPulse = this.reed > 0 && (this.pos % this.period) < Math.max(1, this.period * 0.12) ? this.reed : 0;
+      const cur = readDelayLine(this.delay, this.pos, this.delaySamples);
+      this.reedPhase += 1;
+      if (this.reedPhase >= this.period) this.reedPhase -= this.period;
+      const reedPulse = this.reed > 0 && this.reedPhase < Math.max(1, this.period * 0.12) ? this.reed : 0;
       const noise = this.noise() * this.breath;
       const loop = bqProcess(this.filter, cur * this.decayAmt + noise * 0.35);
       this.delay[this.pos] = clamp(loop + reedPulse * 0.9, -1.5, 1.5);
-      this.pos = (this.pos + 1) % n;
+      this.pos = (this.pos + 1) % this.delay.length;
       return bqProcess(this.body, cur) * 1.1 + reedPulse * 0.15 + noise * 0.05;
     }
   }
@@ -368,7 +433,7 @@
         }
         return out * 0.9;
       }
-      const env = this.envelope();
+      const env = this.currentEnv === undefined ? 0 : this.currentEnv;
       const lfo = this.lfoDepth ? Math.sin(TAU * this.lfoRate * t) * this.lfoDepth : 0;
       const cut = clamp(this.cutoff * (1 + this.envAmount * env) * (1 + lfo), 40, sr * 0.42);
       if ((this.time & 63) === 0) {
@@ -403,7 +468,7 @@
       this.phase = 0;
       this.t = 0;
       this.pitch = num(spec.params.pitch, 0);
-      if (k === 'kick') { this.dur = 0.45; this.baseFreq = 130 * Math.pow(2, this.pitch / 12); }
+      if (k === 'kick') { this.dur = 0.45; this.baseFreq = 60 * Math.pow(2, this.pitch / 12); }
       else if (k === 'snare' || k === 'clap') { this.dur = k === 'clap' ? 0.25 : 0.22; }
       else if (k === 'hatClosed') this.dur = 0.09;
       else if (k === 'hatOpen') this.dur = 0.45;
@@ -416,7 +481,7 @@
       else if (k === 'stick') this.dur = 0.08;
       else this.dur = 0.5;
       if (k.startsWith('tom')) {
-        this.tomFreq = ({ tomLow: 90, tomMid: 140, tomHigh: 200 }[k] || 130) * Math.pow(2, this.pitch / 12);
+        this.tomFreq = ({ tomLow: 85, tomMid: 125, tomHigh: 175 }[k] || 125) * Math.pow(2, this.pitch / 12);
       }
       this.hp = biquadLowpass(this.sr, 9000, 0.7);
       this.bp = biquadBandpass(this.sr, 1800, 1.5);
@@ -434,7 +499,7 @@
         this.phase += TAU * f / sr;
         s = Math.sin(this.phase) * decay * 1.0 + this.noise() * Math.exp(-t * 180) * 0.15;
       } else if (k === 'snare') {
-        this.phase += TAU * 185 / sr;
+        this.phase += TAU * 190 / sr;
         s = Math.sin(this.phase) * Math.exp(-t * 26) * 0.45 + this.noise() * decay * 0.55;
       } else if (k === 'clap') {
         const burst = (t < 0.02 ? 0.4 : 0) + (t > 0.025 && t < 0.05 ? 0.6 : 0) + (t > 0.06 ? 1 : 0);
@@ -505,6 +570,34 @@
     'Tinkle Bell', 'Agogo', 'Steel Drums', 'Woodblock', 'Taiko Drum', 'Melodic Tom', 'Synth Drum', 'Reverse Cymbal',
   ];
 
+  // Loudness calibration measured at C4 (60), velocity 0.8, 48 kHz, 1 s.
+  // Targets per engine family keep quiet presets audible and stop reed/brass
+  // patches from clipping the master bus without changing their timbre.
+  const GAIN_TRIM = {
+  'gm-1': 1.22, 'gm-2': 1.36, 'gm-3': 1.36, 'gm-4': 1.36, 'gm-5': 1.36, 'gm-6': 0.5, 'gm-7': 2.21,
+  'gm-8': 1.47, 'gm-9': 0.5, 'gm-10': 1.25, 'gm-11': 0.5, 'gm-12': 1.09, 'gm-13': 1.09,
+  'gm-14': 1.25, 'gm-16': 1.91, 'gm-17': 1.23, 'gm-18': 1.23, 'gm-19': 0.7, 'gm-20': 0.69,
+  'gm-21': 0.63, 'gm-22': 0.87, 'gm-23': 0.85, 'gm-24': 0.87, 'gm-25': 1.27, 'gm-26': 0.79,
+  'gm-27': 0.79, 'gm-28': 0.79, 'gm-29': 0.79, 'gm-30': 0.79, 'gm-31': 0.79, 'gm-32': 0.79,
+  'gm-33': 1.1, 'gm-34': 1.1, 'gm-35': 1.1, 'gm-36': 1.1, 'gm-37': 1.1, 'gm-38': 1.1,
+  'gm-39': 0.85, 'gm-40': 0.85, 'gm-41': 0.74, 'gm-42': 0.88, 'gm-43': 1.12, 'gm-44': 1.52,
+  'gm-46': 1.73, 'gm-47': 1.59, 'gm-49': 0.89, 'gm-50': 0.89, 'gm-51': 0.88, 'gm-52': 0.88,
+  'gm-53': 0.87, 'gm-54': 1.11, 'gm-55': 0.87, 'gm-56': 0.5, 'gm-57': 0.62, 'gm-58': 0.61,
+  'gm-59': 0.6, 'gm-60': 0.57, 'gm-61': 0.56, 'gm-62': 0.53, 'gm-63': 0.52, 'gm-64': 0.5,
+  'gm-65': 0.53, 'gm-66': 0.53, 'gm-67': 0.53, 'gm-68': 0.53, 'gm-69': 0.53, 'gm-70': 0.53,
+  'gm-71': 0.68, 'gm-72': 0.53, 'gm-73': 0.58, 'gm-74': 0.58, 'gm-75': 0.58, 'gm-76': 0.58,
+  'gm-77': 0.58, 'gm-78': 0.58, 'gm-79': 0.5, 'gm-80': 0.58, 'gm-81': 0.62, 'gm-82': 0.85,
+  'gm-83': 0.86, 'gm-84': 0.86, 'gm-85': 0.86, 'gm-86': 0.86, 'gm-87': 0.86, 'gm-88': 0.86,
+  'gm-89': 0.9, 'gm-90': 0.9, 'gm-91': 0.9, 'gm-92': 0.9, 'gm-93': 0.63, 'gm-94': 0.9,
+  'gm-95': 0.9, 'gm-96': 0.9, 'gm-97': 0.5, 'gm-98': 0.87, 'gm-99': 0.5, 'gm-100': 0.87,
+  'gm-101': 0.5, 'gm-102': 0.87, 'gm-103': 0.5, 'gm-104': 0.87, 'gm-105': 1.59, 'gm-106': 1.59,
+  'gm-107': 1.59, 'gm-108': 1.59, 'gm-109': 1.1, 'gm-110': 0.59, 'gm-111': 0.61, 'gm-112': 0.6,
+  'gm-113': 1.15, 'gm-114': 2.58, 'gm-115': 1.15, 'gm-116': 2.13, 'gm-117': 1.15, 'gm-118': 1.24,
+  'gm-119': 1.15, 'gm-120': 2.05, 'erhu': 0.5, 'guzheng': 1.32, 'pipa': 1.7, 'dizi': 0.66,
+  'xiao': 0.79, 'suona': 0.56, 'yangqin': 1.17, 'sheng': 0.69, 'hulusi': 0.51, 'gong': 0.69,
+  'cha': 1.8,
+  };
+
   function presetForProgram(program) {
     const index = clamp(Math.floor(program), 1, 120);
     const name = GM_NAMES[index - 1];
@@ -521,11 +614,17 @@
     else if (index === 23) { engine = 'subtractive'; params = { waveform: 'saw', cutoff: 1400, resonance: 0.8, detune: 0.004 }; }
     else if (index >= 25 && index <= 32) { engine = index <= 25 ? 'karplus' : 'subtractive'; params = index <= 25 ? { brightness: 0.55, damping: 0.996, maxTime: 5 } : { waveform: 'saw', cutoff: 1500, filterEnv: 1.2, resonance: 1.1, gain: 0.7 }; }
     else if (index >= 33 && index <= 40) { engine = index >= 39 ? 'subtractive' : 'karplus'; params = index >= 39 ? { waveform: 'saw', cutoff: 900, filterEnv: 1.4, resonance: 1.0 } : { brightness: 0.35, damping: 0.995, maxTime: 5, sustain: 0.5 }; }
-    else if (index >= 41 && index <= 45) { engine = 'bowed'; params = { brightness: 0.45 + (index - 41) * 0.05, body: 700 + (index - 41) * 150, bow: index === 45 ? 0.35 : 0.5, vibrato: index <= 44 ? 0.6 : 0.2 }; }
+    else if (index >= 41 && index <= 45) {
+      // Body resonances follow the acoustic family: violin/viola/cello/
+      // contrabass get progressively larger, lower-tuned bodies.
+      const bodies = [420, 320, 220, 140, 420];
+      engine = 'bowed';
+      params = { brightness: index === 44 ? 0.42 : 0.52, body: bodies[index - 41], bow: index === 45 ? 0.38 : 0.5, vibrato: index === 45 ? 0.3 : 0.65, decayAmt: 0.996 };
+    }
     else if (index === 46) { engine = 'karplus'; params = { brightness: 0.75, damping: 0.997, maxTime: 5, sustain: 0.3 }; }
     else if (index === 47) { engine = 'karplus'; params = { brightness: 0.7, damping: 0.996, maxTime: 5 }; }
     else if (index === 48) { engine = 'modal'; params = { modes: 5, inharmonicity: 0.02, damping: 1.8, tilt: 0.65, mallet: 0.15, maxTime: 4 }; }
-    else if (index >= 49 && index <= 52) { engine = index >= 51 ? 'subtractive' : 'bowed'; params = index >= 51 ? { waveform: 'saw', cutoff: 2100, resonance: 0.7, detune: 0.009, attack: 0.08, release: 0.35 } : { brightness: 0.5, body: 700, bow: 0.35, decayAmt: 0.996 }; }
+    else if (index >= 49 && index <= 52) { engine = index >= 51 ? 'subtractive' : 'bowed'; params = index >= 51 ? { waveform: 'saw', cutoff: 2100, resonance: 0.7, detune: 0.009, attack: 0.08, release: 0.35 } : { brightness: 0.5, body: 380, bow: 0.35, vibrato: 0.45, decayAmt: 0.997 }; }
     else if (index >= 53 && index <= 55) { engine = 'subtractive'; params = { waveform: 'saw', cutoff: 1200, resonance: 0.9, attack: 0.05, release: 0.3, formant: index === 54 ? [{ freq: 700, gain: 1.4, q: 4 }, { freq: 1200, gain: 1.0, q: 5 }, { freq: 2600, gain: 0.6, q: 6 }] : null }; }
     else if (index === 56) { engine = 'subtractive'; params = { waveform: 'square', cutoff: 1000, resonance: 1.2, filterEnv: 2.4, gain: 0.8 }; }
     else if (index >= 57 && index <= 64) { engine = 'wind'; params = { brightness: 0.55 + (index - 57) * 0.02, formant: 900 + (index - 57) * 120, breath: index <= 60 ? 0.12 : 0.18, reed: 0.3 }; }
@@ -536,12 +635,14 @@
     else if (index >= 97 && index <= 104) { engine = index % 2 ? 'fm' : 'additive'; params = index % 2 ? { ratio: 3 + (index % 5), index: 2, indexDecay: 0.5, feedback: 0.3, release: 0.4, attack: 0.05 } : { harmonics: [0.5, 0.3, 0.7, 0.2, 0.55, 0.15, 0.4, 0.1], attack: 0.08, release: 0.5 }; }
     else if (index >= 105 && index <= 112) { engine = index <= 108 ? 'karplus' : (index === 109 ? 'modal' : index === 110 ? 'wind' : index === 111 ? 'bowed' : 'wind'); params = index === 109 ? { modes: 4, inharmonicity: 0.005, damping: 4.5, mallet: 0.1 } : index === 110 ? { brightness: 0.5, formant: 900, breath: 0.25, reed: 0.35 } : index === 112 ? { brightness: 0.75, formant: 1500, breath: 0.12, reed: 0.4 } : { brightness: 0.7, damping: 0.996, maxTime: 4 }; }
     else if (index >= 113 && index <= 120) { engine = (index === 114 || index === 116 || index === 118 || index === 120) ? 'drum' : 'modal'; params = engine === 'drum' ? { drum: index === 114 ? 'cowbell' : index === 116 ? 'woodblock' : index === 118 ? 'tomHigh' : 'crash', gain: 0.85 } : { modes: 5, inharmonicity: 0.03, damping: 3.5, tilt: 0.66, mallet: 0.15 }; }
+    const normalized = Object.assign({}, ENGINE_DEFAULTS[engine], params);
+    if (GAIN_TRIM['gm-' + index]) normalized.gain = num(normalized.gain, 1) * GAIN_TRIM['gm-' + index];
     return {
       id: 'gm-' + index,
       program: index,
       name: index + '. ' + name,
       engine,
-      params: Object.assign({}, ENGINE_DEFAULTS[engine], params),
+      params: normalized,
     };
   }
 
@@ -559,7 +660,11 @@
     { id: 'hulusi', name: 'Hulusi (หูหลูซือ)', engine: 'wind', params: { brightness: 0.42, formant: 1250, breath: 0.3, reed: 0.16, attack: 0.035, release: 0.22 } },
     { id: 'gong', name: 'Gong (ฆ้อง)', engine: 'drum', params: { drum: 'gong', gain: 0.95, attack: 0.001 } },
     { id: 'cha', name: 'Cha cymbals (ฉาบ)', engine: 'drum', params: { drum: 'cha', gain: 0.85, attack: 0.001 } },
-  ].map(x => ({ ...x, params: Object.assign({}, ENGINE_DEFAULTS[x.engine], x.params) }));
+  ].map(x => {
+    const params = Object.assign({}, ENGINE_DEFAULTS[x.engine], x.params);
+    if (GAIN_TRIM[x.id]) params.gain = num(params.gain, 1) * GAIN_TRIM[x.id];
+    return { ...x, params };
+  });
 
   function createVoice(spec) {
     const engine = spec.engine || 'karplus';
@@ -581,7 +686,7 @@
   }
 
   return {
-    SAMPLE_RATE, TAU, GM_NAMES, GM_INSTRUMENTS, CHINESE_INSTRUMENTS, ENGINE_DEFAULTS, DRUM_MAP,
+    SAMPLE_RATE, TAU, TUNING_REFERENCE, GM_NAMES, GM_INSTRUMENTS, CHINESE_INSTRUMENTS, ENGINE_DEFAULTS, DRUM_MAP,
     midiToFreq, presetForProgram, createVoice, normalizeParams,
   };
 });

@@ -48,16 +48,16 @@
 
   // ==================== DOM REFS ====================
   const displayCanvas = document.getElementById("display-canvas");
-  const ctx = displayCanvas.getContext("2d");
+  const ctx = displayCanvas.getContext("2d", { willReadFrequently: true });
   const overlayCanvas = document.getElementById("overlay-canvas");
-  const overlayCtx = overlayCanvas.getContext("2d");
+  const overlayCtx = overlayCanvas.getContext("2d", { willReadFrequently: true });
   const btnSelect = document.getElementById("btn-select");
   const btnGrid = document.getElementById("btn-grid");
   const btnOnion = document.getElementById("btn-onion");
   const inputWidth = document.getElementById("input-width");
   const inputHeight = document.getElementById("input-height");
   const colorWheel = document.getElementById("color-wheel");
-  const wheelCtx = colorWheel.getContext("2d");
+  const wheelCtx = colorWheel.getContext("2d", { willReadFrequently: true });
   const wheelDot = document.getElementById("wheel-dot");
   const valueSlider = document.getElementById("value-slider");
   const colorSwatch = document.getElementById("color-swatch");
@@ -221,7 +221,7 @@
   // the current frame itself, so drawImage() (which respects alpha,
   // unlike putImageData) can layer everything with correct transparency.
   const scratchCanvas = document.createElement("canvas");
-  const scratchCtx = scratchCanvas.getContext("2d");
+  const scratchCtx = scratchCanvas.getContext("2d", { willReadFrequently: true });
 
   function drawFrameLayer(pixels, w, h, alpha, tint, dx, dy) {
     scratchCanvas.width = w;
@@ -244,7 +244,7 @@
   // Flattens a frame's visible layers into one RGBA buffer (used for
   // onion skin and PNG export).
   const flatSrcCanvas = document.createElement("canvas");
-  const flatSrcCtx = flatSrcCanvas.getContext("2d");
+  const flatSrcCtx = flatSrcCanvas.getContext("2d", { willReadFrequently: true });
   function flattenFrame(cels) {
     const w = state.width, h = state.height;
     flatSrcCanvas.width = w;
@@ -252,7 +252,7 @@
     const out = document.createElement("canvas");
     out.width = w;
     out.height = h;
-    const octx = out.getContext("2d");
+    const octx = out.getContext("2d", { willReadFrequently: true });
     for (let i = 0; i < cels.length; i++) {
       const layer = state.layers[i];
       if (!layer || !layer.visible) continue;
@@ -2929,7 +2929,7 @@
           return;
         }
         const tmpCanvas = document.createElement("canvas");
-        const tmpCtx = tmpCanvas.getContext("2d");
+        const tmpCtx = tmpCanvas.getContext("2d", { willReadFrequently: true });
         tmpCanvas.width = iw;
         tmpCanvas.height = ih;
         tmpCtx.drawImage(img, 0, 0);
@@ -3137,7 +3137,7 @@
       const tmpCanvas = document.createElement("canvas");
       tmpCanvas.width = state.width;
       tmpCanvas.height = state.height;
-      const tmpCtx = tmpCanvas.getContext("2d");
+      const tmpCtx = tmpCanvas.getContext("2d", { willReadFrequently: true });
       const imgData = tmpCtx.createImageData(state.width, state.height);
       imgData.data.set(frameData);
       tmpCtx.putImageData(imgData, 0, 0);

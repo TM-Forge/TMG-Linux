@@ -65,6 +65,7 @@ writeBlock();
     assert.equal(await page.evaluate(`['presetSelect','micSourceSelect','clipSelect','snapSelect'].every(function(id){var s=document.getElementById(id);var wrap=s&&s.closest('.cselect');var btn=wrap&&wrap.querySelector('.cselect-btn');return !!s&&!!wrap&&!!btn&&btn.dataset.selectId===id&&getComputedStyle(s).display==='none';})`), true, 'all selects use custom dropdowns');
     assert.equal(await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="micSourceSelect"] .cselect-text').textContent`), 'Fake Microphone');
     assert.equal(await page.evaluate(`document.getElementById('paneInstrument').hidden===false && document.getElementById('paneClips').hidden===true`), true, 'inspector opens on the instrument tab');
+    assert.equal(await page.evaluate(`document.getElementById('pianoRoll').getContext('2d').getContextAttributes().willReadFrequently`), true, 'piano roll uses CPU canvas raster (renders in TMA)');
     // Open the custom preset dropdown and choose an option by clicking it.
     await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="presetSelect"]').click()`);
     await page.waitFor(`document.querySelector('.cselect-list') && document.querySelectorAll('.cselect-list .cselect-opt').length===131`);
@@ -82,6 +83,20 @@ writeBlock();
     assert.equal(await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="snapSelect"] .cselect-text').textContent`), '1/4');
     await page.evaluate(`(()=>{const s=document.getElementById('snapSelect'); s.value='0.5'; s.dispatchEvent(new Event('change'));})()`);
     assert.equal(await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="snapSelect"] .cselect-text').textContent`), '1/8');
+    // Piano keyboard fills the full bottom bar; wheel changes octave (no Oct buttons).
+    const keyboard = await page.evaluate(`(()=>{const bar=document.getElementById('keyboard-bar').getBoundingClientRect();const keys=document.getElementById('pianoKeys').getBoundingClientRect();return {barLeft:bar.left,barRight:bar.right,barWidth:bar.width,keysLeft:keys.left,keysRight:keys.right,keysWidth:keys.width,maxWidth:getComputedStyle(document.getElementById('pianoKeys')).maxWidth,octaveButtons:document.querySelectorAll('#keyboard-controls button').length,label:document.getElementById('octaveLabel').textContent,keys:document.querySelectorAll('#pianoKeys .pkey').length};})()`);
+    assert.equal(keyboard.maxWidth, 'none', 'piano keyboard is no longer capped at 900px');
+    assert.equal(keyboard.octaveButtons, 0, 'octave buttons are replaced by wheel scrolling');
+    assert.equal(keyboard.keys, 25, 'all 25 keys are rendered');
+    assert.ok(keyboard.keysWidth > keyboard.barWidth * 0.7, 'piano keyboard spans the bottom bar: ' + keyboard.keysWidth + '/' + keyboard.barWidth);
+    assert.ok(keyboard.keysRight >= keyboard.barRight - 14, 'piano keyboard reaches the right edge');
+    assert.equal(keyboard.label, 'C3–C5');
+    const wheelUp = await page.evaluate(`(()=>{const keys=document.getElementById('pianoKeys');const ev=new WheelEvent('wheel',{deltaY:-120,bubbles:true,cancelable:true});const allowed=keys.dispatchEvent(ev);return {prevented:!allowed,label:document.getElementById('octaveLabel').textContent,base:document.querySelector('#pianoKeys .pkey.white')?.dataset.midi||document.querySelector('#pianoKeys .pkey')?.dataset.midi};})()`);
+    assert.equal(wheelUp.prevented, true, 'wheel over the keyboard is captured');
+    assert.equal(wheelUp.label, 'C4–C6', 'wheel up raises the octave');
+    assert.equal(wheelUp.base, '60', 'wheel up shifts C3 to C4');
+    await page.evaluate(`document.getElementById('pianoKeys').dispatchEvent(new WheelEvent('wheel',{deltaY:120,bubbles:true,cancelable:true}))`);
+    assert.equal(await page.evaluate(`document.getElementById('octaveLabel').textContent`), 'C3–C5', 'wheel down lowers the octave');
     // Real mouse click on the empty grid inserts a note (not just the API).
     const rollPoint = await page.evaluate(`(()=>{const w=document.getElementById('roll-wrap').getBoundingClientRect();return {x:w.x+180,y:w.y+Math.min(w.height-24,80)};})()`);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rollPoint.x, y: rollPoint.y });

@@ -291,7 +291,7 @@ function resizeRollCanvas() {
 function drawPianoRoll() {
   resizeRollCanvas();
   const canvas = $('pianoRoll');
-  const ctx = canvas.getContext('2d', { alpha: false });
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   const W = canvas.width, H = canvas.height;
   const beats = totalBeats();
   ctx.clearRect(0, 0, W, H);
@@ -638,7 +638,7 @@ function renderPresetSelect() {
 // ------------------------------ Clip UI -----------------------------------
 function drawClipWaveform() {
   const canvas = $('clipWaveform');
-  const ctx = canvas.getContext('2d', { alpha: false });
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   const W = canvas.width, H = canvas.height;
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#111';
@@ -1842,8 +1842,23 @@ for (const id of ['clipStartBeat', 'clipOffset', 'clipDuration', 'clipGain', 'cl
   };
 }
 
-$('octaveDownBtn').onclick = () => { state.octave = Math.max(0, state.octave - 1); renderPianoKeys(); };
-$('octaveUpBtn').onclick = () => { state.octave = Math.min(7, state.octave + 1); renderPianoKeys(); };
+let keyWheelAccum = 0;
+let keyWheelTimer = 0;
+$('pianoKeys').addEventListener('wheel', (e) => {
+  e.preventDefault();
+  keyWheelAccum += e.deltaY;
+  clearTimeout(keyWheelTimer);
+  keyWheelTimer = setTimeout(() => { keyWheelAccum = 0; }, 180);
+  const threshold = e.deltaMode === 1 ? 1 : 24;
+  if (Math.abs(keyWheelAccum) < threshold) return;
+  const dir = keyWheelAccum < 0 ? 1 : -1;
+  keyWheelAccum = 0;
+  const next = Math.max(0, Math.min(7, state.octave + dir));
+  if (next !== state.octave) {
+    state.octave = next;
+    renderPianoKeys();
+  }
+}, { passive: false });
 
 window.addEventListener('keydown', (e) => {
   const target = e.target;

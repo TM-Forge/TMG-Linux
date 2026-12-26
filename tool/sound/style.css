@@ -205,10 +205,10 @@ input[type="range"]:hover::-webkit-slider-thumb{background:var(--accent-hover);}
 .mixer-strip button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
 
 /* Keyboard */
-#keyboard-bar{flex-shrink:0;background:var(--bg-secondary);border-top:1px solid var(--border-dark);padding:6px 10px 8px;display:flex;align-items:center;gap:12px;}
-#keyboard-controls{display:flex;align-items:center;gap:6px;flex-shrink:0;}
-#keyboard-controls button{height:28px;padding:0 8px;font-size:11px;}
-#pianoKeys{position:relative;height:100px;flex:1;max-width:900px;min-width:0;user-select:none;touch-action:none;}
+#keyboard-bar{flex-shrink:0;background:var(--bg-secondary);border-top:1px solid var(--border-dark);padding:6px 10px 8px;display:flex;align-items:center;gap:10px;}
+#keyboard-controls{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;flex-shrink:0;min-width:96px;max-width:170px;}
+#keyboard-controls .hint{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+#pianoKeys{position:relative;height:100px;flex:1 1 auto;width:100%;min-width:0;user-select:none;touch-action:none;}
 .pkey{position:absolute;top:0;bottom:0;border:1px solid #333;cursor:pointer;display:flex;align-items:flex-end;justify-content:center;padding-bottom:3px;font-size:10px;color:#666;background:#efefef;}
 .pkey:hover{background:#fff;}
 .pkey.black{top:0;bottom:auto;height:62%;background:#222;border-color:#000;color:#aaa;z-index:2;}
@@ -266,6 +266,5 @@ input[type="range"]:hover::-webkit-slider-thumb{background:var(--accent-hover);}
   #clipWaveform{height:64px;}
 }
 @media (max-width:900px){
-  #keyboard-bar{flex-wrap:wrap;}
-  #pianoKeys{min-width:360px;}
+  #keyboard-controls{min-width:80px;max-width:130px;}
 }

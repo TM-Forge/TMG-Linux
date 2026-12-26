@@ -40,6 +40,41 @@ function rms(samples, start = 0, end = samples.length) {
   for (let i = start; i < end; i++) sum += samples[i] * samples[i];
   return Math.sqrt(sum / Math.max(1, end - start));
 }
+function renderVoice(engine, params, freq, midi, seconds = 0.8) {
+  const v = Engines.createVoice({ engine, params: Engines.normalizeParams(engine, params), freq, velocity: 0.8, sampleRate: 48000, midi, id: 3 });
+  const n = Math.round(seconds * 48000);
+  const out = new Float32Array(n);
+  const block = new Float32Array(128 * 2);
+  let frames = 0;
+  while (frames < n) {
+    block.fill(0);
+    v.renderBlock(block, 128, 2);
+    for (let i = 0; i < 128 && frames < n; i++) out[frames++] = block[i * 2];
+  }
+  return out;
+}
+function estimateFreqNear(samples, expected, rate = 48000) {
+  const start = 4000;
+  const end = Math.min(samples.length, 36000);
+  const corr = lag => {
+    let dot = 0, e1 = 0, e2 = 0;
+    for (let i = start; i < end; i++) {
+      const a = samples[i], b = samples[i + lag];
+      dot += a * b; e1 += a * a; e2 += b * b;
+    }
+    return dot / Math.sqrt(e1 * e2 + 1e-20);
+  };
+  const guess = rate / expected;
+  let best = -1, bestLag = Math.round(guess);
+  for (let lag = Math.max(2, Math.floor(guess) - 8); lag <= Math.ceil(guess) + 8; lag++) {
+    const c = corr(lag);
+    if (c > best) { best = c; bestLag = lag; }
+  }
+  const y0 = corr(bestLag - 1), y1 = corr(bestLag), y2 = corr(bestLag + 1);
+  const den = y0 - 2 * y1 + y2;
+  const delta = Math.abs(den) > 1e-12 ? 0.5 * (y0 - y2) / den : 0;
+  return rate / (bestLag + delta);
+}
 
 test('WAV 16-bit encode/decode at 48 kHz stereo and mono', () => {
   const mono = makeSine(0.05, 440, 48000, 0.5);
@@ -175,6 +210,58 @@ test('each synth engine plays its fundamental in tune', () => {
   }
   assert.equal(Engines.midiToFreq(69), 440);
   assert.ok(Math.abs(Engines.midiToFreq(60) - 261.6256) < 0.001);
+  assert.equal(Engines.TUNING_REFERENCE.a4Hz, 440);
+  assert.equal(Engines.TUNING_REFERENCE.standard, 'ISO 16:1975');
+});
+
+test('fractional-delay engines stay in tune across the keyboard', () => {
+  const checks = [
+    ['karplus', { brightness: 0.5, damping: 0.997, loopGain: 0.997 }],
+    ['bowed', { brightness: 0.5, body: 400, bow: 0.4, decayAmt: 0.995, vibrato: 0 }],
+    ['wind', { brightness: 0.5, formant: 1200, breath: 0.15, reed: 0.2, decayAmt: 0.996 }],
+    ['modal', { modes: 1, inharmonicity: 0, damping: 0.5, tilt: 0.8 }],
+    ['fm', { ratio: 1, index: 0.2, indexDecay: 1, feedback: 0 }],
+    ['additive', { harmonics: [1, 0, 0, 0, 0, 0, 0, 0] }],
+    ['subtractive', { waveform: 'sine', cutoff: 4000, filterEnv: 0, resonance: 0.7, detune: 0, lfoDepth: 0 }],
+  ];
+  for (const [engine, params] of checks) {
+    for (const midi of [48, 60, 69, 72, 84]) {
+      const freq = Engines.midiToFreq(midi);
+      const out = renderVoice(engine, params, freq, midi, 0.7);
+      const est = estimateFreqNear(out, freq);
+      const cents = 1200 * Math.log2(Math.max(1, est) / freq);
+      assert.ok(Math.abs(cents) < 35, `${engine} MIDI ${midi}: expected ${freq.toFixed(2)} Hz, got ${est.toFixed(2)} Hz (${cents.toFixed(1)} cents)`);
+    }
+  }
+});
+
+test('loop sustain uses loopGain/decayAmt and envelopes are not double-advanced', () => {
+  const kp = Engines.createVoice({ engine: 'karplus', params: Engines.normalizeParams('karplus', { loopGain: 0.999, decay: 0.02 }), freq: 220, sampleRate: 48000 });
+  assert.equal(kp.loopGain, 0.999, 'Karplus loop uses loopGain, not ADSR decay');
+  const bw = Engines.createVoice({ engine: 'bowed', params: Engines.normalizeParams('bowed', { decayAmt: 0.998, decay: 0.02, vibrato: 0 }), freq: 220, sampleRate: 48000 });
+  assert.equal(bw.decayAmt, 0.998, 'Bowed loop uses decayAmt, not ADSR decay');
+  const wd = Engines.createVoice({ engine: 'wind', params: Engines.normalizeParams('wind', { decayAmt: 0.997, decay: 0.02 }), freq: 220, sampleRate: 48000 });
+  assert.equal(wd.decayAmt, 0.997, 'Wind loop uses decayAmt, not ADSR decay');
+  const slow = renderVoice('karplus', { loopGain: 0.9995, damping: 0.999, maxTime: 2 }, 220, 57, 0.7);
+  const fast = renderVoice('karplus', { loopGain: 0.996, damping: 0.996, maxTime: 2 }, 220, 57, 0.7);
+  assert.ok(rms(slow, 20000, 30000) > rms(fast, 20000, 30000) * 2, 'higher loopGain sustains longer');
+  const sub = Engines.createVoice({ engine: 'subtractive', params: Engines.normalizeParams('subtractive', { waveform: 'saw', cutoff: 800, filterEnv: 2, attack: 0.05 }), freq: 220, sampleRate: 48000 });
+  const block = new Float32Array(128 * 2);
+  sub.renderBlock(block, 128, 2);
+  assert.ok(sub.currentEnv > 0 && sub.currentEnv < 0.1, 'subtractive filter reads the shared per-sample envelope');
+});
+
+test('all presets are loudness-calibrated without clipping at C4', () => {
+  for (const inst of [...Engines.GM_INSTRUMENTS, ...Engines.CHINESE_INSTRUMENTS]) {
+    const out = renderVoice(inst.engine, inst.params, 261.6256, inst.engine === 'drum' ? 36 : 60, 1);
+    let peak = 0;
+    for (const v of out) peak = Math.max(peak, Math.abs(v));
+    assert.ok(peak <= 0.97, inst.name + ' calibrated peak too high: ' + peak.toFixed(3));
+    if (inst.engine !== 'drum') {
+      const level = rms(out);
+      assert.ok(level >= 0.045 && level <= 0.22, inst.name + ' calibrated RMS out of range: ' + level.toFixed(3));
+    }
+  }
 });
 
 test('song render is deterministic, mixes tracks/clips, respects mute/solo and never clips', () => {

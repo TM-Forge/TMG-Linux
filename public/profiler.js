@@ -125,7 +125,7 @@
 
   function renderGraph() {
     if (!canvasEl) return;
-    const ctx = canvasEl.getContext('2d');
+    const ctx = canvasEl.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
     const w = canvasEl.width;
     const h = canvasEl.height;

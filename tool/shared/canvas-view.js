@@ -4,7 +4,7 @@
 export class CanvasView {
   constructor(canvas, { getSize, onDraw, maxFitZoom = 1 } = {}) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    this.ctx = canvas.getContext('2d', { willReadFrequently: true });
     this.maxFitZoom = maxFitZoom;
     this.getSize = getSize;
     this.onDraw = onDraw;
