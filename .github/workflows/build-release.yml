@@ -54,6 +54,7 @@ jobs:
           fs.writeFileSync(path.join(project, '.tmeconfig'), JSON.stringify({
             native: { title: 'CI Win Game', studioName: 'Studio Name', appId: 'com.example.ciwingame', versionName: '1.0.0', versionCode: 1 },
           }));
+          fs.writeFileSync(path.join(project, 'icon.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAE0lEQVR4nGM4c+bMf3yYYWQoAAC3adjBU81U4QAAAABJRU5ErkJggg==', 'base64'));
           fs.writeFileSync(path.join(project, 'game.tsl'), [
             'function update(dt):',
             '  pass',
