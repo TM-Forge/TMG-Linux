@@ -121,6 +121,8 @@ test('exports a Windows game with renamed TMA .exe and Windows launch/install sc
   const bat = fs.readFileSync(path.join(result.directory, 'run.bat'), 'utf8');
   assert.match(bat, /launch\.ps1/);
   const ps1 = fs.readFileSync(path.join(result.directory, 'launch.ps1'), 'utf8');
+  assert.ok(ps1.includes('`r`n'), 'PowerShell HTTP headers use backtick CRLF escapes');
+  assert.equal(ps1.includes('\\r\\n'), false, 'PowerShell must not contain literal backslash-r escapes');
   assert.match(ps1, /--open-url/);
   assert.match(ps1, /--app-id/);
   assert.match(ps1, /--size/);

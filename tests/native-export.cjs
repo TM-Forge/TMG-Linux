@@ -445,6 +445,7 @@ test('Linux native export includes install.sh for Super menu desktop entry and i
     assert.match(desktop, /^\[Desktop Entry\]$/m);
     assert.match(desktop, /^Name=Native Demo$/m);
     assert.match(desktop, new RegExp('^Exec="' + installedExe.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"$', 'm'));
+    assert.equal(fs.readFileSync(installPath, 'utf8').includes('\r'), false, 'install.sh uses LF line endings');
     assert.match(desktop, /^Icon=com\.example\.nativedemo$/m);
     assert.match(desktop, /^Categories=Game;$/m);
     assert.match(desktop, /^StartupWMClass=com\.example\.nativedemo$/m);

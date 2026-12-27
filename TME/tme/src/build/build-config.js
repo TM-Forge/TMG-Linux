@@ -29,7 +29,7 @@ function createBuildFilter(projectDir, config = loadBuildConfig(projectDir)) {
     const relative = path.relative(root, filename).split(path.sep).join('/');
     if (!relative) return false;
     const parts = relative.split('/');
-    if (parts.some(part => part.startsWith('.') || part === 'node_modules' || part === 'dist')) return true;
+    if (parts.some(part => part.startsWith('.') || part === 'node_modules' || part === 'dist' || part === 'exports')) return true;
     if (parts[0] === 'TME' || parts[0] === 'TSL') return true;
     return config.exclude.some(entry => relative === entry || relative.startsWith(entry + '/'));
   };

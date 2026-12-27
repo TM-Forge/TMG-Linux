@@ -220,7 +220,7 @@ try {
         $body = [IO.File]::ReadAllBytes($target)
       }
       if ($null -eq $body) { $body = [byte[]]@() }
-      $head = "HTTP/1.1 $status\\r\\nContent-Type: $mime\\r\\nContent-Length: $($body.Length)\\r\\nCache-Control: no-cache\\r\\nConnection: close\\r\\n\\r\\n"
+      $head = "HTTP/1.1 $status\`r\`nContent-Type: $mime\`r\`nContent-Length: $($body.Length)\`r\`nCache-Control: no-cache\`r\`nConnection: close\`r\`n\`r\`n";
       $headBytes = [System.Text.Encoding]::ASCII.GetBytes($head)
       $stream.Write($headBytes, 0, $headBytes.Length)
       if ($body.Length -gt 0) { $stream.Write($body, 0, $body.Length) }

@@ -13,7 +13,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const { compactRuntime } = require('./compact-runtime');
 const { loadBuildConfig, createBuildFilter } = require('./build-config');
 const strict = require(path.join(__dirname, '..', '..', '..', '..', 'TSL', 'src', 'strict.js'));
@@ -267,8 +267,9 @@ function invokeTSL(projectDir, config = loadBuildConfig(projectDir)) {
     console.log(`Building ${relativePath} -> ${path.relative(projectDir, outputPath)}`);
 
     try {
-      execSync(
-        `node "${TSL_CLI}" build "${tslPath}" -o "${outputPath}"`,
+      execFileSync(
+        process.execPath,
+        [TSL_CLI, 'build', tslPath, '-o', outputPath],
         {
           stdio: 'inherit',
           cwd: TME_ROOT,

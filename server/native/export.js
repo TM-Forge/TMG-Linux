@@ -182,7 +182,7 @@ function buildLinuxInstallScript({ name, title, appId, execName, hasIcon, studio
     '@STUDIO_NAME@': shellQuote(studioName || DEFAULT_STUDIO_NAME),
   };
   for (const [token, value] of Object.entries(replacements)) script = script.split(token).join(value);
-  return script;
+  return script.replace(/\r\n/g, '\n');
 }
 
 const SETUP_MAGIC = Buffer.from('TMRSU001', 'ascii');
