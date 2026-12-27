@@ -2,6 +2,11 @@
 // Date: 2026-09-22 20:55 +0700
 
 (function() {
+  function tr(key, fallback, vars) {
+    const i18n = window.TmgI18n;
+    if (!i18n) return fallback;
+    return vars && i18n.format ? i18n.format(key, vars, fallback) : i18n.t(key, fallback);
+  }
   const explorerContent = document.getElementById('explorer-content');
   let currentProject = null;
   let contextMenu = null;
@@ -38,16 +43,16 @@
     // Multi-selection: only Delete is safe to run — Open/Rename act on a
     // single item and misbehave when several are selected.
     const menuItems = multi
-      ? [{ label: 'Delete ' + selectedPaths.size + ' items', action: () => deleteSelected() }]
+      ? [{ label: tr('explorer.deleteItems', 'Delete {count} items', { count: selectedPaths.size }), action: () => deleteSelected() }]
       : [
-          { label: 'Open', action: () => openItem(item) },
-          { label: 'Rename', action: () => renameItem(item) },
-          { label: 'Delete', action: () => deleteItem(item) }
+          { label: tr('explorer.open', 'Open'), action: () => openItem(item) },
+          { label: tr('explorer.rename', 'Rename'), action: () => renameItem(item) },
+          { label: tr('explorer.delete', 'Delete'), action: () => deleteItem(item) }
         ];
 
     if (!multi && item.type === 'folder') {
-      menuItems.push({ label: 'New File', action: () => showInlineInput('file', item.path) });
-      menuItems.push({ label: 'New Folder', action: () => showInlineInput('folder', item.path) });
+      menuItems.push({ label: tr('explorer.newFile', 'New File'), action: () => showInlineInput('file', item.path) });
+      menuItems.push({ label: tr('explorer.newFolder', 'New Folder'), action: () => showInlineInput('folder', item.path) });
     }
 
     menuItems.forEach(menuItem => {
@@ -337,7 +342,7 @@
     const roots = paths.filter(p => !paths.some(q => q !== p && p.indexOf(q + '/') === 0));
     const label = roots.length === 1 ? roots[0].split('/').pop() : roots.length + ' items';
 
-    window.showConfirm('Delete ' + label + '?').then(ok => {
+    window.showConfirm(tr('explorer.deleteConfirm', 'Delete {label}?', { label })).then(ok => {
       if (!ok) return;
 
       const parents = new Set();
@@ -772,7 +777,7 @@
     currentProject = null;
     selectedFolderPath = null;
     clearSelection();
-    explorerContent.innerHTML = '<div class="explorer-empty">No project opened</div>';
+    explorerContent.innerHTML = '<div class="explorer-empty">' + tr('explorer.empty', 'No project opened') + '</div>';
   }
 
   // Check for new/removed files in every loaded folder while a project is

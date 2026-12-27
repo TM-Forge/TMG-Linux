@@ -1,17 +1,23 @@
 // Owner: Time And Time Studio
 // Date: 2026-09-22 20:55 +0700
 
+function tr(key, fallback, vars) {
+  const i18n = window.TmgI18n;
+  if (!i18n) return fallback;
+  return vars && i18n.format ? i18n.format(key, vars, fallback) : i18n.t(key, fallback);
+}
+
 function showConfirm(message) {
   return new Promise(resolve => {
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
     overlay.innerHTML =
       '<div class="modal" style="max-width:400px;">' +
-        '<div class="modal-header"><span class="modal-title">Confirm</span></div>' +
+        '<div class="modal-header"><span class="modal-title">' + tr('dialog.confirm', 'Confirm') + '</span></div>' +
         '<div class="modal-body"><p style="color:var(--text-primary);font-size:13px;">' + message + '</p></div>' +
         '<div class="modal-footer">' +
-          '<button class="modal-btn modal-close-btn" id="confirm-no">Cancel</button>' +
-          '<button class="modal-btn primary" id="confirm-yes">OK</button>' +
+          '<button class="modal-btn modal-close-btn" id="confirm-no">' + tr('dialog.cancel', 'Cancel') + '</button>' +
+          '<button class="modal-btn primary" id="confirm-yes">' + tr('dialog.ok', 'OK') + '</button>' +
         '</div>' +
       '</div>';
     document.body.appendChild(overlay);
@@ -26,7 +32,12 @@ window.showConfirm = showConfirm;
 document.addEventListener('DOMContentLoaded', async () => {
   try { await window.TmgJsonState.ready; }
   catch (error) { showErrorOverlay('App State', 'Could not load app settings: ' + error.message); return; }
+  try { await window.TmgI18n?.ready; } catch (error) { /* keep English fallback */ }
   window.addEventListener('tmg-json-state-error', event => addOutput('Could not save app settings: ' + event.detail, 'stderr'));
+  window.addEventListener('tmg-language-change', () => {
+    if (window.TmgI18n) window.TmgI18n.apply(document);
+    updateStatusBarPath();
+  });
   window.saveUIState = saveUIState;
   initMenu();
   initResize();
@@ -126,7 +137,7 @@ function showAlertOverlay(title, message, hint) {
   desc.textContent = message;
 
   const btn = document.createElement('button');
-  btn.textContent = 'OK';
+  btn.textContent = tr('dialog.ok', 'OK');
   // Same look as the Open Project / New Project start-screen buttons
   btn.className = 'start-btn';
   btn.style.cssText = 'text-align:center;padding:8px 40px;width:auto;';
@@ -482,6 +493,9 @@ function handleMenuAction(action) {
     case 'project-settings':
       window.TmgProjectSettings.open();
       break;
+    case 'app-settings':
+      window.TmgSettings.open();
+      break;
     case 'github-push':
       showGithubDialog();
       break;
@@ -586,21 +600,21 @@ function showGithubDialog() {
   overlay.id = 'github-overlay';
   overlay.className = 'modal-overlay clear';
   overlay.innerHTML =
-    '<div class="modal github-modal" role="dialog" aria-modal="true" aria-label="Push to GitHub">' +
+    '<div class="modal github-modal" role="dialog" aria-modal="true" aria-label="' + tr('github.title', 'Push to GitHub') + '">' +
       '<div class="modal-header github-header">' +
-        '<button type="button" class="modal-btn github-back" id="github-back">&#8592; Back</button>' +
-        '<span class="modal-title">Push to GitHub</span>' +
+        '<button type="button" class="modal-btn github-back" id="github-back">&#8592; ' + tr('github.back', 'Back') + '</button>' +
+        '<span class="modal-title">' + tr('github.title', 'Push to GitHub') + '</span>' +
       '</div>' +
       '<div class="modal-body">' +
-        '<div class="github-field"><label for="github-url">Repository URL</label>' +
+        '<div class="github-field"><label for="github-url">' + tr('github.repo', 'Repository URL') + '</label>' +
           '<input id="github-url" class="find-input" type="text" spellcheck="false" autocomplete="off" placeholder="https://github.com/owner/repo"></div>' +
-        '<div class="github-field"><label for="github-key">Access Key</label>' +
+        '<div class="github-field"><label for="github-key">' + tr('github.token', 'Access Key') + '</label>' +
           '<input id="github-key" class="find-input" type="password" spellcheck="false" autocomplete="off" placeholder="ghp_… or github_pat_…"></div>' +
-        '<div class="github-field"><label for="github-commit">Commit message</label>' +
+        '<div class="github-field"><label for="github-commit">' + tr('github.commit', 'Commit message') + '</label>' +
           '<input id="github-commit" class="find-input" type="text" spellcheck="false" autocomplete="off" placeholder="Update from TMG"></div>' +
         '<div id="github-status" class="github-status" role="status"></div>' +
       '</div>' +
-      '<div class="modal-footer"><button type="button" class="modal-btn primary" id="github-push">Push</button></div>' +
+      '<div class="modal-footer"><button type="button" class="modal-btn primary" id="github-push">' + tr('github.push', 'Push') + '</button></div>' +
     '</div>';
   document.body.appendChild(overlay);
 
@@ -666,7 +680,7 @@ function showGithubDialog() {
     if (!/^file:/i.test(url) && !key) { setStatus('Enter the access key for this repository.', 'error'); keyInput.focus(); return; }
     pushing = true;
     syncControls();
-    pushBtn.textContent = 'Pushing…';
+    pushBtn.textContent = tr('github.pushing', 'Pushing…');
     setStatus('Pushing to GitHub…');
     try {
       const response = await fetch('/api/github/push', {
@@ -687,7 +701,7 @@ function showGithubDialog() {
       setStatus('Push failed: ' + error.message, 'error');
     } finally {
       pushing = false;
-      pushBtn.textContent = 'Push';
+      pushBtn.textContent = tr('github.push', 'Push');
       syncControls();
     }
   });
@@ -698,7 +712,7 @@ function showGithubDialog() {
 function showNewProjectModal() {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay clear';
-  overlay.innerHTML = '<div class="modal"><div class="modal-header"><span class="modal-title">New Project</span><button class="modal-close" aria-label="Close">&times;</button></div><div class="modal-body"><div style="margin-bottom:12px;"><label style="display:block;margin-bottom:4px;color:var(--text-secondary);font-size:12px;">Project Name</label><input type="text" id="new-project-name" class="find-input" autocomplete="off" style="width:100%;" placeholder="my-game"></div><div><label style="display:block;margin-bottom:4px;color:var(--text-secondary);font-size:12px;">Location</label><div style="display:flex;gap:6px;"><input type="text" id="new-project-path" class="find-input" autocomplete="off" style="flex:1;" placeholder="/path/to/parent-folder"><button class="modal-btn" id="browse-new-location" style="font-size:12px;">Browse</button></div></div></div><div class="modal-footer"><button class="modal-btn primary" id="new-project-create">Create</button></div></div>';
+  overlay.innerHTML = '<div class="modal"><div class="modal-header"><span class="modal-title">' + tr('dialog.newProject', 'New Project') + '</span><button class="modal-close" aria-label="' + tr('dialog.close', 'Close') + '">&times;</button></div><div class="modal-body"><div style="margin-bottom:12px;"><label style="display:block;margin-bottom:4px;color:var(--text-secondary);font-size:12px;">' + tr('dialog.projectName', 'Project Name') + '</label><input type="text" id="new-project-name" class="find-input" autocomplete="off" style="width:100%;" placeholder="' + tr('dialog.projectNamePlaceholder', 'my-game') + '"></div><div><label style="display:block;margin-bottom:4px;color:var(--text-secondary);font-size:12px;">' + tr('dialog.location', 'Location') + '</label><div style="display:flex;gap:6px;"><input type="text" id="new-project-path" class="find-input" autocomplete="off" style="flex:1;" placeholder="' + tr('dialog.locationPlaceholder', '/path/to/parent-folder') + '"><button class="modal-btn" id="browse-new-location" style="font-size:12px;">' + tr('dialog.browse', 'Browse') + '</button></div></div></div><div class="modal-footer"><button class="modal-btn primary" id="new-project-create">' + tr('dialog.create', 'Create') + '</button></div></div>';
   document.body.appendChild(overlay);
 
   // Close only via the header × — no Cancel button, no backdrop click
@@ -807,7 +821,7 @@ function showNewProjectModal() {
 function showFolderBrowser(targetInput) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay solid';
-  overlay.innerHTML = '<div class="modal" style="max-width:600px;"><div class="modal-header"><span class="modal-title">Select Folder</span><button class="modal-close" aria-label="Close">&times;</button></div><div class="modal-body"><div id="browse-current" style="font-family:\'JetBrains Mono\',monospace;font-size:12px;color:var(--accent);padding:6px;background:var(--bg-secondary);border:var(--pixel) solid var(--border-dark);margin-bottom:8px;word-break:break-all;"></div><button class="modal-btn" id="browse-up" style="font-size:12px;margin-bottom:8px;">Up</button><div id="browse-folders" style="max-height:300px;overflow:auto;border:var(--pixel) solid var(--border-dark);background:var(--bg-secondary);"></div></div><div class="modal-footer"><button class="modal-btn modal-close-btn">Cancel</button><button class="modal-btn primary" id="browse-select">Select This Folder</button></div></div>';
+  overlay.innerHTML = '<div class="modal" style="max-width:600px;"><div class="modal-header"><span class="modal-title">' + tr('dialog.selectFolder', 'Select Folder') + '</span><button class="modal-close" aria-label="' + tr('dialog.close', 'Close') + '">&times;</button></div><div class="modal-body"><div id="browse-current" style="font-family:\'JetBrains Mono\',monospace;font-size:12px;color:var(--accent);padding:6px;background:var(--bg-secondary);border:var(--pixel) solid var(--border-dark);margin-bottom:8px;word-break:break-all;"></div><button class="modal-btn" id="browse-up" style="font-size:12px;margin-bottom:8px;">' + tr('dialog.up', 'Up') + '</button><div id="browse-folders" style="max-height:300px;overflow:auto;border:var(--pixel) solid var(--border-dark);background:var(--bg-secondary);"></div></div><div class="modal-footer"><button class="modal-btn modal-close-btn">' + tr('dialog.cancel', 'Cancel') + '</button><button class="modal-btn primary" id="browse-select">' + tr('dialog.selectThisFolder', 'Select This Folder') + '</button></div></div>';
   document.body.appendChild(overlay);
 
   let currentPath = '';
@@ -831,7 +845,7 @@ function showFolderBrowser(targetInput) {
         const container = overlay.querySelector('#browse-folders');
         container.innerHTML = '';
         if (!data.folders || data.folders.length === 0) {
-          container.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:8px;">No subfolders.</div>';
+          container.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:8px;">' + tr('dialog.noSubfolders', 'No subfolders.') + '</div>';
         } else {
           data.folders.forEach(folder => {
             const item = document.createElement('div');
@@ -885,7 +899,7 @@ function showFolderBrowser(targetInput) {
 function openProjectDialog() {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay clear';
-  overlay.innerHTML = '<div class="modal"><div class="modal-header"><span class="modal-title">Open Project</span><button class="modal-close" aria-label="Close">&times;</button></div><div class="modal-body"><div><label style="display:block;margin-bottom:4px;color:var(--text-secondary);font-size:12px;">Project Path</label><div style="display:flex;gap:6px;"><input type="text" id="open-project-path" class="find-input" autocomplete="off" style="flex:1;" placeholder="/path/to/your-project"><button class="modal-btn" id="browse-project" style="font-size:12px;">Browse</button></div></div><div style="margin-top:12px;"><label style="display:block;margin-bottom:4px;color:var(--text-secondary);font-size:12px;">Recent Projects</label><div id="recent-projects-list" style="max-height:150px;overflow:auto;border:var(--pixel) solid var(--border-dark);background:var(--bg-secondary);padding:4px;"></div></div></div><div class="modal-footer"><button class="modal-btn primary" id="open-project-btn">Open</button></div></div>';
+  overlay.innerHTML = '<div class="modal"><div class="modal-header"><span class="modal-title">' + tr('dialog.openProject', 'Open Project') + '</span><button class="modal-close" aria-label="' + tr('dialog.close', 'Close') + '">&times;</button></div><div class="modal-body"><div><label style="display:block;margin-bottom:4px;color:var(--text-secondary);font-size:12px;">' + tr('dialog.projectPath', 'Project Path') + '</label><div style="display:flex;gap:6px;"><input type="text" id="open-project-path" class="find-input" autocomplete="off" style="flex:1;" placeholder="' + tr('dialog.projectPathPlaceholder', '/path/to/your-project') + '"><button class="modal-btn" id="browse-project" style="font-size:12px;">' + tr('dialog.browse', 'Browse') + '</button></div></div><div style="margin-top:12px;"><label style="display:block;margin-bottom:4px;color:var(--text-secondary);font-size:12px;">' + tr('dialog.recentProjects', 'Recent Projects') + '</label><div id="recent-projects-list" style="max-height:150px;overflow:auto;border:var(--pixel) solid var(--border-dark);background:var(--bg-secondary);padding:4px;"></div></div></div><div class="modal-footer"><button class="modal-btn primary" id="open-project-btn">' + tr('dialog.open', 'Open') + '</button></div></div>';
   document.body.appendChild(overlay);
 
   // Close only via the header × — no Cancel button, no backdrop click
@@ -904,7 +918,7 @@ function openProjectDialog() {
   function renderRecentRows() {
     recentList.innerHTML = '';
     if (recent.length === 0) {
-      recentList.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:4px;">No recent projects.</div>';
+      recentList.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:4px;">' + tr('dialog.noRecent', 'No recent projects.') + '</div>';
       return;
     }
     recent.forEach(p => {
@@ -917,7 +931,7 @@ function openProjectDialog() {
       del.type = 'button';
       del.className = 'recent-remove';
       del.innerHTML = '&times;';
-      del.title = 'Remove from Recent Projects';
+      del.title = tr('dialog.removeRecent', 'Remove from Recent Projects');
       del.setAttribute('aria-label', 'Remove from Recent Projects');
       del.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1536,14 +1550,14 @@ function killProcessById(id) {
 function showAboutModal() {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
-  overlay.innerHTML = '<div class="modal"><div class="modal-header"><span class="modal-title">About TMG</span><button class="modal-close" aria-label="Close">&times;</button></div><div class="modal-body"><h3 style="color:var(--accent);margin-bottom:8px;">TMG</h3><p style="color:var(--text-secondary);font-size:12px;">Version …</p><p style="color:var(--text-secondary);font-size:12px;margin-top:8px;">A web-based game editor for TSL + TME.</p></div><div class="modal-footer"><button class="modal-btn modal-close-btn">Close</button></div></div>';
+  overlay.innerHTML = '<div class="modal"><div class="modal-header"><span class="modal-title">' + tr('dialog.aboutTmg', 'About TMG') + '</span><button class="modal-close" aria-label="' + tr('dialog.close', 'Close') + '">&times;</button></div><div class="modal-body"><h3 style="color:var(--accent);margin-bottom:8px;">TMG</h3><p style="color:var(--text-secondary);font-size:12px;">' + tr('dialog.version', 'Version {version}', { version: '…' }) + '</p><p style="color:var(--text-secondary);font-size:12px;margin-top:8px;">' + tr('dialog.aboutDescription', 'A web-based game editor for TSL + TME.') + '</p></div><div class="modal-footer"><button class="modal-btn modal-close-btn">' + tr('dialog.close', 'Close') + '</button></div></div>';
   document.body.appendChild(overlay);
 
   const versionEl = overlay.querySelector('.modal-body p');
   fetch('/api/version')
     .then(r => r.json())
-    .then(j => { if (versionEl) versionEl.textContent = 'Version ' + (j.version || '0.0.0'); })
-    .catch(() => { if (versionEl) versionEl.textContent = 'Version unknown'; });
+    .then(j => { if (versionEl) versionEl.textContent = tr('dialog.version', 'Version {version}', { version: j.version || '0.0.0' }); })
+    .catch(() => { if (versionEl) versionEl.textContent = tr('dialog.versionUnknown', 'Version unknown'); });
 
   overlay.querySelector('.modal-close').addEventListener('click', () => overlay.remove());
   overlay.querySelector('.modal-close-btn').addEventListener('click', () => overlay.remove());
@@ -1651,7 +1665,7 @@ function updateFindCount() {
   const total = findState.matches.length;
   if (!findState.query || total === 0) { el.textContent = ''; return; }
   const cur = findState.index >= 0 ? findState.index + 1 : 0;
-  el.textContent = cur + ' of ' + total;
+  el.textContent = tr('find.of', '{current} of {total}', { current: cur, total });
 }
 
 function updateFindPosition(text, offset) {
@@ -1662,7 +1676,7 @@ function updateFindPosition(text, offset) {
   for (let i = 0; i < offset && i < text.length; i++) {
     if (text[i] === '\n') { line++; col = 1; } else { col++; }
   }
-  posEl.textContent = 'Ln ' + line + ', Col ' + col;
+  posEl.textContent = tr('find.lineCol', 'Ln {line}, Col {col}', { line, col });
 }
 
 function computeFindMatches(query) {
@@ -2123,8 +2137,8 @@ function updateStatusBarPath() {
   const el = document.getElementById('status-project-path');
   if (!el) return;
   const p = window.currentProjectPath || '';
-  el.textContent = p || 'No project';
-  el.title = p || 'No project';
+  el.textContent = p || tr('status.noProject', 'No project');
+  el.title = p || tr('status.noProject', 'No project');
 }
 
 // Custom hover tooltips: [data-tip] elements show an instant themed
@@ -2486,6 +2500,11 @@ function escapeHtml(s) {
 }
 
 function initDocsView() {
+  function tr(key, fallback, vars) {
+    const i18n = window.TmgI18n;
+    if (!i18n) return fallback;
+    return vars && i18n.format ? i18n.format(key, vars, fallback) : i18n.t(key, fallback);
+  }
   const docsView = document.getElementById('docs-view');
   const editorWrapper = document.getElementById('editor-wrapper');
   const editorPlaceholder = document.getElementById('editor-placeholder');
@@ -2678,7 +2697,7 @@ function initDocsView() {
     docsPages.forEach((entry, key) => { entry.element.hidden = key !== type; });
     docsView.querySelectorAll('.custom-dropdown-menu.open').forEach(menu => menu.classList.remove('open'));
     if (!page.loading) {
-      page.element.innerHTML = '<p class="docs-load-message">Loading...</p>';
+      page.element.innerHTML = '<p class="docs-load-message">' + tr('docs.loading', 'Loading...') + '</p>';
       page.loading = renderDocs(type, page.element).catch(() => {
         page.loading = null;
         if (page.element.isConnected) page.element.innerHTML = '<p class="docs-load-message docs-load-error">Failed to load docs. Click the tab to retry.</p>';
@@ -2741,7 +2760,7 @@ function initDocsView() {
         }
 
         let html = '<div class="docs-topic-bar">';
-        html += '<input type="text" id="api-search" class="api-search" placeholder="Search commands...">';
+        html += '<input type="text" id="api-search" class="api-search" placeholder="' + tr('docs.apiSearchPlaceholder', 'Search commands...') + '">';
         html += '<div class="api-filter">';
         html += '<button class="api-filter-btn active" data-filter="all">All</button>';
         html += '<button class="api-filter-btn" data-filter="tsl">TSL</button>';

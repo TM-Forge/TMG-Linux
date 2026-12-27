@@ -153,10 +153,11 @@ test('GM 1-120 and 11 Chinese instruments cover all eight engines', () => {
   assert.equal(Engines.presetForProgram(120).name, '120. Reverse Cymbal');
   assert.equal(Engines.CHINESE_INSTRUMENTS.length, 11);
   assert.equal(Engines.GM_NAMES.length, 120);
-  assert.equal(Engines.GM_INSTRUMENTS[0].name, '1. Acoustic Grand Piano (เปียโนอะคูสติกแกรนด์)');
-  assert.equal(Engines.GM_INSTRUMENTS.find(i=>i.id==='gm-119').name, '119. Synth Drum (ซินธ์กลอง)');
-  for (const inst of Engines.GM_INSTRUMENTS) {
-    assert.match(inst.name, /\([^)]*[\u0E00-\u0E7F][^)]*\)$/, inst.id + ' has Thai + English name: ' + inst.name);
+  assert.equal(Engines.GM_INSTRUMENTS[0].name, '1. Acoustic Grand Piano');
+  assert.equal(Engines.GM_INSTRUMENTS.find(i=>i.id==='gm-119').name, '119. Synth Drum');
+  assert.equal(Engines.CHINESE_INSTRUMENTS[0].name, 'Erhu');
+  for (const inst of [...Engines.GM_INSTRUMENTS, ...Engines.CHINESE_INSTRUMENTS]) {
+    assert.doesNotMatch(inst.name, /[\u0E00-\u0E7F]/, inst.id + ' name is English only: ' + inst.name);
   }
   assert.equal(Engines.GM_INSTRUMENTS.find(i=>i.id==='gm-119').engine, 'drum');
   assert.ok(!Engines.GM_INSTRUMENTS.some(i=>i.id==='gm-120'), 'main list is curated');

@@ -838,14 +838,14 @@ function renderSynthControls() {
 function renderPresetSelect() {
   const sel = $('presetSelect');
   sel.replaceChildren();
-  const gm = document.createElement('optgroup'); gm.label = 'Western instruments (เครื่องดนตรีสากล)';
+  const gm = document.createElement('optgroup'); gm.label = 'Western instruments';
   for (const inst of Engines.GM_INSTRUMENTS) {
     const opt = document.createElement('option');
     opt.value = inst.id; opt.textContent = inst.name;
     gm.appendChild(opt);
   }
   sel.appendChild(gm);
-  const cn = document.createElement('optgroup'); cn.label = 'Chinese instruments (เครื่องดนตรีจีน)';
+  const cn = document.createElement('optgroup'); cn.label = 'Chinese instruments';
   for (const inst of Engines.CHINESE_INSTRUMENTS) {
     const opt = document.createElement('option'); opt.value = inst.id; opt.textContent = inst.name;
     cn.appendChild(opt);
@@ -2170,10 +2170,17 @@ function enhanceSelect(select) {
     syncLabel();
     if (changed) select.dispatchEvent(new Event('change', { bubbles: true }));
   }
+  function scrollItemIntoList(item) {
+    if (!list || !item) return;
+    const lr = list.getBoundingClientRect();
+    const er = item.el.getBoundingClientRect();
+    if (er.top < lr.top) list.scrollTop -= lr.top - er.top;
+    else if (er.bottom > lr.bottom) list.scrollTop += er.bottom - lr.bottom;
+  }
   function paintFocus() {
     if (!list) return;
     items.forEach((item, i) => item.el.classList.toggle('focus', i === focusIndex));
-    if (items[focusIndex]) items[focusIndex].el.scrollIntoView({ block: 'nearest' });
+    scrollItemIntoList(items[focusIndex]);
   }
   function moveFocus(delta) {
     if (!items.length) return;
@@ -2202,7 +2209,14 @@ function enhanceSelect(select) {
     if (list && !list.contains(e.target) && !btn.contains(e.target)) close();
   }
   function onScroll(e) {
-    if (list && e.target instanceof Node && list.contains(e.target)) return;
+    if (!list) return;
+    // scrollIntoView() for the focused option can emit a document-level scroll;
+    // only an unrelated scrollable ancestor should dismiss the dropdown.
+    if (e.target === document || e.target === window || e.target === document.documentElement || e.target === document.body) return;
+    // The piano roll can emit delayed scroll events (auto-centering/playhead),
+    // which must not dismiss a dropdown opened after the scroll happened.
+    if (e.target && e.target.id === 'roll-wrap') return;
+    if (e.target instanceof Node && list.contains(e.target)) return;
     close();
   }
   function close() {
@@ -2225,7 +2239,7 @@ function enhanceSelect(select) {
     focusIndex = items.findIndex(item => item.opt === select.options[select.selectedIndex]);
     if (focusIndex < 0) focusIndex = items.findIndex(item => !item.opt.disabled);
     if (focusOption) paintFocus();
-    else if (items[focusIndex]) items[focusIndex].el.scrollIntoView({ block: 'nearest' });
+    else scrollItemIntoList(items[focusIndex]);
     btn.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', onOutside, true);
     window.addEventListener('resize', close);

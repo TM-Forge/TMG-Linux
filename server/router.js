@@ -18,6 +18,7 @@ const tslCompiler = require('./tsl-compiler');
 const tslSymbols = require('./tsl-symbols');
 const tmeApi = require('./tme-api');
 const { renderMarkdownDocument } = require('./markdown-docs');
+const languages = require('./languages');
 const tmeBuild = require('./build');
 const gameRunner = require('./game-runner');
 const gameExport = require('./game-export');
@@ -390,6 +391,27 @@ route('POST','/api/state',async(req,res)=>{
 });
 
 // API Routes
+route('GET', '/api/languages', (req, res) => {
+  try {
+    const list = languages.listLanguages();
+    const fallback = list.some(lang => lang.code === 'en') ? 'en' : (list[0]?.code || 'en');
+    sendJson(res, 200, { default: fallback, languages: list });
+  } catch (e) {
+    sendError(res, 500, e.message);
+  }
+});
+
+route('GET', '/api/language/:code', (req, res) => {
+  try {
+    const data = languages.getLanguage(req.params.code);
+    if (!data) return sendError(res, 404, 'Language not found');
+    res.setHeader('Cache-Control', 'no-store');
+    sendJson(res, 200, data);
+  } catch (e) {
+    sendError(res, 500, e.message);
+  }
+});
+
 route('GET', '/api/version', (req, res) => {
   try {
     const version = fs.readFileSync(path.join(__dirname, '..', 'APP_VERSION'), 'utf8').trim();

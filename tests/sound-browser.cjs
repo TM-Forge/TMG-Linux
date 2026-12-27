@@ -98,8 +98,9 @@ writeBlock();
     // Open the custom preset dropdown and choose an option by clicking it.
     await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="presetSelect"]').click()`);
     await page.waitFor(`document.querySelector('.cselect-list') && document.querySelectorAll('.cselect-list .cselect-opt').length===45`);
-    assert.equal(await page.evaluate(`document.querySelector('.cselect-list .cselect-group').textContent`), 'Western instruments (เครื่องดนตรีสากล)');
-    assert.match(await page.evaluate(`document.querySelector('.cselect-list .cselect-opt').textContent`), /Acoustic Grand Piano \(เปียโน/);
+    assert.equal(await page.evaluate(`document.querySelector('.cselect-list .cselect-group').textContent`), 'Western instruments');
+    assert.match(await page.evaluate(`document.querySelector('.cselect-list .cselect-opt').textContent`), /^1\. Acoustic Grand Piano$/);
+    assert.equal(await page.evaluate(`/[\u0E00-\u0E7F]/.test(Array.from(document.querySelectorAll('#presetSelect option')).map(o=>o.textContent).join('|'))`), false, 'instrument names in the UI are English only');
     await page.evaluate(`Array.from(document.querySelectorAll('.cselect-list .cselect-opt')).find(el=>el.textContent.startsWith('Erhu')).click()`);
     await page.waitFor(`document.getElementById('presetSelect').value==='erhu'`);
     assert.equal(await page.evaluate(`window.TmgSoundApp.currentInstrumentParams().engine`), 'bowed');

@@ -59,6 +59,12 @@ workflow ของ GitHub Actions จะติดตั้ง Node.js ดึง 
 | `TMG_PORT` | `8652` | พอร์ต HTTP ของเซิร์ฟเวอร์ TMG |
 | `TMG_HOME` | `~/.tmg-studio` | ตำแหน่งเก็บข้อมูล TMG |
 
+## ภาษา (Language)
+
+- ค่าเริ่มต้นของหน้าแอปเป็นภาษาอังกฤษจาก `public/lang/tmg.en`
+- เปลี่ยนภาษาได้ที่ **File → TMG Settings… → Display language**
+- ไฟล์ภาษาใช้ชื่อ `public/lang/tmg.<code>` (เช่น `tmg.en`, `tmg.th`, `tmg.ja`) ระบบตรวจไฟล์ในโฟลเดอร์ `public/lang` อัตโนมัติและเพิ่มเข้าเมนูให้ทันทีโดยไม่ต้องแก้โค้ดหรือรีสตาร์ต
+
 ## เอกสารเพิ่มเติม
 
 - [Sound Tool](docs/SOUND_TOOL.md) — คู่มือการใช้งาน โครงหน้าจอ การแนบเสียงกับโน้ต trim/fade และสถาปัตยกรรม

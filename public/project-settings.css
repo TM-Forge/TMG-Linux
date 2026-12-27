@@ -17,3 +17,6 @@
 .project-settings-hint{font-size:11px;line-height:1.5;color:var(--text-muted);margin-top:4px}
 .project-settings-status{font-size:11px;min-height:18px;margin-top:10px;color:var(--text-secondary);white-space:pre-wrap}
 .project-settings-status.error{color:var(--error)}
+.app-settings-modal{width:480px}
+.app-settings-modal .tmg-language-select{box-sizing:border-box;width:100%;padding:7px 9px;background:var(--bg-input);color:var(--text-primary);font:12px 'Kanit',sans-serif;border:1px solid var(--border-dark)}
+.app-settings-modal .tmg-language-select:focus{outline:none;border-color:var(--accent)}

@@ -1,21 +1,21 @@
-# แผนและสรุประบบ Hit-Test (เมาส์/นิ้ว) และระบบเช็คการชน (Collision)
+# Input Hit-Test and Collision Plan
 
-สถานะ: **implement แล้วใน TME runtime + TSL strict compiler** (อัปเดตล่าสุด: เพิ่ม `hitbox` / `checkhit`, ตรวจชนิดข้อมูลและขนาดกล่องตอน compile, และตรวจสอบการคืนทรัพยากร/หน่วยความจำ)
+Status: **implemented in the TME runtime + TSL strict compiler** (latest update: `hitbox` and `checkhit` only — no extra input APIs).
 
-## 1. API ที่ใช้งานได้จริง
+## 1. Implemented APIs
 
-ทั้งสองฟังก์ชันเป็น engine API ของ TME ใช้ได้ใน TSL และใน JavaScript ของเกม (ผ่าน `window.hitbox`, `window.checkhit`) ทั้ง WebGL และ WebGPU และคืนค่าเป็น **boolean `true` / `false`** เท่านั้น
+Both functions are TME engine APIs usable from TSL and from game JavaScript (`window.hitbox`, `window.checkhit`) on both WebGL and WebGPU. They return **boolean `true` / `false`** only.
 
-### 1.1 `hitbox(x, y, boxX, boxY, boxWidth, boxHeight)` — เช็คตำแหน่งนิ้ว/เมาส์ในกล่อง
+### 1.1 `hitbox(x, y, boxX, boxY, boxWidth, boxHeight)` — finger/mouse inside a box
 
-ใช้ตรวจว่า ตำแหน่งตัวชี้ (`x`, `y`) อยู่ในกล่อง (`boxX`, `boxY`, `boxWidth`, `boxHeight`) หรือไม่
+Checks whether pointer/finger position `(x, y)` is inside the box `(boxX, boxY, boxWidth, boxHeight)`.
 
-- คืน `true` เมื่อ `boxX <= x < boxX + boxWidth` และ `boxY <= y < boxY + boxHeight`
-- ใช้ขอบแบบ **half-open** `[x, x+w)` / `[y, y+h)` เพื่อไม่ให้จุดขอบขวา/ล่างถูกนับซ้ำสองกล่อง
-- คืน `false` ถ้าค่าใดไม่ใช่ number / `NaN` / `Infinity`
-- คืน `false` ถ้า `boxWidth <= 0` หรือ `boxHeight <= 0`
-- ใช้กับเมาส์: `hitbox(mouse.x, mouse.y, bx, by, bw, bh)`
-- ใช้กับนิ้ว: `hitbox(touch.x(id), touch.y(id), bx, by, bw, bh)`
+- Returns `true` when `boxX <= x < boxX + boxWidth` and `boxY <= y < boxY + boxHeight`
+- Half-open bounds `[x, x+w)` / `[y, y+h)` so the right/bottom edge is not double-counted
+- Returns `false` for non-number, `NaN` or `Infinity` inputs
+- Returns `false` when `boxWidth <= 0` or `boxHeight <= 0`
+- Mouse: `hitbox(mouse.x, mouse.y, bx, by, bw, bh)`
+- Touch: `hitbox(touch.x(id), touch.y(id), bx, by, bw, bh)`
 
 ```tsl
 if hitbox(mouse.x, mouse.y, 100, 100, 120, 50):
@@ -25,14 +25,14 @@ if touch.down(0) and hitbox(touch.x(0), touch.y(0), 100, 100, 120, 50):
   startGame()
 ```
 
-### 1.2 `checkhit(ax, ay, aw, ah, bx, by, bw, bh)` — เช็คการชนของสองกล่อง
+### 1.2 `checkhit(ax, ay, aw, ah, bx, by, bw, bh)` — box collision
 
-กำหนดตำแหน่ง (`x`, `y`) และขนาด (`width`, `height`) ของกล่อง A และ B แล้วคืนว่า **ชนกันหรือไม่**
+Takes position (`x`, `y`) and size (`width`, `height`) for box A and box B and returns whether they overlap.
 
-- คืน `true` เมื่อกล่องทับกันแบบ AABB: `ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by`
-- ขอบที่แตะกันพอดี (`ax + aw === bx` หรือ `ay + ah === by`) ถือว่า **ไม่ชน** (`false`)
-- คืน `false` ถ้าค่าใดไม่ finite หรือขนาด `<= 0`
-- ไม่มีการสร้าง object ต่อการเรียก (pure arithmetic, ไม่มี memory leak)
+- AABB overlap: `ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by`
+- Touching edges (`ax + aw === bx` or `ay + ah === by`) are **not** a collision (`false`)
+- Returns `false` for non-finite values or sizes `<= 0`
+- Pure arithmetic with no object allocation per call (no memory leak)
 
 ```tsl
 set hit = checkhit(playerX, playerY, 50, 50, enemyX, enemyY, 40, 40)
@@ -40,59 +40,50 @@ if hit:
   print("collision!")
 ```
 
-## 2. Runtime ที่รองรับ
+## 2. Runtime support
 
-| ไฟล์ | สิ่งที่เพิ่ม |
+| File | Change |
 |---|---|
-| `TME/tme/src/temf/runtime-webgl.js` | `hitbox()`, `checkhit()` และ export เป็น `window.hitbox`, `window.checkhit` |
-| `TME/tme/src/temf/runtime-webgpu.js` | เหมือนกันทุกฟังก์ชันสำหรับ backend WebGPU |
-| `TME/tme/src/build/compact-runtime.js` | build ของเกมคัดลอก/บีบอัด runtime ทั้งสองไฟล์ จึงมี API ติดไปกับ `dist/temf-*.js` อัตโนมัติ |
-| `TME/api.json`, `api.json` | เพิ่มรายการ API พร้อมพารามิเตอร์/returnDesc สำหรับ API Docs, autocomplete, signature help และ hover |
-| `public/docs/tme.json`, `TSL/SPEC.md` | เอกสาร TME และสเปก TSL ระบุ API ใหม่ |
+| `TME/tme/src/temf/runtime-webgl.js` | `hitbox()`, `checkhit()` and `window.hitbox`, `window.checkhit` exports |
+| `TME/tme/src/temf/runtime-webgpu.js` | Same functions for the WebGPU backend |
+| `TME/tme/src/build/compact-runtime.js` | Game builds copy/compact both runtime files, so the APIs ship in `dist/temf-*.js` automatically |
+| `TME/api.json`, `api.json` | API entries with parameters/return descriptions for API Docs, autocomplete, signature help and hover |
+| `public/docs/tme.json`, `TSL/SPEC.md` | TME docs and TSL specification document both APIs |
 
-## 3. Compiler ที่เข้มงวด (TSL strict)
+## 3. Strict compiler checks (TSL)
 
-`TSL/src/strict.js` ตรวจสิ่งต่อไปนี้ตั้งแต่ compile/ diagnóstico (ทั้ง CLI, `tme build`, `/api/tsl/diagnose` และ editor diagnostics ใช้ strict validator):
+`TSL/src/strict.js` is shared by the CLI, `tme build`, `/api/tsl/diagnose` and editor diagnostics:
 
-- ลงทะเบียน `hitbox` (6 อาร์กิวเมนต์) และ `checkhit` (8 อาร์กิวเมนต์) ใน `ENGINE_SIGNATURES`
-- เรียกจำนวนอาร์กิวเมนต์ผิด → error `TSL220`
-- ส่งค่าที่ไม่ใช่ number เช่น string / boolean / array / object ให้อาร์กิวเมนต์ของ `hitbox` / `checkhit` → error `TSL243`
-- กำหนดความกว้าง/ความสูงกล่องเป็นค่าคงที่ `<= 0` → error `TSL244`
-- พิมพ์ชื่อฟังก์ชันผิด (เช่น `hitTset`) → error `Undefined function` (`TSL221`)
-- เรียก engine API ภายใน `createThread` handler → error `TSL238`
-- ตั้งชื่อตัวแปร/ฟังก์ชันซ้ำกับ `hitbox` / `checkhit` → error ชื่อสงวน (`TSL210`)
-- ชนิดข้อมูลของ expression ถูกอนุมานเพิ่มขึ้น (comparison/logical เป็น boolean, arithmetic ของ number เป็น number) เพื่อให้ strict ตรวจต่อได้แม่นขึ้น โดยไม่เปลี่ยน JavaScript ที่ generate สำหรับโค้ดที่ถูกต้อง
+- Registers `hitbox` (6 arguments) and `checkhit` (8 arguments) in `ENGINE_SIGNATURES`
+- Wrong argument count → error `TSL220`
+- Non-number arguments (string / boolean / array / object) for `hitbox` / `checkhit` → error `TSL243`
+- Constant box width/height `<= 0` → error `TSL244`
+- Misspelled function names (for example `hitbxo`) → `Undefined function` (`TSL221`)
+- Calling engine APIs inside a `createThread` handler → error `TSL238`
+- Declaring variables/functions named `hitbox` or `checkhit` → reserved name error (`TSL210`)
+- Expression type inference was extended (comparisons/logical → boolean, number arithmetic → number) without changing generated JavaScript for valid programs
 
-## 4. การคืนหน่วยความจำ / ทรัพยากรหลังเลิกใช้
-
-ตรวจและเพิ่มการคืนทรัพยากรในจุดที่เกี่ยวข้องทั้งหมด:
+## 4. Memory / resource cleanup checks
 
 - **TME runtime audio cache (`runtime-webgl.js` / `runtime-webgpu.js`)**
-  - SFX แต่ละครั้งจอง cache reference และคืนเมื่อ source จบ (`onended`) หรือถูก `audio.stop()` / เปลี่ยน scene
-  - BGM หยุด/เปลี่ยนเพลง/`unload()` จะคืน reference เดิมและ disconnect source
-  - `_releaseAudioIfUnused()` ลบทั้ง `_audioCache` และ `_audioUsage` เมื่อไม่มีใครใช้แล้ว (เดิมไม่ถูกเรียกทำให้ buffer ค้างในหน่วยความจำ)
-  - `preload()` ไม่สร้าง texture/โหลด audio ซ้ำถ้ามีอยู่แล้ว
-  - `unload()` ลบ texture/image/bind group/pending draw และคืน audio cache reference ครบ
+  - Each SFX acquires a cache reference and releases it on `onended` or `audio.stop()` / scene changes
+  - BGM stop / track change / `unload()` releases the previous reference and disconnects the source
+  - `_releaseAudioIfUnused()` deletes both `_audioCache` and `_audioUsage` when unused
+  - `preload()` skips duplicate texture/audio loads
+  - `unload()` removes textures/images/bind groups/pending draws and releases audio cache references
 - **TSL thread runtime (`TSL/src/generator.js`)**
-  - `stopThread()` เคลียร์ `onmessage`, `pending` callbacks, `terminate()` worker และ `URL.revokeObjectURL()`
-  - เพิ่ม `pagehide` cleanup เพื่อ terminate worker และคืน object URL ทั้งหมดเมื่อออกจากหน้า
+  - `stopThread()` clears `onmessage` and pending callbacks, terminates the worker and revokes its object URL
+  - `pagehide` cleanup terminates workers and revokes URLs when leaving the page
 - **Sound Tool (`tool/sound/app.js`)**
-  - ลบคลิป → `clipSamples` map ถูกลบด้วย (ไม่ค้าง raw audio ใน memory)
-  - โหลด session ใหม่ล้าง `clipSamples` ก่อนโหลดชุดใหม่
-  - `stopClipPreview()` / `stopNoteClipPreview()` / `panicAll()` / `beforeunload` หยุด source และ disconnect audio nodes
-  - custom scrollbar ลบ pointer listeners และ pointer capture เมื่อ drag จบ/blur
-- **TME runtime** ฟังก์ชัน `hitbox` / `checkhit` ไม่ allocate object ต่อการเรียก
+  - Deleting a clip removes its raw sample entry from `clipSamples`
+  - Loading a session clears old `clipSamples` before loading the new set
+  - `stopClipPreview()` / `stopNoteClipPreview()` / `panicAll()` / `beforeunload` stop and disconnect audio nodes
+  - Custom scrollbar removes pointer listeners and pointer capture after drag/blur
+- **`hitbox` / `checkhit`** allocate no objects per call
 
-## 5. สิ่งที่ทดสอบแล้ว
+## 5. Test coverage
 
-- `TME/tests/browser-smoke.cjs`: รันทั้ง WebGL และ WebGPU ตรวจผล `hitbox` (ในกล่อง, ขอบขวา/ล่าง false, ขนาด 0 false, ค่าผิด false) และ `checkhit` (ทับ=true, แตะขอบ=false, ขนาด 0=false, ค่าผิด=false)
-- `TSL/tests/strict/strict.test.js`: valid/invalid calls, wrong arg count, wrong types, zero box size, typo detection, handler restriction
+- `TME/tests/browser-smoke.cjs`: runs on WebGL and WebGPU; checks `hitbox` (inside, right/bottom edge false, zero size false, invalid false) and `checkhit` (overlap true, touching edge false, zero size false, invalid false)
+- `TSL/tests/strict/strict.test.js`: valid/invalid calls, wrong argument count, wrong types, zero box size, typo detection, handler restriction
 - `tests/sound-browser.cjs`: custom scrollbar drag, clip memory cleanup, preview node cleanup
-- `tests/docs-browser.cjs`: เปิด docs Sound Tool ในแท็บ docs (Input plan ไม่ได้อยู่ใน View menu; เอกสาร API อยู่ใน TME Docs และ API Docs)
-
-## 6. งานต่อยอด (ยังไม่ทำ)
-
-- `hitSlop` / `minTouchSize` 44px สำหรับ touch ใน runtime (ปัจจุบันผู้เรียกขยายกล่องเองได้)
-- ตรวจ rotation/scale ของกล่อง (AABB ปัจจุบันเป็น axis-aligned)
-- ใช้ helper กลางร่วมกันระหว่าง `tool/shared` และ runtime ผ่าน build script
-- ตรวจ type ของ engine API อื่น ๆ ให้ครบทุกตัว (ทำแล้วเฉพาะ `hitbox`/`checkhit` และ equality)
+- `tests/docs-browser.cjs`: Sound Tool docs open in a docs tab (the Input plan is intentionally not in the View menu)
