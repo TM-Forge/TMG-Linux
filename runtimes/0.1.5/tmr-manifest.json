@@ -1,0 +1,25 @@
+{
+  "name": "TMR",
+  "version": "0.1.5",
+  "format_ver": 1,
+  "api_ver": 1,
+  "license": "GPL-3.0-or-later",
+  "assets": {
+    "tmr-linux": {
+      "sha256": "f45ab8f3ee00cc79322fd46af3d29082165cdb416e691e632d7ddf408ea96d4a",
+      "size": 158200
+    },
+    "tmr-windows.exe": {
+      "sha256": "e5ed368924d14a54758827b807204e8212714fcd3244cb81bf6043272753eba4",
+      "size": 363520
+    },
+    "tmr-windows-setup.exe": {
+      "sha256": "9b186c08467a9963f51e712e7335d6ba9d4f4659ce6524a7f226ae2e22e7ab00",
+      "size": 200192
+    },
+    "tmr-android-template.apk": {
+      "sha256": "e92110e7e79cf72dbbaa8d2222065c6b957e811b71783dab96915118a22c4cda",
+      "size": 320644
+    }
+  }
+}

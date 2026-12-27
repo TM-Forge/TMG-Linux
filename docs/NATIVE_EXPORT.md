@@ -53,9 +53,12 @@ Outputs go to separate folders so the TMA exports (`exports/<name>-linux`,
   `~/.local/share/icons/hicolor/256x256/apps/`) so it appears in the Super /
   application menu; `icon.png` is included when an app icon is configured
 - `exports/<name>-windows-native/<name>.exe` — runnable single PE executable
-- `exports/<name>-windows-native/<name>-setup.exe` — setup installer (installs
-  to `%USERPROFILE%\<Studio Name>\<name>` and creates Desktop + Start Menu
-  shortcuts; supports `/S [/no-shortcuts]`)
+- `exports/<name>-windows-native/<name>-setup.exe` — modern setup installer
+  with embedded game icon, title/version header, folder picker, Desktop /
+  Start Menu shortcut options, progress bar, completion screen with
+  Launch/Open Folder buttons and Finish (`installs to
+  %USERPROFILE%\<Studio Name>\<name>`; supports `/S [/no-shortcuts] [/D=<dir>]`
+  for automated tests)
 - `exports/<name>-android-native/<name>.apk` — signed APK
 
 The existing TMA Windows/Linux exports and Export HTML remain available.

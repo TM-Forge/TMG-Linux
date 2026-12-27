@@ -116,6 +116,7 @@ const ENGINE_NAMESPACES = {
     x: 'property', y: 'property'
   },
   touch: {
+    exists: { min: 1, max: 1, special: 'touchId' },
     down: { min: 1, max: 1, special: 'touchId' },
     x: { min: 1, max: 1, special: 'touchId' },
     y: { min: 1, max: 1, special: 'touchId' }

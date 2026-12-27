@@ -7,8 +7,13 @@ cd "$ROOT"
 BROWSER="${TMG_CHROMIUM:-/usr/bin/brave-origin-stable}"
 export TMG_CHROMIUM="${TMG_CHROMIUM:-$BROWSER}"
 export TME_CHROMIUM="${TME_CHROMIUM:-$BROWSER}"
-if [[ -z "${TMR_RUNTIME_DIR:-}" && -d "/home/timeandtimestudio/TM-Forge/tmg/runtimes/0.1.4" ]]; then
-  export TMR_RUNTIME_DIR="/home/timeandtimestudio/TM-Forge/tmg/runtimes/0.1.4"
+if [[ -z "${TMR_RUNTIME_DIR:-}" ]]; then
+  _TMR_VER="$(tr -d '[:space:]' < "$ROOT/RUNTIME_VERSION" 2>/dev/null || true)"
+  if [[ -n "$_TMR_VER" && -d "/home/timeandtimestudio/TM-Forge/tmg/runtimes/$_TMR_VER" ]]; then
+    export TMR_RUNTIME_DIR="/home/timeandtimestudio/TM-Forge/tmg/runtimes/$_TMR_VER"
+  elif [[ -n "$_TMR_VER" && -d "$ROOT/runtimes/$_TMR_VER" ]]; then
+    export TMR_RUNTIME_DIR="$ROOT/runtimes/$_TMR_VER"
+  fi
 fi
 # Optional dev-only tmr-vm runner (built from ../TMG-Runtime via `./build.sh vm`).
 if [[ -z "${TMR_VM_BIN:-}" && -x "$ROOT/../TMG-Runtime/build/tmr-vm" ]]; then

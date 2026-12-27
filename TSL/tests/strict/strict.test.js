@@ -152,7 +152,7 @@ expectError('rejects mouse.down negative constant', 'if mouse.down(-1):\n  pass\
 expectValid('accepts mouse.down 0-2', 'mouse.down(0)\nmouse.down(1)\nmouse.down(2)\n');
 expectError('rejects touch id out of range', 'touch.down(4)\n', /touch finger id must be between 0 and 3/);
 expectError('rejects touch.x out of range', 'touch.x(5)\n', /touch finger id must be between 0 and 3/);
-expectValid('accepts touch ids 0-3', 'touch.down(0)\ntouch.x(1)\ntouch.y(2)\ntouch.down(3)\n');
+expectValid('accepts touch ids 0-3', 'touch.down(0)\ntouch.x(1)\ntouch.y(2)\ntouch.down(3)\ntouch.exists(0)\n');
 expectValid('accepts hitbox and checkhit with numbers', 'if hitbox(mouse.x, mouse.y, 10, 20, 100, 50):\n  print("hit")\nif checkhit(0, 0, 10, 10, 9, 9, 10, 10):\n  print("collide")\n');
 expectError('rejects hitbox wrong arg count', 'hitbox(1, 2, 3, 4, 5)\n', /hitbox\(\) expects 6 arguments/);
 expectError('rejects checkhit wrong arg count', 'checkhit(1, 2, 3, 4, 5, 6, 7)\n', /checkhit\(\) expects 8 arguments/);

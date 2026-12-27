@@ -121,6 +121,8 @@ const ENGINE = {
   TOUCH_DOWN: 21,
   TOUCH_X: 22,
   TOUCH_Y: 23,
+  HITBOX: 24,
+  CHECKHIT: 25,
 };
 
 const ENGINE_PROP = {
@@ -1034,7 +1036,7 @@ function isEngineNamespaceName(name) {
 const ENGINE_IDENTIFIERS = new Set([
   'rect', 'image', 'getCanvasSize', 'key', 'text', 'textWidth', 'setGame', 'fps',
   'requestFullscreen', 'exitFullscreen', 'setFullscreenCallback', 'hasTabSwitched',
-  'preload', 'checkpreload', 'preloadfailed', 'unload', 'audio', 'mouse', 'touch',
+  'preload', 'checkpreload', 'preloadfailed', 'unload', 'hitbox', 'checkhit', 'audio', 'mouse', 'touch',
 ]);
 const BUILTIN_IDENTIFIERS = new Set(['print', 'wait', 'createThread', 'send', 'listThreads', 'stopThread', 'daw']);
 
@@ -1077,6 +1079,8 @@ const ENGINE_CALLS = {
   checkpreload: ENGINE.CHECKPRELOAD,
   preloadfailed: ENGINE.PRELOADFAILED,
   unload: ENGINE.UNLOAD,
+  hitbox: ENGINE.HITBOX,
+  checkhit: ENGINE.CHECKHIT,
 };
 
 const ENGINE_METHOD_CALLS = {
@@ -1087,7 +1091,7 @@ const ENGINE_METHOD_CALLS = {
     resume: ENGINE.AUDIO_RESUME,
   },
   mouse: { down: ENGINE.MOUSE_DOWN },
-  touch: { down: ENGINE.TOUCH_DOWN, x: ENGINE.TOUCH_X, y: ENGINE.TOUCH_Y },
+  touch: { exists: ENGINE.TOUCH_DOWN, down: ENGINE.TOUCH_DOWN, x: ENGINE.TOUCH_X, y: ENGINE.TOUCH_Y },
 };
 
 // ---------------------------------------------------------------------------

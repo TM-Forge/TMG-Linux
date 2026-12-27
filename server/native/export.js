@@ -208,6 +208,7 @@ function buildWindowsSetupExe({ stub, gameExe, config, name, fileName, iconBuffe
     'title=' + sanitize(config.title || name),
     'exeName=' + sanitize(fileName),
     'appId=' + sanitize(config.appId || ''),
+    'versionName=' + sanitize(config.versionName || '1.0.0'),
     '',
   ].join('\n');
   const configBuf = Buffer.from(configText, 'utf8');

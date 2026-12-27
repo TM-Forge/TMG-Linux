@@ -482,6 +482,7 @@ test('Windows native export writes runnable exe and setup exe installing under S
     assert.match(parsed.config, /^title=Win Setup Game$/m);
     assert.match(parsed.config, new RegExp('^exeName=' + win.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\.exe$', 'm'));
     assert.match(parsed.config, /^appId=com\.example\.winsetup$/m);
+  assert.match(parsed.config, /^versionName=1\.0\.0$/m);
     assert.ok(parsed.buf.includes(Buffer.from('.rsrc', 'ascii')), 'setup exe has PE resources');
     assert.ok(parsed.buf.includes(Buffer.from('Win Setup Game Setup', 'utf16le')));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(runtimeDir, { recursive: true, force: true }); }
