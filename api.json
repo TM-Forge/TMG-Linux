@@ -162,6 +162,106 @@
       "parameters": []
     },
     {
+      "name": "hitTest",
+      "signature": "hitTest(x, y, boxX, boxY, boxWidth, boxHeight)",
+      "description": "Check whether a finger/mouse position (x, y) is inside a box. Uses half-open bounds [x, x+width) x [y, y+height), so touching the right/bottom edge is false. Returns false for non-finite values or non-positive box size.",
+      "returnDesc": "boolean — true when the point is inside the box, otherwise false",
+      "parameters": [
+        {
+          "name": "x",
+          "type": "number",
+          "required": true,
+          "description": "Pointer/finger X coordinate"
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "required": true,
+          "description": "Pointer/finger Y coordinate"
+        },
+        {
+          "name": "boxX",
+          "type": "number",
+          "required": true,
+          "description": "Box left X coordinate"
+        },
+        {
+          "name": "boxY",
+          "type": "number",
+          "required": true,
+          "description": "Box top Y coordinate"
+        },
+        {
+          "name": "boxWidth",
+          "type": "number",
+          "required": true,
+          "description": "Box width (must be > 0)"
+        },
+        {
+          "name": "boxHeight",
+          "type": "number",
+          "required": true,
+          "description": "Box height (must be > 0)"
+        }
+      ]
+    },
+    {
+      "name": "checkCollision",
+      "signature": "checkCollision(ax, ay, aw, ah, bx, by, bw, bh)",
+      "description": "Check AABB collision between two boxes. Edges that only touch (ax + aw === bx or ay + ah === by) are not a collision. Returns false for non-finite values or non-positive sizes.",
+      "returnDesc": "boolean — true when the two boxes overlap, otherwise false",
+      "parameters": [
+        {
+          "name": "ax",
+          "type": "number",
+          "required": true,
+          "description": "Box A left X coordinate"
+        },
+        {
+          "name": "ay",
+          "type": "number",
+          "required": true,
+          "description": "Box A top Y coordinate"
+        },
+        {
+          "name": "aw",
+          "type": "number",
+          "required": true,
+          "description": "Box A width (must be > 0)"
+        },
+        {
+          "name": "ah",
+          "type": "number",
+          "required": true,
+          "description": "Box A height (must be > 0)"
+        },
+        {
+          "name": "bx",
+          "type": "number",
+          "required": true,
+          "description": "Box B left X coordinate"
+        },
+        {
+          "name": "by",
+          "type": "number",
+          "required": true,
+          "description": "Box B top Y coordinate"
+        },
+        {
+          "name": "bw",
+          "type": "number",
+          "required": true,
+          "description": "Box B width (must be > 0)"
+        },
+        {
+          "name": "bh",
+          "type": "number",
+          "required": true,
+          "description": "Box B height (must be > 0)"
+        }
+      ]
+    },
+    {
       "name": "audio",
       "signature": "audio",
       "description": "Audio controller",

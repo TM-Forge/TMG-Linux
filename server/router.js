@@ -17,6 +17,7 @@ const jsonState = require('./json-state');
 const tslCompiler = require('./tsl-compiler');
 const tslSymbols = require('./tsl-symbols');
 const tmeApi = require('./tme-api');
+const { renderMarkdownDocument } = require('./markdown-docs');
 const tmeBuild = require('./build');
 const gameRunner = require('./game-runner');
 const gameExport = require('./game-export');
@@ -251,6 +252,23 @@ function handleRequest(req, res) {
 
   if (pathname === '/api/health') {
     return sendJson(res, 200, { status: 'ok' });
+  }
+
+  const markdownDocs = {
+    '/docs/sound.json': { file: 'docs/SOUND_TOOL.md', title: 'Docs — Sound Tool' },
+    '/docs/input-plan.json': { file: 'docs/plans/INPUT_AND_COLLISION_PLAN.md', title: 'Docs — Input & Collision Plan' },
+  };
+  if (markdownDocs[pathname]) {
+    const entry = markdownDocs[pathname];
+    try {
+      const markdown = fs.readFileSync(path.join(getRoot(), entry.file), 'utf8');
+      const data = renderMarkdownDocument(markdown, entry.title);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(JSON.stringify(data));
+    } catch (e) {
+      sendError(res, 404, 'Docs file not found: ' + entry.file);
+    }
+    return;
   }
 
   if (pathname.startsWith('/game/')) {

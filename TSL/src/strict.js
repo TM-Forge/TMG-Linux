@@ -97,7 +97,9 @@ const ENGINE_SIGNATURES = {
   preload: { min: 1, max: 1, special: 'preload' },
   checkpreload: { min: 0, max: 1 },
   preloadfailed: { min: 0, max: 0 },
-  unload: { min: 1, max: 1, special: 'unload' }
+  unload: { min: 1, max: 1, special: 'unload' },
+  hitTest: { min: 6, max: 6, special: 'hitTest' },
+  checkCollision: { min: 8, max: 8, special: 'checkCollision' }
 };
 
 const ENGINE_NAMESPACES = {
@@ -279,6 +281,16 @@ function inferType(node) {
     case 'ArrayExpression': return 'array';
     case 'ObjectExpression': return 'object';
     case 'UnaryExpression': return node.operator === 'not' ? 'boolean' : 'unknown';
+    case 'BinaryExpression': {
+      if (['==', '!=', '<', '>', '<=', '>=', 'and', 'or', 'in'].includes(node.operator)) return 'boolean';
+      if (['+', '-', '*', '/', '%'].includes(node.operator)) {
+        const lt = inferType(node.left);
+        const rt = inferType(node.right);
+        if (node.operator === '+' && (lt === 'string' || rt === 'string')) return 'string';
+        if (lt === 'number' && rt === 'number') return 'number';
+      }
+      return 'unknown';
+    }
     case 'CallExpression': return 'unknown';
     default: return 'unknown';
   }
@@ -537,6 +549,24 @@ function validateFile(file, source, project, state) {
     return true;
   }
 
+  function checkNumberArgument(callName, arg, index, callNode) {
+    if (!arg) return;
+    const type = inferType(arg);
+    if (type !== 'unknown' && type !== 'number') {
+      add(arg, `${callName}() argument ${index} must be a number, got ${type}.`,
+        `Pass a numeric value for argument ${index} of ${callName}().`, 'TSL243');
+    }
+  }
+
+  function checkPositiveSizeArgument(callName, arg, index, callNode) {
+    if (!arg) return;
+    const value = constNumber(arg);
+    if (value !== null && !(value > 0)) {
+      add(arg, `${callName}() box width/height at argument ${index} must be greater than 0; got ${value}.`,
+        'Pass a positive width/height in the same coordinate space as x/y.', 'TSL244');
+    }
+  }
+
   function checkAssetExt(value, allowed, callName, node) {
     const normalized = normalizePath(value);
     const base = normalized.split('/').pop();
@@ -652,6 +682,23 @@ function validateFile(file, source, project, state) {
       for (const arg of args) visitExpr(arg);
       const value = args.length ? constString(args[0]) : null;
       if (value !== null) checkAssetExt(value, ['.png', '.wav'], 'unload()', args[0]);
+    } else if (special === 'hitTest') {
+      for (let i = 0; i < args.length; i++) {
+        visitExpr(args[i]);
+        checkNumberArgument('hitTest', args[i], i + 1, callNode);
+      }
+      if (args.length >= 6) {
+        checkPositiveSizeArgument('hitTest', args[4], 5, callNode);
+        checkPositiveSizeArgument('hitTest', args[5], 6, callNode);
+      }
+    } else if (special === 'checkCollision') {
+      for (let i = 0; i < args.length; i++) {
+        visitExpr(args[i]);
+        checkNumberArgument('checkCollision', args[i], i + 1, callNode);
+      }
+      if (args.length >= 8) {
+        for (const idx of [2, 3, 6, 7]) checkPositiveSizeArgument('checkCollision', args[idx], idx + 1, callNode);
+      }
     } else if (special === 'preload') {
       for (const arg of args) validatePreloadNode(arg, null);
     } else if (special === 'text') {

@@ -82,7 +82,8 @@ Argument counts are checked against the documented signatures.
   `key(name)`, `setGame(obj)`, `fps(value)`, `requestFullscreen()`,
   `exitFullscreen()`, `setFullscreenCallback(fn)`, `hasTabSwitched(reset?)`,
   `preload(resources)`, `checkpreload(reset?)`, `preloadfailed()`,
-  `unload(path)`.
+  `unload(path)`, `hitTest(x, y, boxX, boxY, boxWidth, boxHeight)`,
+  `checkCollision(ax, ay, aw, ah, bx, by, bw, bh)`.
 - Engine namespaces: `audio.play/stop/pause/resume` and writable volume/mute
   properties, `mouse.down(0..2)`, `mouse.x/y`, `touch.down(0..3)`,
   `touch.x/y(0..3)`.
@@ -90,6 +91,11 @@ Argument counts are checked against the documented signatures.
   single characters and `F1`–`F12`.  Unknown names are errors.
 - `mouse.down()` accepts constant button ids 0–2; `touch.*` accepts constant
   finger ids 0–3.
+- `hitTest()` returns `true` when point `(x, y)` is inside
+  `[boxX, boxX+boxWidth) x [boxY, boxY+boxHeight)` (finger/mouse hit test).
+  `checkCollision()` returns `true` when two position+size AABB boxes overlap;
+  touching edges are `false`. Arguments must be numbers, box widths/heights
+  must be positive when constant (checked by strict validation).
 - Methods: only `value.append(item)`, engine namespace methods, and function
   properties defined by the project (`set obj = { f: myFn }` then `obj.f()`).
   `p.keys()` / `p.values()` are not available; iterate with `for k in p:`.

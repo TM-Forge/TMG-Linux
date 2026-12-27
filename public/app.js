@@ -550,6 +550,8 @@ function handleMenuAction(action) {
     case 'docs-tool-map':
     case 'docs-tool-tileset':
     case 'docs-tool-sound':
+    case 'docs-sound':
+    case 'docs-input-plan':
       // opening/closing docs is bound directly in initDocsView
       break;
     default:
@@ -2498,6 +2500,7 @@ function initDocsView() {
   // ----- Docs as file tabs (TSL / TME / API open like files in the tab bar) -----
   const DOCS_TAB_NAMES = {
     tsl: 'TSL Docs', tme: 'TME Docs', api: 'API Docs', usage: 'Usage Docs',
+    sound: 'Sound Tool Docs', 'input-plan': 'Input & Collision Plan',
     'tool-pixel': 'Pixel Tool', 'tool-map': 'Tile Map', 'tool-tileset': 'Tile Set', 'tool-sound': 'Sound Tool'
   };
 
@@ -2640,7 +2643,7 @@ function initDocsView() {
           const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
           return (doc.querySelector('.docs-content') || doc.body).innerHTML;
         }
-        if (type !== 'tme' && type !== 'tsl') throw new Error('Unknown documentation type: ' + type);
+        if (!['tme', 'tsl', 'sound', 'input-plan'].includes(type)) throw new Error('Unknown documentation type: ' + type);
         const response = await fetch('/docs/' + type + '.json');
         if (!response.ok) throw new Error('Docs request failed: ' + response.status);
         const data = await response.json();

@@ -154,11 +154,20 @@ function createGenerator(source, filename = '<anonymous>') {
     '  const entry = __tmgThreads.get(id);',
     '  if (!entry) return false;',
     '  entry.status = "idle";',
+    '  entry.worker.onmessage = null;',
+    '  entry.pending.clear();',
     '  entry.worker.terminate();',
     '  URL.revokeObjectURL(entry.url);',
     '  __tmgThreads.delete(id);',
     '  return true;',
     '}',
+    'function __tmgReleaseThreads() {',
+    '  for (const entry of __tmgThreads.values()) {',
+    '    try { entry.worker.onmessage = null; entry.pending.clear(); entry.worker.terminate(); URL.revokeObjectURL(entry.url); } catch (e) {}',
+    '  }',
+    '  __tmgThreads.clear();',
+    '}',
+    'if (typeof window !== "undefined") window.addEventListener("pagehide", __tmgReleaseThreads, { once: true });',
   ].join('\n');
 
   function generateProgram(node) {

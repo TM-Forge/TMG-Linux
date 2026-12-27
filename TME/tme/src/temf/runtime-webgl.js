@@ -898,6 +898,36 @@ function key(key) {
 }
 
 // ============================================================
+// Input: position hit-test and collision helpers
+// Pure geometry returning boolean; no allocations.
+// ============================================================
+function hitTest(x, y, boxX, boxY, boxWidth, boxHeight) {
+  if (typeof x !== 'number' || typeof y !== 'number' ||
+      typeof boxX !== 'number' || typeof boxY !== 'number' ||
+      typeof boxWidth !== 'number' || typeof boxHeight !== 'number') return false;
+  if (!Number.isFinite(x) || !Number.isFinite(y) ||
+      !Number.isFinite(boxX) || !Number.isFinite(boxY) ||
+      !Number.isFinite(boxWidth) || !Number.isFinite(boxHeight)) return false;
+  if (boxWidth <= 0 || boxHeight <= 0) return false;
+  // Half-open [x, x+width) x [y, y+height) so touching edges do not double-hit.
+  return x >= boxX && x < boxX + boxWidth && y >= boxY && y < boxY + boxHeight;
+}
+
+function checkCollision(ax, ay, aw, ah, bx, by, bw, bh) {
+  if (typeof ax !== 'number' || typeof ay !== 'number' ||
+      typeof aw !== 'number' || typeof ah !== 'number' ||
+      typeof bx !== 'number' || typeof by !== 'number' ||
+      typeof bw !== 'number' || typeof bh !== 'number') return false;
+  if (!Number.isFinite(ax) || !Number.isFinite(ay) ||
+      !Number.isFinite(aw) || !Number.isFinite(ah) ||
+      !Number.isFinite(bx) || !Number.isFinite(by) ||
+      !Number.isFinite(bw) || !Number.isFinite(bh)) return false;
+  if (aw <= 0 || ah <= 0 || bw <= 0 || bh <= 0) return false;
+  // Touch-only edges (ax + aw === bx) are intentionally not a collision.
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
+// ============================================================
 // Input: mouse
 // ============================================================
 function _initMouse() {
@@ -1181,6 +1211,8 @@ function _playSfx(path, loop) {
     });
   }
 
+  // Acquire one cache reference for this playback; released when it ends/stops.
+  TEMF._audioUsage.set(path, (TEMF._audioUsage.get(path) || 0) + 1);
   return _playSfxInstance(audioBuffer, path, loop);
 }
 
@@ -1194,18 +1226,24 @@ function _playSfxInstance(buffer, path, loop) {
     source.start(0);
   } catch (e) {
     console.error('SFX playback failed:', e.message);
+    _releaseAudioIfUnused(path);
     return null;
   }
 
-  const node = { source, type: 'sfx', path };
+  const node = { source, type: 'sfx', path, released: false };
+  node.release = () => {
+    if (node.released) return;
+    node.released = true;
+    const idx = TEMF._sfxNodes.indexOf(node);
+    if (idx !== -1) TEMF._sfxNodes.splice(idx, 1);
+    _releaseAudioIfUnused(path);
+  };
   TEMF._sfxNodes.push(node);
 
   if (!loop) {
     source.onended = () => {
-      const idx = TEMF._sfxNodes.indexOf(node);
-      if (idx !== -1) {
-        TEMF._sfxNodes.splice(idx, 1);
-      }
+      try { source.disconnect(); } catch (e) {}
+      node.release();
     };
   }
 
@@ -1217,11 +1255,15 @@ function _stopSfxNode(node) {
     if (node && node.source) {
       node.source.onended = null;
       node.source.stop();
+      node.source.disconnect();
     }
   } catch (e) {}
-  const idx = TEMF._sfxNodes.indexOf(node);
-  if (idx !== -1) {
-    TEMF._sfxNodes.splice(idx, 1);
+  if (node && typeof node.release === 'function') {
+    node.release();
+  } else {
+    const idx = TEMF._sfxNodes.indexOf(node);
+    if (idx !== -1) TEMF._sfxNodes.splice(idx, 1);
+    if (node && node.path) _releaseAudioIfUnused(node.path);
   }
 }
 
@@ -1240,6 +1282,7 @@ function _stopSfxByPath(path) {
 }
 
 function _releaseAudioIfUnused(path) {
+  if (!path) return;
   let usage = TEMF._audioUsage.get(path) || 0;
   usage--;
   if (usage <= 0) {
@@ -1250,17 +1293,26 @@ function _releaseAudioIfUnused(path) {
   }
 }
 
-function _playBgm(path, loop) {
-  if (!TEMF._audioContext) return;
-  _resumeAudioContext();
-
+function _releaseBgm() {
   if (TEMF._bgmSource) {
     try {
       TEMF._bgmSource.onended = null;
       TEMF._bgmSource.stop();
+      TEMF._bgmSource.disconnect();
     } catch (e) {}
     TEMF._bgmSource = null;
   }
+  if (TEMF._bgmPath) {
+    const path = TEMF._bgmPath;
+    TEMF._bgmPath = null;
+    _releaseAudioIfUnused(path);
+  }
+}
+
+function _playBgm(path, loop) {
+  if (!TEMF._audioContext) return;
+  _resumeAudioContext();
+  _releaseBgm();
 
   const audioBuffer = TEMF._audioCache.get(path);
   if (!audioBuffer) {
@@ -1271,6 +1323,7 @@ function _playBgm(path, loop) {
     });
   }
 
+  TEMF._audioUsage.set(path, (TEMF._audioUsage.get(path) || 0) + 1);
   _playBgmInstance(audioBuffer, loop !== false, path);
 }
 
@@ -1283,22 +1336,15 @@ function _playBgmInstance(buffer, loop, path) {
     source.connect(TEMF._bgmGain);
     source.start(0);
     TEMF._bgmSource = source;
-    if (path) {
-      TEMF._audioUsage.set(path, (TEMF._audioUsage.get(path) || 0) + 1);
-    }
+    TEMF._bgmPath = path || null;
   } catch (e) {
     console.error('BGM playback failed:', e.message);
+    if (path) _releaseAudioIfUnused(path);
   }
 }
 
 function _stopBgm() {
-  if (TEMF._bgmSource) {
-    try {
-      TEMF._bgmSource.onended = null;
-      TEMF._bgmSource.stop();
-    } catch (e) {}
-    TEMF._bgmSource = null;
-  }
+  _releaseBgm();
 }
 
 function _pauseBgm() {
@@ -1348,6 +1394,8 @@ function _cleanupSfxNodes() {
     const node = TEMF._sfxNodes[i];
     if (!node || !node.source) {
       TEMF._sfxNodes.splice(i, 1);
+      if (node && typeof node.release === 'function') node.release();
+      else if (node && node.path) _releaseAudioIfUnused(node.path);
     }
   }
 }
@@ -1388,6 +1436,7 @@ function preload(resources) {
       paths.map(async (path) => {
         try {
           if (_isAudio(path)) {
+            if (TEMF._audioCache.has(path)) return;
             if (!TEMF._audioContext) _initAudio();
             const buffer = await _loadAudioBuffer(path);
 
@@ -1396,6 +1445,7 @@ function preload(resources) {
               console.error('Preload failed (audio):', path);
             }
           } else {
+            if (TEMF._textureCache.has(path)) return;
             const img = await _loadImage(path);
 
             if (img && TEMF._gl) {
@@ -1666,20 +1716,19 @@ function unload(path) {
     }
 
     TEMF._textureCache.delete(path);
+    TEMF._pendingImageDraws = TEMF._pendingImageDraws.filter(d => d.path !== path);
     return;
   }
 
   if (TEMF._bgmPath === path) {
-    if (TEMF._bgmSource) {
-      _stopBgm();
-    }
-
+    _releaseBgm();
     TEMF._audioCache.delete(path);
-    TEMF._bgmPath = null;
+    TEMF._audioUsage.delete(path);
     return;
   }
 
-  if (TEMF._audioCache.has(path)) {
+  if (TEMF._audioCache.has(path) || TEMF._audioUsage.has(path)) {
+    _stopSfxByPath(path);
     TEMF._audioCache.delete(path);
     TEMF._audioUsage.delete(path);
     return;
@@ -1710,6 +1759,8 @@ if (typeof window !== 'undefined') {
   window.text = text;
   window.textWidth = textWidth;
   window.key = key;
+  window.hitTest = hitTest;
+  window.checkCollision = checkCollision;
   window.mouse = mouse;
   window.touch = touch;
   window.audio = audio;

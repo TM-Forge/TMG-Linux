@@ -153,6 +153,16 @@ expectValid('accepts mouse.down 0-2', 'mouse.down(0)\nmouse.down(1)\nmouse.down(
 expectError('rejects touch id out of range', 'touch.down(4)\n', /touch finger id must be between 0 and 3/);
 expectError('rejects touch.x out of range', 'touch.x(5)\n', /touch finger id must be between 0 and 3/);
 expectValid('accepts touch ids 0-3', 'touch.down(0)\ntouch.x(1)\ntouch.y(2)\ntouch.down(3)\n');
+expectValid('accepts hitTest and checkCollision with numbers', 'if hitTest(mouse.x, mouse.y, 10, 20, 100, 50):\n  print("hit")\nif checkCollision(0, 0, 10, 10, 9, 9, 10, 10):\n  print("collide")\n');
+expectError('rejects hitTest wrong arg count', 'hitTest(1, 2, 3, 4, 5)\n', /hitTest\(\) expects 6 arguments/);
+expectError('rejects checkCollision wrong arg count', 'checkCollision(1, 2, 3, 4, 5, 6, 7)\n', /checkCollision\(\) expects 8 arguments/);
+expectError('rejects hitTest string coordinate', 'hitTest("x", 2, 3, 4, 5, 6)\n', /hitTest\(\) argument 1 must be a number, got string/);
+expectError('rejects hitTest boolean size', 'hitTest(1, 2, 3, 4, true, 6)\n', /hitTest\(\) argument 5 must be a number, got boolean/);
+expectError('rejects checkCollision array box', 'checkCollision(1, 2, [], 4, 5, 6, 7, 8)\n', /checkCollision\(\) argument 3 must be a number, got array/);
+expectError('rejects hitTest zero width', 'hitTest(1, 2, 3, 4, 0, 6)\n', /box width\/height at argument 5 must be greater than 0/);
+expectError('rejects checkCollision zero height', 'checkCollision(1, 2, 3, 0, 5, 6, 7, 8)\n', /box width\/height at argument 4 must be greater than 0/);
+expectError('typo in hitTest function is caught', 'hitTset(1, 2, 3, 4, 5, 6)\n', /Undefined function 'hitTset'/);
+expectValid('accepts hitTest inside draw with variables', 'function draw():\n  if hitTest(mouse.x, mouse.y, 0, 0, 100, 100):\n    print("ok")\n');
 
 // ---------------- unavailable / structure ----------------
 expectError('rejects PI', 'set x = PI\n', /'PI' is not available/);
@@ -170,6 +180,15 @@ expectError('rejects handler outer variable', 'set outer = 1\nfunction worker(da
 expectError('rejects handler outer function', 'function helper():\n  return 1\nfunction worker(data, reply):\n  reply(helper())\ncreateThread(1, worker)\n', /handler cannot access outer variable or function 'helper'/);
 expectError('rejects handler engine API', 'function worker(data, reply):\n  rect(0, 0, 1, 1, "#fff")\n  reply()\ncreateThread(1, worker)\n', /not available inside a createThread handler/);
 expectValid('allows self-contained handler', 'function worker(data, reply):\n  set total = data + 1\n  function inner(v):\n    return v * 2\n  reply(inner(total))\ncreateThread(1, worker)\n');
+test('generated thread runtime releases workers and blob URLs', () => {
+  const source = 'function worker(data, reply):\n  reply(data)\ncreateThread(1, worker)\nstopThread(1)\n';
+  const result = strict.compileValidated(source, 'threads.tsl');
+  assert.match(result.jsCode, /__tmgReleaseThreads/);
+  assert.match(result.jsCode, /entry\.worker\.onmessage = null/);
+  assert.match(result.jsCode, /entry\.pending\.clear\(\)/);
+  assert.match(result.jsCode, /URL\.revokeObjectURL\(entry\.url\)/);
+  assert.match(result.jsCode, /pagehide/);
+});
 expectError('rejects handler not a function', 'createThread(1, 5)\n', /handler must be the name of a function/);
 expectError('rejects break inside function inside loop', 'for i in range(3):\n  function f():\n    break\n', /break outside loop/);
 expectError('rejects return outside function', 'return 1\n', /return outside function/);

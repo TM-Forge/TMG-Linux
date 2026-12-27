@@ -81,12 +81,20 @@ writeBlock();
     const fill = await page.evaluate(`(()=>{const w=document.getElementById('roll-wrap');const c=document.getElementById('game');return {canvasW:parseFloat(c.style.width),wrapW:w.clientWidth,canvasH:parseFloat(c.style.height),wrapH:w.clientHeight,rectW:c.getBoundingClientRect().width,rectH:c.getBoundingClientRect().height};})()`);
     assert.ok(fill.canvasW >= fill.wrapW && fill.canvasH >= fill.wrapH, 'TME canvas fills the visible roll area even with few/no notes: ' + JSON.stringify(fill));
     assert.ok(fill.rectW >= fill.wrapW - 12 && fill.rectH >= fill.wrapH - 1, 'canvas covers the roll viewport');
-    const canvasChrome = await page.evaluate(`(()=>{const c=document.getElementById('game'),w=document.getElementById('roll-wrap');const cs=getComputedStyle(c),ws=getComputedStyle(w);return {border:[cs.borderTopWidth,cs.borderRightWidth,cs.borderBottomWidth,cs.borderLeftWidth],outline:cs.outlineStyle,shadow:cs.boxShadow,wrapBg:ws.backgroundColor,scrollbar:ws.scrollbarColor};})()`);
+    const canvasChrome = await page.evaluate(`(()=>{const c=document.getElementById('game'),w=document.getElementById('roll-wrap');const cs=getComputedStyle(c),ws=getComputedStyle(w);return {border:[cs.borderTopWidth,cs.borderRightWidth,cs.borderBottomWidth,cs.borderLeftWidth],outline:cs.outlineStyle,shadow:cs.boxShadow,wrapBg:ws.backgroundColor,scrollbarWidth:ws.scrollbarWidth};})()`);
     assert.deepEqual(canvasChrome.border, ['0px','0px','0px','0px'], 'canvas has no border/outline that could show as a white frame');
     assert.equal(canvasChrome.outline, 'none');
     assert.equal(canvasChrome.shadow, 'none');
     assert.equal(canvasChrome.wrapBg, 'rgb(30, 30, 30)');
-    assert.notEqual(canvasChrome.scrollbar, 'auto', 'roll scrollbars use dark styling instead of light default bars');
+    assert.equal(canvasChrome.scrollbarWidth, 'none', 'native scrollbar is hidden in favor of the custom canvas scrollbar');
+    const sb = await page.evaluate(`(()=>{const y=document.getElementById('rollScrollY'),x=document.getElementById('rollScrollX'),ty=document.getElementById('rollThumbY'),tx=document.getElementById('rollThumbX'),w=document.getElementById('roll-wrap');return {yActive:y.classList.contains('active'),xActive:x.classList.contains('active'),yTrack:y.getBoundingClientRect().height,yThumb:ty.getBoundingClientRect().height,xTrack:x.getBoundingClientRect().width,xThumb:tx.getBoundingClientRect().width,scrollTop:w.scrollTop,scrollLeft:w.scrollLeft,clientH:w.clientHeight,scrollH:w.scrollHeight};})()`);
+    assert.equal(sb.yActive, true, 'custom vertical scrollbar is visible for the tall roll');
+    assert.ok(sb.yThumb >= 26 && sb.yThumb < sb.yTrack, 'custom vertical thumb size is proportional: ' + JSON.stringify(sb));
+    if (sb.xActive) assert.ok(sb.xThumb >= 26 && sb.xThumb < sb.xTrack, 'custom horizontal thumb size is proportional: ' + JSON.stringify(sb));
+    const sbDrag = await page.evaluate(`(()=>{const y=document.getElementById('rollScrollY'),ty=document.getElementById('rollThumbY'),w=document.getElementById('roll-wrap');const r=ty.getBoundingClientRect();const x=r.left+r.width/2,py=r.top+r.height/2;const beforeTop=w.scrollTop,beforeTransform=ty.style.transform;ty.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,clientX:x,clientY:py,pointerId:41,pointerType:'mouse',button:0}));window.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,cancelable:true,clientX:x,clientY:py-40,pointerId:41,pointerType:'mouse'}));window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,cancelable:true,clientX:x,clientY:py-40,pointerId:41,pointerType:'mouse',button:0}));return {beforeTop,afterTop:w.scrollTop,beforeTransform,afterTransform:ty.style.transform,dragging:y.classList.contains('dragging')};})()`);
+    assert.notEqual(sbDrag.afterTop, sbDrag.beforeTop, 'dragging the custom scrollbar thumb scrolls the canvas: ' + JSON.stringify(sbDrag));
+    assert.notEqual(sbDrag.afterTransform, sbDrag.beforeTransform, 'custom thumb position follows the scroll');
+    assert.equal(sbDrag.dragging, false, 'custom scrollbar drag ends cleanly');
     // Open the custom preset dropdown and choose an option by clicking it.
     await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="presetSelect"]').click()`);
     await page.waitFor(`document.querySelector('.cselect-list') && document.querySelectorAll('.cselect-list .cselect-opt').length===45`);
@@ -215,6 +223,7 @@ writeBlock();
     // Remove the recorded clip so the deterministic synthetic clip below is the only one.
     await page.evaluate(`document.getElementById('clipDeleteBtn').click();`);
     await page.waitFor(`window.TmgSoundApp.getSong().clips.length===0`);
+    assert.equal(await page.evaluate(`window.TmgSoundApp.state.clipSamples.size===0`), true, 'deleting a clip releases its raw sample memory');
 
     // Create a clip from synthetic audio and let the raw WAV upload to sound/clips/.
     await page.evaluate(`(()=>{const n=24000; const a=new Float32Array(n); for(let i=0;i<n;i++) a[i]=Math.sin(2*Math.PI*330*i/48000)*0.4; window.TmgSoundApp.createClipFromRaw('Test Clip', a, {sampleRate:48000, channels:1, startBeat:1});})()`);
@@ -253,6 +262,10 @@ writeBlock();
     assert.match(noteClipValues.length, /^0\.38 s$/, 'audible length reflects front/back trim');
     await page.evaluate(`window.TmgSoundApp.previewNoteClip()`);
     await page.waitFor(`document.getElementById('statusText').textContent.includes('Previewing note clip')`);
+    assert.equal(await page.evaluate(`!!window.TmgSoundApp.state.audio.notePreviewSource`), true, 'note clip preview creates an audio source');
+    await page.evaluate(`window.TmgSoundApp.panicAll()`);
+    const previewCleanup = await page.evaluate(`({note:window.TmgSoundApp.state.audio.notePreviewSource,clip:window.TmgSoundApp.state.audio.clipSource,nodes:window.TmgSoundApp.state.audio.clipPreviewNodes.length})`);
+    assert.deepEqual(previewCleanup, { note: null, clip: null, nodes: 0 }, 'stop/panic releases preview audio nodes');
     // Toggle denoise on the clip (raw file must not change), then export clip WAV through the save dialog.
     const rawBefore = fs.readFileSync(path.join(project, clipMeta.path));
     await page.evaluate(`document.getElementById('clipDenoise').checked=true; document.getElementById('clipDenoise').dispatchEvent(new Event('change'));`);

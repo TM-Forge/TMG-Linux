@@ -183,8 +183,13 @@
           <button id="removeTrackBtn" type="button">− Track</button>
         </div>
 
-        <div id="roll-wrap">
-          <canvas id="game" width="960" height="671" tabindex="0" aria-label="Piano roll"></canvas>
+        <div id="roll-viewport">
+          <div id="roll-wrap">
+            <canvas id="game" width="960" height="671" tabindex="0" aria-label="Piano roll"></canvas>
+          </div>
+          <div id="rollScrollY" class="roll-scrollbar roll-scrollbar-y" aria-hidden="true"><div id="rollThumbY" class="roll-thumb"></div></div>
+          <div id="rollScrollX" class="roll-scrollbar roll-scrollbar-x" aria-hidden="true"><div id="rollThumbX" class="roll-thumb"></div></div>
+          <div id="rollScrollCorner" class="roll-scroll-corner" aria-hidden="true" hidden></div>
         </div>
         <div id="roll-hint" class="hint">Click empty grid to add a note · drag notes to move · drag right edge to resize · right-click to remove · drop a clip chip onto a note to attach recorded audio.</div>
 

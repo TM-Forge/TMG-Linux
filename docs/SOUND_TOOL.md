@@ -14,7 +14,7 @@ Sound Tool คือเครื่องมือทำเพลงใน TMG (
 | **Transport** | ปุ่ม Play/Stop, Tempo (BPM), Loop + ช่วง Loop, Metronome, Snap และเวลา playhead |
 | **Inspector ซ้าย** | แบ่ง 3 แท็บ: **Instruments**, **Clips**, **Note Clip** |
 | **Track bar** | แท็บเลือกแทร็ก (คลิกเพื่อสลับ), `+ Track`, `− Track` |
-| **Piano Roll** | คลิกช่องว่างเพื่อเพิ่มโน้ต, ลากโน้ตเพื่อย้าย, ลากขอบขวาเพื่อปรับความยาว, คลิกขวาเพื่อลบ |
+| **Piano Roll** | คลิกช่องว่างเพื่อเพิ่มโน้ต, ลากโน้ตเพื่อย้าย, ลากขอบขวาเพื่อปรับความยาว, คลิกขวาเพื่อลบ; มี custom scrollbar overlay สำหรับเลื่อนแนวตั้ง/แนวนอน (ลาก thumb หรือคลิก track ได้) |
 | **Mixer** | ชื่อแทร็ก, Volume, Pan, Reverb, Delay, Mute, Solo (ย่อ/ขยายได้) |
 | **Piano keyboard ล่าง** | แป้นเปียโนเต็มความกว้างหน้า แสดงคีย์ต่อเนื่องหลายอ็อกเทฟ ปุ่มกว้างคงที่ เลื่อนอ็อกเทฟด้วย wheel บนแป้น |
 | **Status bar** | ข้อความสถานะและสรุปจำนวน tracks / notes / clips |
@@ -138,4 +138,8 @@ node --test tests/sound-voice-denoiser.test.mjs tests/sound-audio.test.cjs
 TMG_CHROMIUM=/usr/bin/brave-origin-stable node --test tests/sound-browser.cjs
 ```
 
-行动计划สำหรับระบบ hit-test (เมาส์/นิ้ว) และ collision อยู่ใน [plans/INPUT_AND_COLLISION_PLAN.md](plans/INPUT_AND_COLLISION_PLAN.md)
+## เอกสารใน View menu
+
+เอกสาร Sound Tool และแผน Hit-Test/Collision ถูกเพิ่มใน **View → Sound Tool Docs** และ **View → Input & Collision Plan** แล้ว (โหลดจาก `docs/SOUND_TOOL.md` และ `docs/plans/INPUT_AND_COLLISION_PLAN.md` ผ่าน route `/docs/sound.json` และ `/docs/input-plan.json`)
+
+ดู API `hitTest(x, y, boxX, boxY, boxWidth, boxHeight)` และ `checkCollision(ax, ay, aw, ah, bx, by, bw, bh)` ใน [plans/INPUT_AND_COLLISION_PLAN.md](plans/INPUT_AND_COLLISION_PLAN.md) — ใช้งานได้ใน TME runtime ทั้ง WebGL/WebGPU และตรวจด้วย TSL strict compiler แล้ว

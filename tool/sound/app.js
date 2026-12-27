@@ -81,6 +81,7 @@ const state = {
     ctx: null, master: null, worklet: null, ready: false,
     playbackSource: null, playbackStartCtx: 0, playTimer: null, metronomeTimer: null, nextClickBeat: 0, nextClickTime: 0,
     clipSource: null,
+    clipPreviewNodes: [],
     notePreviewSource: null,
     recording: { active: false, pending: false, chunks: [], countInTimer: null, previewTimer: null, pollTimer: null, inflight: null },
   },
@@ -330,7 +331,105 @@ function updateRollLabels() {
 
 function drawPianoRoll() {
   syncRollCanvasSize();
+  updateRollScrollbars();
   updateRollLabels();
+}
+
+function updateRollScrollbars() {
+  const wrap = $('roll-wrap');
+  const sy = $('rollScrollY'), sx = $('rollScrollX');
+  const ty = $('rollThumbY'), tx = $('rollThumbX'), corner = $('rollScrollCorner');
+  if (!wrap || !sy || !sx || !ty || !tx) return;
+  const viewW = wrap.clientWidth, viewH = wrap.clientHeight;
+  const contentW = wrap.scrollWidth, contentH = wrap.scrollHeight;
+  const scrollableX = contentW > viewW + 1 && viewW > 0;
+  const scrollableY = contentH > viewH + 1 && viewH > 0;
+  sy.classList.toggle('active', scrollableY);
+  sx.classList.toggle('active', scrollableX);
+  sy.style.bottom = scrollableX ? '11px' : '2px';
+  sx.style.right = scrollableY ? '11px' : '2px';
+  if (corner) corner.hidden = !(scrollableX && scrollableY);
+  if (scrollableY) {
+    const trackH = Math.max(1, sy.clientHeight);
+    const thumbH = Math.min(trackH, Math.max(26, Math.round(trackH * (viewH / Math.max(1, contentH)))));
+    const maxTop = Math.max(0, trackH - thumbH);
+    const top = maxTop > 0 ? (wrap.scrollTop / Math.max(1, contentH - viewH)) * maxTop : 0;
+    ty.style.height = thumbH + 'px';
+    ty.style.transform = `translateY(${top}px)`;
+  }
+  if (scrollableX) {
+    const trackW = Math.max(1, sx.clientWidth);
+    const thumbW = Math.min(trackW, Math.max(26, Math.round(trackW * (viewW / Math.max(1, contentW)))));
+    const maxLeft = Math.max(0, trackW - thumbW);
+    const left = maxLeft > 0 ? (wrap.scrollLeft / Math.max(1, contentW - viewW)) * maxLeft : 0;
+    tx.style.width = thumbW + 'px';
+    tx.style.transform = `translateX(${left}px)`;
+  }
+}
+
+let rollScrollbarDrag = null;
+function onRollScrollbarMove(event) {
+  if (!rollScrollbarDrag) return;
+  if (event.pointerId !== undefined && rollScrollbarDrag.pointerId !== undefined && event.pointerId !== rollScrollbarDrag.pointerId) return;
+  event.preventDefault();
+  const { axis, startPos, startScroll, track, wrap } = rollScrollbarDrag;
+  const thumb = axis === 'y' ? $('rollThumbY') : $('rollThumbX');
+  if (!thumb) return;
+  const trackRect = track.getBoundingClientRect();
+  const thumbRect = thumb.getBoundingClientRect();
+  const trackSize = axis === 'y' ? trackRect.height : trackRect.width;
+  const thumbSize = axis === 'y' ? thumbRect.height : thumbRect.width;
+  const maxTravel = Math.max(1, trackSize - thumbSize);
+  const delta = axis === 'y' ? event.clientY - startPos : event.clientX - startPos;
+  const scrollSpan = axis === 'y' ? wrap.scrollHeight - wrap.clientHeight : wrap.scrollWidth - wrap.clientWidth;
+  const next = startScroll + (delta / maxTravel) * scrollSpan;
+  if (axis === 'y') wrap.scrollTop = Math.max(0, Math.min(scrollSpan, next));
+  else wrap.scrollLeft = Math.max(0, Math.min(scrollSpan, next));
+  updateRollScrollbars();
+}
+function endRollScrollbarDrag(event) {
+  if (!rollScrollbarDrag) return;
+  const { track, pointerId } = rollScrollbarDrag;
+  if (event && event.pointerId !== undefined && pointerId !== undefined && event.pointerId !== pointerId) return;
+  track.classList.remove('dragging');
+  try { if (pointerId !== undefined) track.releasePointerCapture?.(pointerId); } catch {}
+  window.removeEventListener('pointermove', onRollScrollbarMove, true);
+  window.removeEventListener('pointerup', endRollScrollbarDrag, true);
+  window.removeEventListener('pointercancel', endRollScrollbarDrag, true);
+  rollScrollbarDrag = null;
+}
+function beginRollScrollbarDrag(event, axis) {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  if (rollScrollbarDrag) return;
+  const wrap = $('roll-wrap');
+  const track = axis === 'y' ? $('rollScrollY') : $('rollScrollX');
+  const thumb = axis === 'y' ? $('rollThumbY') : $('rollThumbX');
+  if (!wrap || !track || !thumb) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.target !== thumb) {
+    const trackRect = track.getBoundingClientRect();
+    const thumbRect = thumb.getBoundingClientRect();
+    const click = axis === 'y' ? event.clientY - trackRect.top : event.clientX - trackRect.left;
+    const thumbSize = axis === 'y' ? thumbRect.height : thumbRect.width;
+    const trackSize = axis === 'y' ? trackRect.height : trackRect.width;
+    const maxTravel = Math.max(1, trackSize - thumbSize);
+    const ratio = Math.max(0, Math.min(1, (click - thumbSize / 2) / maxTravel));
+    if (axis === 'y') wrap.scrollTop = ratio * (wrap.scrollHeight - wrap.clientHeight);
+    else wrap.scrollLeft = ratio * (wrap.scrollWidth - wrap.clientWidth);
+    updateRollScrollbars();
+  }
+  rollScrollbarDrag = {
+    axis, track, wrap,
+    pointerId: event.pointerId,
+    startPos: axis === 'y' ? event.clientY : event.clientX,
+    startScroll: axis === 'y' ? wrap.scrollTop : wrap.scrollLeft,
+  };
+  track.classList.add('dragging');
+  try { track.setPointerCapture?.(event.pointerId); } catch {}
+  window.addEventListener('pointermove', onRollScrollbarMove, true);
+  window.addEventListener('pointerup', endRollScrollbarDrag, true);
+  window.addEventListener('pointercancel', endRollScrollbarDrag, true);
 }
 
 function paintPianoRollTme() {
@@ -966,9 +1065,10 @@ function updateNoteClipField(kind, rawValue) {
 }
 
 function stopNoteClipPreview() {
-  if (state.audio.notePreviewSource) {
-    try { state.audio.notePreviewSource.stop(); } catch {}
+  const src = state.audio.notePreviewSource;
+  if (src) {
     state.audio.notePreviewSource = null;
+    try { src.onended = null; src.stop(); src.disconnect(); } catch {}
   }
 }
 
@@ -1000,7 +1100,12 @@ async function previewNoteClip() {
   src.buffer = buffer;
   src.connect(state.audio.master);
   state.audio.notePreviewSource = src;
-  src.onended = () => { if (state.audio.notePreviewSource === src) state.audio.notePreviewSource = null; };
+  src.onended = () => {
+    if (state.audio.notePreviewSource === src) {
+      state.audio.notePreviewSource = null;
+      try { src.disconnect(); } catch {}
+    }
+  };
   src.start();
   setStatus('Previewing note clip ' + clip.name);
 }
@@ -1392,6 +1497,7 @@ function deleteSelectedClip() {
   if (!clip) return;
   pushUndo();
   state.song.clips = state.song.clips.filter(c => c.id !== clip.id);
+  state.clipSamples.delete(clip.id);
   for (const track of state.song.tracks) {
     for (const note of track.notes) {
       if (note.clipId !== clip.id) continue;
@@ -1461,15 +1567,28 @@ async function previewClip() {
   gain.gain.value = 0.9;
   gain.connect(state.audio.master);
   state.audio.clipSource = src;
-  src.onended = () => { if (state.audio.clipSource === src) state.audio.clipSource = null; };
+  state.audio.clipPreviewNodes = pan ? [src, pan, gain] : [src, gain];
+  const cleanupNodes = () => {
+    for (const node of state.audio.clipPreviewNodes) { try { node.disconnect(); } catch {} }
+    state.audio.clipPreviewNodes = [];
+  };
+  src.onended = () => {
+    if (state.audio.clipSource === src) {
+      state.audio.clipSource = null;
+      cleanupNodes();
+    }
+  };
   src.start();
   setStatus('Previewing ' + clip.name + (clip.denoise ? ' (denoised, latency compensated)' : ''));
 }
 function stopClipPreview() {
-  if (state.audio.clipSource) {
-    try { state.audio.clipSource.stop(); } catch {}
+  const src = state.audio.clipSource;
+  if (src) {
     state.audio.clipSource = null;
+    try { src.onended = null; src.stop(); } catch {}
   }
+  for (const node of state.audio.clipPreviewNodes || []) { try { node.disconnect(); } catch {} }
+  state.audio.clipPreviewNodes = [];
 }
 
 async function exportClipWav(clip = selectedClip()) {
@@ -1878,6 +1997,7 @@ async function loadSongText(text, name) {
 
 async function loadClipRawFiles() {
   const project = projectState.project || (window.TmgSaveDialog && window.TmgSaveDialog.projectPath && window.TmgSaveDialog.projectPath());
+  state.clipSamples.clear();
   if (!project) return;
   for (const clip of state.song.clips) {
     if (!clip.path) continue;
@@ -2411,6 +2531,23 @@ $('noteClipDetachBtn').onclick = () => {
   setStatus('Detached clip' + (clip ? ' "' + clip.name + '"' : '') + ' — note plays the synth again');
 };
 
+for (const [trackId, axis] of [['rollScrollY', 'y'], ['rollScrollX', 'x']]) {
+  const track = $(trackId);
+  if (!track) continue;
+  track.addEventListener('pointerdown', (event) => beginRollScrollbarDrag(event, axis));
+  track.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    const wrap = $('roll-wrap');
+    if (!wrap) return;
+    if (axis === 'y') wrap.scrollTop += event.deltaY;
+    else wrap.scrollLeft += event.deltaX || event.deltaY;
+    updateRollScrollbars();
+  }, { passive: false });
+}
+$('roll-wrap').addEventListener('scroll', updateRollScrollbars, { passive: true });
+window.addEventListener('resize', updateRollScrollbars);
+window.addEventListener('blur', () => endRollScrollbarDrag());
+
 let keyResizeTimer = 0;
 let lastKeyWidth = 0;
 function scheduleKeyLayout() {
@@ -2483,6 +2620,9 @@ window.addEventListener('blur', () => {
 window.addEventListener('beforeunload', () => {
   stopPlayback(false);
   stopClipPreview();
+  stopNoteClipPreview();
+  endRollScrollbarDrag();
+  state.clipSamples.clear();
   const rec = state.audio.recording;
   if (rec.active) {
     clearInterval(rec.pollTimer);
@@ -2507,6 +2647,7 @@ function centerRollOnActiveNotes() {
   const range = rollRange();
   const y = (range.high - midi) * ROW_H;
   wrap.scrollTop = Math.max(0, Math.min(wrap.scrollHeight - wrap.clientHeight, Math.round(y - wrap.clientHeight / 2)));
+  updateRollScrollbars();
 }
 
 function waitForTmeApi() {
@@ -2571,6 +2712,7 @@ window.TmgSoundApp = {
   liveNoteOn, liveNoteOff, panicAll, startRecording, stopRecording, applyClipControls, refreshMicSources,
   showInspectorTab, deleteNoteAtPoint, attachClipToNote, dropClipAtPoint, selectClipById,
   renderNoteClipEditor, updateNoteClipField, previewNoteClip, selectedNoteWithClip, noteClipEffective,
+  updateRollScrollbars,
   rollMetrics: () => { const range = rollRange(); return { labelW: LABEL_W, rowH: ROW_H, zoom: state.zoom, low: range.low, high: range.high }; },
   getSong: () => state.song, setActiveTrack: (id) => { state.activeTrackId = id; renderAll(); },
 };
