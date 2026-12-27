@@ -1,0 +1,41 @@
+# TMG Test Checklist
+
+- Tested code: `e5ea3d9` (TMG 1.0.0, TME runtime 0.1.4)
+- Environment: Linux (Wayland), Node.js v26.15.1, browser `brave-origin-stable`, TMR runtime `0.1.4`
+- Runner: `./scripts/test-all.sh`
+- Result: **25 passed, 0 failed, 1 skipped (external TMR VM binary not installed)**
+
+| # | System | Checklist item / test suite | Command | Result |
+|---|---|---|---|---|
+| 1 | TMG app / Docs | Markdown renderer, View menu Sound Tool Docs, docs routes | `node --test tests/docs-markdown.test.cjs` | ✅ PASS (4 tests) |
+| 2 | TMG app / Docs UI | Docs tabs, caching, scroll/topic/search/filter retention, tool frames | `node --test tests/docs-browser.cjs` | ✅ PASS |
+| 3 | TMG app / State | JSON app state file storage, validation, symlink protection | `node --test tests/json-state-files.cjs` | ✅ PASS |
+| 4 | TMG app / State UI | Cross-window JSON state sync and refresh | `node --test tests/json-state-browser.cjs` | ✅ PASS |
+| 5 | TMG app / Language | `tmg.en`/`tmg.th`, TMG Settings language switch, persistence, automatic `.th`/`tmg.zz` detection | `node --test tests/language-browser.cjs` | ✅ PASS |
+| 6 | TMG app / Project settings | `.tmeconfig` read/write, exclusions, native settings | `node --test tests/project-settings-files.cjs` | ✅ PASS |
+| 7 | TMG app / Project settings UI | Project Settings modal, validation, persistence, tool project picker | `node --test tests/project-settings-browser.cjs` | ✅ PASS |
+| 8 | TMG app / Project lifecycle | Start screen, New/Open project, loading bar timing, recent projects, restore | `node --test tests/project-loading-browser.cjs` | ✅ PASS |
+| 9 | TMG app / Explorer | Tree expand/collapse, create/rename/delete, drag/drop, context menu, hidden TSL | `node --test tests/explorer-browser.cjs` | ✅ PASS |
+| 10 | TMG app / GitHub | Push service validation, commit/push, key removal | `node --test tests/github-push.test.cjs` | ✅ PASS |
+| 11 | TMG app / GitHub UI | Push dialog, Back button, status handling | `node --test tests/github-browser.cjs` | ✅ PASS |
+| 12 | TMG app / HTML export | Linux/Windows/HTML game export packaging, zip/launcher | `node --test tests/game-export.cjs` | ✅ PASS (4 tests) |
+| 13 | Tools / Pixel, Map, Tileset | Pixel editor, Tile Map, Tile Set tool behavior and shared theme | `node --test tests/tile-tools-browser.cjs` | ✅ PASS |
+| 14 | Tools / Project state | Tool project state flush/restore, WebGL canvas tools | `node --test tests/tool-project-state-browser.cjs` | ✅ PASS |
+| 15 | Sound Tool / Core | 45 presets, synth engines, tuning, loudness calibration, WAV/clip edits, note clips trim/fade | `node tests/sound-core.test.mjs` | ✅ PASS (14 tests) |
+| 16 | Sound Tool / Voice denoiser | Latency compensation and denoise behavior | `node --test tests/sound-voice-denoiser.test.mjs` | ✅ PASS (18 tests with audio DSP) |
+| 17 | Sound Tool / Audio DSP | WAV encode/decode, resample, fade/gain/trim/reverse | `node --test tests/sound-audio.test.cjs` | ✅ PASS |
+| 18 | Sound Tool / Browser UI | TME WebGL roll, custom scrollbars, full-width keyboard, clip drag/waveform/trim/fade, Note Clip, memory cleanup, TME font mime | `node --test tests/sound-browser.cjs` | ✅ PASS (2 tests) |
+| 19 | TSL / Strict compiler | Undefined names, args/types, strict engine API rules, thread cleanup, diagnostics | `node TSL/tests/strict/strict.test.js` | ✅ PASS (120 tests) |
+| 20 | TSL / Compiler pipeline | Lexer, parser, AST, validator, generator, variable semantics, CLI, integration | `node --test TSL/tests/{lexer,parser,ast,validator,generator,cli,integration}/**/*.test.js` | ✅ PASS (9 test files) |
+| 21 | TME / Runtime unit | Build/config, compact/minify, keyboard/mouse/touch/audio/render/game loop | `node --test TME/tests/*.test.js TME/tests/*.test.cjs` | ✅ PASS (87 tests) |
+| 22 | TME / Browser runtime | Compacted runtime WebGL + WebGPU rendering, audio, input, `hitbox`/`checkhit`, cleanup | `node --test TME/tests/browser-smoke.cjs` | ✅ PASS (1 test, both backends) |
+| 23 | Native export / TMR | TMPK, PNG/WAV/ADPCM/font, PE resources, icons, Linux install.sh, real TMR 0.1.4 Linux runtime `--frames 2`, real Windows PE template | `TMR_RUNTIME_DIR=... node tests/native-export.cjs` | ✅ PASS (15 tests) |
+| 24 | Native export / Android | APK alignment, v2 signing, manifest, launcher icons, deterministic signing | `node tests/native-android.cjs` | ✅ PASS (5 tests) |
+| 25 | TSL / Native VM conformance | JavaScript generator vs native C VM bytecode output | `node tests/tsl-conformance.cjs` | ⏭️ SKIP (requires `TMR_VM_BIN`; `tmr-vm` executable is not shipped/installed in this environment) |
+| 26 | Installed TMG desktop smoke | Server health, `/api/languages` en/th, Thai strings, `/docs/sound.json`, TME API `hitbox`/`checkhit` | `./scripts/test-all.sh` (port 8652) | ✅ PASS |
+
+## Notes
+
+- `scripts/test-all.sh` runs every suite above and prints a `[PASS] / [FAIL] / [SKIP]` line per system; it exits non-zero if any system fails.
+- The only skipped item is the optional native C VM conformance test that requires an external `tmr-vm` development binary (`TMR_VM_BIN`). Actual native runtime execution is covered by test 23 using the shipped TMR Linux runtime.
+- All other systems are **tested and passing**; no failures remain.

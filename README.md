@@ -70,6 +70,7 @@ workflow ของ GitHub Actions จะติดตั้ง Node.js ดึง 
 - [Sound Tool](docs/SOUND_TOOL.md) — คู่มือการใช้งาน โครงหน้าจอ การแนบเสียงกับโน้ต trim/fade และสถาปัตยกรรม
 - [แผนระบบ hitbox / checkhit](docs/plans/INPUT_AND_COLLISION_PLAN.md) — API ตรวจตำแหน่งเมาส์/นิ้วและเช็คการชนแบบคืนค่า true/false (ดูใน TME Docs และ API Docs)
 - [Native Export](docs/NATIVE_EXPORT.md)
+- [Test Checklist](docs/TEST_CHECKLIST.md) — checklist ผลทดสอบทุกระบบ (`./scripts/test-all.sh`)
 
 ## repo ที่เกี่ยวข้อง
 
