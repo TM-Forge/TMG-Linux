@@ -21,6 +21,19 @@ const LINUX_RUNTIME_FILES = [
 
 const LINUX_RUNTIME_DIRS = [];
 const WINDOWS_SKIP = new Set(['tma.exe', 'install.bat']);
+const WINDOWS_RUNTIME_FILES = [
+  'content_shell.pak',
+  'icudtl.dat',
+  'snapshot_blob.bin',
+  'v8_context_snapshot.bin',
+  'd3dcompiler_47.dll',
+  'libEGL.dll',
+  'libGLESv2.dll',
+  'vk_swiftshader.dll',
+  'vk_swiftshader_icd.json',
+  'vulkan-1.dll',
+];
+const WINDOWS_RUNTIME_DIRS = ['locales'];
 
 function sanitizeName(value) {
   const raw = String(value || '').trim();
@@ -288,7 +301,11 @@ function exportGame(projectPath, platform, options = {}) {
 
   let executable;
   if (platform === 'linux') {
-    const runtime = options.linuxRuntime ? path.resolve(options.linuxRuntime) : root;
+    let runtime;
+    if (options.linuxRuntime) runtime = path.resolve(options.linuxRuntime);
+    else if (fs.existsSync(path.join(root, 'tma'))) runtime = root;
+    else if (fs.existsSync(path.join(root, 'tma-linux', 'tma'))) runtime = path.join(root, 'tma-linux');
+    else runtime = root;
     const tma = path.join(runtime, 'tma');
     if (!fs.existsSync(tma)) {
       throw new Error('TMA Linux runtime is missing from this TMG build: ' + tma);
@@ -300,27 +317,53 @@ function exportGame(projectPath, platform, options = {}) {
       copyIfExists(path.join(runtime, dir), path.join(outDir, dir));
     }
     fs.chmodSync(path.join(outDir, 'tma'), 0o755);
+    let bundledNode = null;
+    for (const candidate of [path.join(runtime, 'node'), path.join(root, 'node'), path.join(root, 'node-linux')]) {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) { bundledNode = candidate; break; }
+    }
+    if (bundledNode) {
+      fs.copyFileSync(bundledNode, path.join(outDir, 'node'));
+      try { fs.chmodSync(path.join(outDir, 'node'), 0o755); } catch { /* Windows has no POSIX mode */ }
+    }
     fs.writeFileSync(path.join(outDir, 'launch.cjs'), linuxLauncherSource(slug));
     fs.chmodSync(path.join(outDir, 'launch.cjs'), 0o644);
-    const runner = `#!/usr/bin/env bash\nset -euo pipefail\nHERE="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"\nexec node "$HERE/launch.cjs" "$@"\n`;
+    const runner = `#!/usr/bin/env bash\nset -euo pipefail\nHERE="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"\nNODE="$HERE/node"\nif [[ ! -x "$NODE" ]]; then NODE="$(command -v node || true)"; fi\nif [[ -z "$NODE" || ! -x "$NODE" ]]; then echo "Node runtime not found" >&2; exit 1; fi\nexec "$NODE" "$HERE/launch.cjs" "$@"\n`;
     fs.writeFileSync(path.join(outDir, 'run.sh'), runner);
     fs.chmodSync(path.join(outDir, 'run.sh'), 0o755);
     const install = `#!/usr/bin/env bash\nset -euo pipefail\nAPP_NAME="${slug}"\nSTUDIO_NAME=${shellQuote(studioName)}\nSRC_DIR="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"\nROOT="\${TMFORGE_GAMES_ROOT:-$HOME/$STUDIO_NAME}"\nDEST="$ROOT/$APP_NAME"\nmkdir -p -- "$ROOT"\nrm -rf -- "$DEST"\ncp -a -- "$SRC_DIR/." "$DEST/"\nprintf 'ติดตั้ง %s แล้วที่: %s\\n' "$APP_NAME" "$DEST"\nprintf 'รันได้ด้วย: %s\\n' "$DEST/run.sh"\n`;
     fs.writeFileSync(path.join(outDir, 'install.sh'), install);
     fs.chmodSync(path.join(outDir, 'install.sh'), 0o755);
     executable = path.join(outDir, 'tma');
-    log('Embedded TMA-Linux runtime');
+    log('Embedded TMA-Linux runtime' + (bundledNode ? ' and Node runtime' : ''));
   } else {
-    const runtime = options.windowsRuntime
-      ? path.resolve(options.windowsRuntime)
-      : path.join(root, 'tma-windows');
+    let runtime;
+    let rootAllowlist = false;
+    if (options.windowsRuntime) {
+      runtime = path.resolve(options.windowsRuntime);
+    } else if (fs.existsSync(path.join(root, 'tma-windows', 'tma.exe'))) {
+      runtime = path.join(root, 'tma-windows');
+    } else if (fs.existsSync(path.join(root, 'tma.exe'))) {
+      runtime = root;
+      rootAllowlist = true;
+    } else {
+      runtime = path.join(root, 'tma-windows');
+    }
     const tmaExe = path.join(runtime, 'tma.exe');
     if (!fs.existsSync(tmaExe)) {
       throw new Error('TMA Windows runtime is missing from this TMG build: ' + tmaExe);
     }
-    for (const entry of fs.readdirSync(runtime, { withFileTypes: true })) {
-      if (WINDOWS_SKIP.has(entry.name)) continue;
-      copyIfExists(path.join(runtime, entry.name), path.join(outDir, entry.name));
+    if (rootAllowlist) {
+      for (const file of WINDOWS_RUNTIME_FILES) {
+        copyIfExists(path.join(runtime, file), path.join(outDir, file));
+      }
+      for (const dir of WINDOWS_RUNTIME_DIRS) {
+        copyIfExists(path.join(runtime, dir), path.join(outDir, dir));
+      }
+    } else {
+      for (const entry of fs.readdirSync(runtime, { withFileTypes: true })) {
+        if (WINDOWS_SKIP.has(entry.name)) continue;
+        copyIfExists(path.join(runtime, entry.name), path.join(outDir, entry.name));
+      }
     }
     const exeName = name + '.exe';
     fs.copyFileSync(tmaExe, path.join(outDir, exeName));

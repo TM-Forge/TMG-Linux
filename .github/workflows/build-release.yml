@@ -145,6 +145,14 @@ jobs:
             echo "RELEASE_TAG=v$VERSION"
           } >> "$GITHUB_ENV"
 
+      - name: Verify offline release archive
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          tar -xzf "tmg-linux-$APP_VERSION.tar.gz" -C "$tmp"
+          ./scripts/verify_bundle.sh "$tmp/tmg-$APP_VERSION"
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:

@@ -70,6 +70,7 @@ run "TSL / Native VM conformance" node tests/tsl-conformance.cjs
 if curl -fsS --max-time 3 http://127.0.0.1:8652/api/health >/dev/null 2>&1; then
   smoke="$TMP/installed-smoke.log"
   if (
+    [[ -x "$HOME/TM-Forge/tmg/node" ]] &&
     curl -fsS --max-time 3 http://127.0.0.1:8652/api/languages | grep -q '"code":"en"' &&
     curl -fsS --max-time 3 http://127.0.0.1:8652/api/languages | grep -q '"code":"th"' &&
     curl -fsS --max-time 3 http://127.0.0.1:8652/api/language/th | grep -q 'ไฟล์' &&
@@ -78,7 +79,7 @@ if curl -fsS --max-time 3 http://127.0.0.1:8652/api/health >/dev/null 2>&1; then
     curl -fsS --max-time 3 http://127.0.0.1:8652/api/tme-api/items | grep -q '"name":"checkhit"' &&
     { [[ ! -d "$HOME/TM-Forge/tmg/locales" ]] || { echo 'unexpected locales/ directory in installed TMG bundle'; false; }; }
   ) >"$smoke" 2>&1; then
-    PASS=$((PASS+1)); echo '[PASS] Installed TMG desktop app smoke (health, languages, docs, API, no locales dir)'
+    PASS=$((PASS+1)); echo '[PASS] Installed TMG desktop app smoke (bundled node, health, languages, docs, API, no locales dir)'
   else
     FAIL=$((FAIL+1)); FAILED+=("Installed TMG desktop app smoke"); echo '[FAIL] Installed TMG desktop app smoke'
     tail -20 "$smoke" | sed 's/^/       /'

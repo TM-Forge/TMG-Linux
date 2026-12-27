@@ -12,8 +12,10 @@
 #   server/  public/  tool/  TME/  TSL/  docs/  APP_VERSION  api.json  tsl-api.json
 #   TMG.desktop  favicon.svg
 #
-# Requirements on the target machine: node, curl, a Wayland session,
-# and the usual Chromium runtime libs (GTK3 etc. — same as any Chromium).
+# Everything needed at runtime (Node.js, TMA-Linux, TMA-Windows, TMR native
+# templates, TME/TSL, fonts, docs and tools) is embedded in the bundle, so the
+# installed app runs fully offline. A Wayland session and the usual Chromium
+# runtime libs (GTK3 etc.) are still provided by the OS.
 
 set -euo pipefail
 
@@ -35,8 +37,6 @@ APP_SRC="$(tma_shared_stage_dir "$REPO_ROOT")" || \
   die "shared TMA runtime is not built — publish a TMA-Linux release first"
 
 [[ -x "$APP_SRC/tma" ]] || die "shared TMA binary is missing: $APP_SRC/tma"
-
-command -v node >/dev/null || die "node is required to read the version"
 
 VER="$(cat "$ROOT/APP_VERSION")"
 NAME="tmg-$VER"
@@ -62,15 +62,19 @@ rm -f "$OUT/tma-windows/install.bat"
 # --- native runtime templates (TMG-Runtime release) -------------------------
 # Fetch the pinned TMR release; if it cannot be downloaded warn and keep
 # packing the HTML/TMA editor as before (native export will require templates).
-if [[ -x "$ROOT/scripts/fetch_tmr.sh" ]]; then
-  "$ROOT/scripts/fetch_tmr.sh" || echo "warning: could not fetch TMR native runtime templates; native export will not be available until scripts/fetch_tmr.sh succeeds" >&2
-fi
+[[ -x "$ROOT/scripts/fetch_tmr.sh" ]] || die "scripts/fetch_tmr.sh is missing"
+"$ROOT/scripts/fetch_tmr.sh" || die "could not fetch TMR native runtime templates"
 
 # --- baked font atlas -------------------------------------------------------
 # tools/bake_font.py requires Python 3, uharfbuzz and freetype-py from
 # tools/requirements.txt; stop packing if it fails.
-command -v python3 >/dev/null || die "python3 is required to bake the PNG font atlas"
-python3 "$ROOT/tools/bake_font.py" || die "font atlas baking failed (see tools/requirements.txt)"
+FONT_DIR="$ROOT/TME/tme/templates/web/_font"
+if [[ "${TMG_FORCE_FONT_BAKE:-0}" == 1 || ! -f "$FONT_DIR/kanit.png" || ! -f "$FONT_DIR/kanit.js" ]]; then
+  command -v python3 >/dev/null || die "python3 is required to bake the PNG font atlas"
+  python3 "$ROOT/tools/bake_font.py" || die "font atlas baking failed (see tools/requirements.txt)"
+fi
+NODE_BIN="$("$ROOT/scripts/fetch_node.sh")" || die "could not fetch the embedded Node.js runtime"
+[[ -x "$NODE_BIN" ]] || die "embedded Node.js runtime is missing: $NODE_BIN"
 
 # --- server + UI + metadata -------------------------------------------------
 # server/paths.js resolves everything from the bundle root. Include the
@@ -90,14 +94,17 @@ cp "$ROOT/api.json"         "$OUT/api.json"
 cp "$ROOT/tsl-api.json"     "$OUT/tsl-api.json"
 cp "$ROOT/run-tmg.sh"       "$OUT/run-tmg.sh"
 cp "$ROOT/TMG.desktop"      "$OUT/TMG.desktop"
+cp "$NODE_BIN"              "$OUT/node"
+cp "$ROOT/NODE_VERSION"     "$OUT/NODE_VERSION"
 cp "$ROOT/public/favicon.svg" "$OUT/favicon.svg"
 cp "$TMOS_SCRIPTS/app-process.cjs" "$TMOS_SCRIPTS/managed_app_lifecycle.sh" "$OUT/"
 
-chmod +x "$OUT/run-tmg.sh" "$OUT/tma"
+chmod +x "$OUT/run-tmg.sh" "$OUT/tma" "$OUT/node"
 
 cp "$ROOT/install.sh" "$OUT/install.sh"
 chmod +x "$OUT/install.sh"
-node "$TMOS_SCRIPTS/prepare_app_bundle.cjs" "$OUT" tmg "$VER"
+"$NODE_BIN" "$TMOS_SCRIPTS/prepare_app_bundle.cjs" "$OUT" tmg "$VER"
+"$ROOT/scripts/verify_bundle.sh" "$OUT"
 command -v desktop-file-validate >/dev/null && desktop-file-validate "$OUT/TMG.desktop"
 
 # --- tarball for moving -----------------------------------------------------

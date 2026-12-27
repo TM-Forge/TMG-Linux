@@ -64,7 +64,10 @@ function createTarGz(sourceDir, archivePath, rootName) {
       continue;
     }
     const data = fs.readFileSync(entry.full);
-    parts.push(header(entry.name, data.length, 0o644, Math.floor(stat.mtimeMs / 1000)));
+    const base = path.basename(entry.full);
+    const executable = ((stat.mode & 0o111) !== 0) || base === 'tma' || base === 'node' ||
+      base === 'node-linux' || base.endsWith('.sh');
+    parts.push(header(entry.name, data.length, executable ? 0o755 : 0o644, Math.floor(stat.mtimeMs / 1000)));
     parts.push(data);
     const pad = (512 - (data.length % 512)) % 512;
     if (pad) parts.push(Buffer.alloc(pad, 0));

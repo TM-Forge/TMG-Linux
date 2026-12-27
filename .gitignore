@@ -7,8 +7,4 @@ node_modules/
 # release/cache staging
 .tmos-cache/
 
-# baked PNG font atlas (tools/bake_font.py)
-TME/tme/templates/web/_font/
 
-# TMR templates fetched by scripts/fetch_tmr.sh
-runtimes/

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Verify that a packed TMG bundle contains every offline runtime dependency.
+set -euo pipefail
+BUNDLE="${1:-}"
+[[ -n "$BUNDLE" && -d "$BUNDLE" ]] || { echo "usage: $0 <bundle-dir>" >&2; exit 1; }
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+RUNTIME_VERSION="$(tr -d '[:space:]' < "$ROOT/RUNTIME_VERSION")"
+
+die() { printf 'verify_bundle: %s\n' "$*" >&2; exit 1; }
+
+for rel in \
+  run-tmg.sh tma node NODE_VERSION RUNTIME_VERSION APP_VERSION \
+  server/server.js server/native/export.js server/native/apksign.js \
+  public/lang/tmg.en public/lang/tmg.th \
+  tool/sound/index.html tool/sound/audio-core.js \
+  docs/SOUND_TOOL.md docs/NATIVE_EXPORT.md \
+  TME/tme/templates/web/_font/kanit.png TME/tme/templates/web/_font/kanit.js \
+  tma-windows/tma.exe \
+  "runtimes/$RUNTIME_VERSION/tmr-linux" \
+  "runtimes/$RUNTIME_VERSION/tmr-windows.exe" \
+  "runtimes/$RUNTIME_VERSION/tmr-windows-setup.exe" \
+  "runtimes/$RUNTIME_VERSION/tmr-android-template.apk" \
+  "runtimes/$RUNTIME_VERSION/tmr-manifest.json"
+do
+  [[ -e "$BUNDLE/$rel" ]] || die "missing embedded file: $rel"
+done
+
+[[ -x "$BUNDLE/tma" ]] || die "tma is not executable"
+[[ -x "$BUNDLE/node" ]] || die "bundled node is not executable"
+"$BUNDLE/node" --version >/dev/null 2>&1 || die "bundled node does not run"
+printf 'verify_bundle: OK (%s)\n' "$BUNDLE"
