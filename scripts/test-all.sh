@@ -10,6 +10,10 @@ export TME_CHROMIUM="${TME_CHROMIUM:-$BROWSER}"
 if [[ -z "${TMR_RUNTIME_DIR:-}" && -d "/home/timeandtimestudio/TM-Forge/tmg/runtimes/0.1.4" ]]; then
   export TMR_RUNTIME_DIR="/home/timeandtimestudio/TM-Forge/tmg/runtimes/0.1.4"
 fi
+# Optional dev-only tmr-vm runner (built from ../TMG-Runtime via `./build.sh vm`).
+if [[ -z "${TMR_VM_BIN:-}" && -x "$ROOT/../TMG-Runtime/build/tmr-vm" ]]; then
+  export TMR_VM_BIN="$ROOT/../TMG-Runtime/build/tmr-vm"
+fi
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tmg-test-all-XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT

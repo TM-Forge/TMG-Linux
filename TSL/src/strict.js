@@ -281,16 +281,6 @@ function inferType(node) {
     case 'ArrayExpression': return 'array';
     case 'ObjectExpression': return 'object';
     case 'UnaryExpression': return node.operator === 'not' ? 'boolean' : 'unknown';
-    case 'BinaryExpression': {
-      if (['==', '!=', '<', '>', '<=', '>=', 'and', 'or', 'in'].includes(node.operator)) return 'boolean';
-      if (['+', '-', '*', '/', '%'].includes(node.operator)) {
-        const lt = inferType(node.left);
-        const rt = inferType(node.right);
-        if (node.operator === '+' && (lt === 'string' || rt === 'string')) return 'string';
-        if (lt === 'number' && rt === 'number') return 'number';
-      }
-      return 'unknown';
-    }
     case 'CallExpression': return 'unknown';
     default: return 'unknown';
   }

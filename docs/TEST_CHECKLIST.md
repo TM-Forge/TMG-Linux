@@ -1,9 +1,9 @@
 # TMG Test Checklist
 
 - Tested code: `e5ea3d9` (TMG 1.0.0, TME runtime 0.1.4)
-- Environment: Linux (Wayland), Node.js v26.15.1, browser `brave-origin-stable`, TMR runtime `0.1.4`
+- Environment: Linux (Wayland), Node.js v26.15.1, browser `brave-origin-stable`, TMR runtime `0.1.4`, TMR dev VM `tmr-vm` built from TMG-Runtime `6a2c26c`
 - Runner: `./scripts/test-all.sh`
-- Result: **25 passed, 0 failed, 1 skipped (external TMR VM binary not installed)**
+- Result: **26 passed, 0 failed, 0 skipped**
 
 | # | System | Checklist item / test suite | Command | Result |
 |---|---|---|---|---|
@@ -31,11 +31,18 @@
 | 22 | TME / Browser runtime | Compacted runtime WebGL + WebGPU rendering, audio, input, `hitbox`/`checkhit`, cleanup | `node --test TME/tests/browser-smoke.cjs` | ✅ PASS (1 test, both backends) |
 | 23 | Native export / TMR | TMPK, PNG/WAV/ADPCM/font, PE resources, icons, Linux install.sh, real TMR 0.1.4 Linux runtime `--frames 2`, real Windows PE template | `TMR_RUNTIME_DIR=... node tests/native-export.cjs` | ✅ PASS (15 tests) |
 | 24 | Native export / Android | APK alignment, v2 signing, manifest, launcher icons, deterministic signing | `node tests/native-android.cjs` | ✅ PASS (5 tests) |
-| 25 | TSL / Native VM conformance | JavaScript generator vs native C VM bytecode output | `node tests/tsl-conformance.cjs` | ⏭️ SKIP (requires `TMR_VM_BIN`; `tmr-vm` executable is not shipped/installed in this environment) |
+| 25 | TSL / Native VM conformance | JavaScript generator vs native C VM bytecode output (23 programs + 2,000-expression fuzz) | `TMR_VM_BIN=../TMG-Runtime/build/tmr-vm node tests/tsl-conformance.cjs` | ✅ PASS (23 tests) |
 | 26 | Installed TMG desktop smoke | Server health, `/api/languages` en/th, Thai strings, `/docs/sound.json`, TME API `hitbox`/`checkhit` | `./scripts/test-all.sh` (port 8652) | ✅ PASS |
 
 ## Notes
 
 - `scripts/test-all.sh` runs every suite above and prints a `[PASS] / [FAIL] / [SKIP]` line per system; it exits non-zero if any system fails.
-- The only skipped item is the optional native C VM conformance test that requires an external `tmr-vm` development binary (`TMR_VM_BIN`). Actual native runtime execution is covered by test 23 using the shipped TMR Linux runtime.
-- All other systems are **tested and passing**; no failures remain.
+- `tmr-vm` is the dev-only headless VM runner from the `TMG-Runtime` repository. It is not shipped in TMR release assets, so for conformance testing build it from source next to this repo:
+  ```bash
+  git clone https://github.com/TM-Forge/TMG-Runtime.git ../TMG-Runtime
+  (cd ../TMG-Runtime && ./build.sh vm)   # produces build/tmr-vm (needs a C compiler)
+  TMR_VM_BIN=../TMG-Runtime/build/tmr-vm node tests/tsl-conformance.cjs
+  ```
+  `scripts/test-all.sh` auto-detects `../TMG-Runtime/build/tmr-vm` when `TMR_VM_BIN` is not set.
+- The conformance run caught and verified the fix for over-strict chained-comparison type inference in `TSL/src/strict.js`; all 120 strict tests + 23 VM conformance tests now pass.
+- All systems are **tested and passing**; no failures or skips remain.
