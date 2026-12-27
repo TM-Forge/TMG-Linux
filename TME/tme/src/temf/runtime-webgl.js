@@ -901,7 +901,7 @@ function key(key) {
 // Input: position hit-test and collision helpers
 // Pure geometry returning boolean; no allocations.
 // ============================================================
-function hitTest(x, y, boxX, boxY, boxWidth, boxHeight) {
+function hitbox(x, y, boxX, boxY, boxWidth, boxHeight) {
   if (typeof x !== 'number' || typeof y !== 'number' ||
       typeof boxX !== 'number' || typeof boxY !== 'number' ||
       typeof boxWidth !== 'number' || typeof boxHeight !== 'number') return false;
@@ -913,7 +913,7 @@ function hitTest(x, y, boxX, boxY, boxWidth, boxHeight) {
   return x >= boxX && x < boxX + boxWidth && y >= boxY && y < boxY + boxHeight;
 }
 
-function checkCollision(ax, ay, aw, ah, bx, by, bw, bh) {
+function checkhit(ax, ay, aw, ah, bx, by, bw, bh) {
   if (typeof ax !== 'number' || typeof ay !== 'number' ||
       typeof aw !== 'number' || typeof ah !== 'number' ||
       typeof bx !== 'number' || typeof by !== 'number' ||
@@ -1759,8 +1759,8 @@ if (typeof window !== 'undefined') {
   window.text = text;
   window.textWidth = textWidth;
   window.key = key;
-  window.hitTest = hitTest;
-  window.checkCollision = checkCollision;
+  window.hitbox = hitbox;
+  window.checkhit = checkhit;
   window.mouse = mouse;
   window.touch = touch;
   window.audio = audio;

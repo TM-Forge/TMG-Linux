@@ -98,8 +98,8 @@ const ENGINE_SIGNATURES = {
   checkpreload: { min: 0, max: 1 },
   preloadfailed: { min: 0, max: 0 },
   unload: { min: 1, max: 1, special: 'unload' },
-  hitTest: { min: 6, max: 6, special: 'hitTest' },
-  checkCollision: { min: 8, max: 8, special: 'checkCollision' }
+  hitbox: { min: 6, max: 6, special: 'hitbox' },
+  checkhit: { min: 8, max: 8, special: 'checkhit' }
 };
 
 const ENGINE_NAMESPACES = {
@@ -682,22 +682,22 @@ function validateFile(file, source, project, state) {
       for (const arg of args) visitExpr(arg);
       const value = args.length ? constString(args[0]) : null;
       if (value !== null) checkAssetExt(value, ['.png', '.wav'], 'unload()', args[0]);
-    } else if (special === 'hitTest') {
+    } else if (special === 'hitbox') {
       for (let i = 0; i < args.length; i++) {
         visitExpr(args[i]);
-        checkNumberArgument('hitTest', args[i], i + 1, callNode);
+        checkNumberArgument('hitbox', args[i], i + 1, callNode);
       }
       if (args.length >= 6) {
-        checkPositiveSizeArgument('hitTest', args[4], 5, callNode);
-        checkPositiveSizeArgument('hitTest', args[5], 6, callNode);
+        checkPositiveSizeArgument('hitbox', args[4], 5, callNode);
+        checkPositiveSizeArgument('hitbox', args[5], 6, callNode);
       }
-    } else if (special === 'checkCollision') {
+    } else if (special === 'checkhit') {
       for (let i = 0; i < args.length; i++) {
         visitExpr(args[i]);
-        checkNumberArgument('checkCollision', args[i], i + 1, callNode);
+        checkNumberArgument('checkhit', args[i], i + 1, callNode);
       }
       if (args.length >= 8) {
-        for (const idx of [2, 3, 6, 7]) checkPositiveSizeArgument('checkCollision', args[idx], idx + 1, callNode);
+        for (const idx of [2, 3, 6, 7]) checkPositiveSizeArgument('checkhit', args[idx], idx + 1, callNode);
       }
     } else if (special === 'preload') {
       for (const arg of args) validatePreloadNode(arg, null);

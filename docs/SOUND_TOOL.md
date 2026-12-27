@@ -138,8 +138,8 @@ node --test tests/sound-voice-denoiser.test.mjs tests/sound-audio.test.cjs
 TMG_CHROMIUM=/usr/bin/brave-origin-stable node --test tests/sound-browser.cjs
 ```
 
-## เอกสารใน View menu
+## เอกสารใน View menu และ API Input
 
-เอกสาร Sound Tool และแผน Hit-Test/Collision ถูกเพิ่มใน **View → Sound Tool Docs** และ **View → Input & Collision Plan** แล้ว (โหลดจาก `docs/SOUND_TOOL.md` และ `docs/plans/INPUT_AND_COLLISION_PLAN.md` ผ่าน route `/docs/sound.json` และ `/docs/input-plan.json`)
-
-ดู API `hitTest(x, y, boxX, boxY, boxWidth, boxHeight)` และ `checkCollision(ax, ay, aw, ah, bx, by, bw, bh)` ใน [plans/INPUT_AND_COLLISION_PLAN.md](plans/INPUT_AND_COLLISION_PLAN.md) — ใช้งานได้ใน TME runtime ทั้ง WebGL/WebGPU และตรวจด้วย TSL strict compiler แล้ว
+- **View → Sound Tool Docs** เปิดเอกสาร `docs/SOUND_TOOL.md` ผ่าน route `/docs/sound.json`
+- API `hitbox(x, y, boxX, boxY, boxWidth, boxHeight)` (เช็คว่านิ้ว/เมาส์อยู่ในกล่องไหม) และ `checkhit(ax, ay, aw, ah, bx, by, bw, bh)` (เช็คการชนของสองกล่อง) อยู่ใน **TME Docs** และ **API Docs** แล้ว ใช้งานได้ใน TME runtime ทั้ง WebGL/WebGPU และตรวจด้วย TSL strict compiler
+- รายละเอียดเพิ่มเติมใน [plans/INPUT_AND_COLLISION_PLAN.md](plans/INPUT_AND_COLLISION_PLAN.md)

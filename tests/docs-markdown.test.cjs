@@ -19,17 +19,16 @@ test('markdown renderer handles headings, tables, lists, code and inline formatt
   assert.match(html, /<div class="code-block">const a = 1 &lt; 2;<\/div>/);
 });
 
-test('View menu exposes Sound Tool Docs and Input & Collision Plan entries', () => {
+test('View menu exposes Sound Tool Docs but not Input plan', () => {
   const index = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
   assert.match(index, /data-action="docs-sound"[^>]*data-docs="sound"[^>]*>Sound Tool Docs</);
-  assert.match(index, /data-action="docs-input-plan"[^>]*data-docs="input-plan"[^>]*>Input &amp; Collision Plan</);
+  assert.doesNotMatch(index, /docs-input-plan|input-plan|Input &amp; Collision Plan/);
   const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
   assert.match(app, /sound: 'Sound Tool Docs'/);
-  assert.match(app, /'input-plan': 'Input & Collision Plan'/);
-  assert.match(app, /'sound', 'input-plan'/);
+  assert.doesNotMatch(app, /'input-plan'|Input & Collision Plan/);
 });
 
-test('docs JSON routes serve rendered markdown and API items include hitTest/checkCollision', async () => {
+test('docs route serves Sound Tool markdown and TME docs/API include hitbox/checkhit', async () => {
   const server = http.createServer((req, res) => handleRequest(req, res));
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
@@ -40,24 +39,29 @@ test('docs JSON routes serve rendered markdown and API items include hitTest/che
     assert.match(sound.html, /<h2>Sound Tool<\/h2>/);
     assert.match(sound.html, /Note Clip/);
     const planRes = await fetch(origin + '/docs/input-plan.json');
-    assert.equal(planRes.status, 200);
-    const plan = await planRes.json();
-    assert.match(plan.html, /hitTest\(x, y, boxX, boxY, boxWidth, boxHeight\)/);
-    assert.match(plan.html, /checkCollision\(ax, ay, aw, ah, bx, by, bw, bh\)/);
-    assert.ok(api.items.some(i => i.name === 'hitTest' && i.signature.includes('boxWidth')));
-    assert.ok(api.items.some(i => i.name === 'checkCollision' && i.parameters.length === 8));
+    assert.equal(planRes.status, 404, 'Input plan is not exposed as a View docs tab');
+    const tmeDocs = JSON.parse(fs.readFileSync(path.join(root, 'public/docs/tme.json'), 'utf8'));
+    assert.match(tmeDocs.html, /hitbox\(x, y, boxX, boxY, boxWidth, boxHeight\)/);
+    assert.match(tmeDocs.html, /checkhit\(ax, ay, aw, ah, bx, by, bw, bh\)/);
+    assert.ok(api.items.some(i => i.name === 'hitbox' && i.signature.includes('boxWidth')));
+    assert.ok(api.items.some(i => i.name === 'checkhit' && i.parameters.length === 8));
+    assert.ok(!api.items.some(i => i.name === 'hitTest' || i.name === 'checkCollision'));
+    const tmeApi = JSON.parse(fs.readFileSync(path.join(root, 'TME/api.json'), 'utf8'));
+    assert.ok(tmeApi.items.some(i => i.name === 'hitbox'));
+    assert.ok(tmeApi.items.some(i => i.name === 'checkhit'));
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
 });
 
-test('runtime sources expose hitTest/checkCollision and release audio resources', () => {
+test('runtime sources expose only hitbox/checkhit input APIs and release audio resources', () => {
   for (const name of ['runtime-webgl.js', 'runtime-webgpu.js']) {
     const source = fs.readFileSync(path.join(root, 'TME/tme/src/temf', name), 'utf8');
-    assert.match(source, /function hitTest\(x, y, boxX, boxY, boxWidth, boxHeight\)/);
-    assert.match(source, /function checkCollision\(ax, ay, aw, ah, bx, by, bw, bh\)/);
-    assert.match(source, /window\.hitTest = hitTest;/);
-    assert.match(source, /window\.checkCollision = checkCollision;/);
+    assert.match(source, /function hitbox\(x, y, boxX, boxY, boxWidth, boxHeight\)/);
+    assert.match(source, /function checkhit\(ax, ay, aw, ah, bx, by, bw, bh\)/);
+    assert.match(source, /window\.hitbox = hitbox;/);
+    assert.match(source, /window\.checkhit = checkhit;/);
+    assert.doesNotMatch(source, /window\.hitTest|window\.checkCollision/);
     assert.match(source, /_releaseBgm\(\)/);
     assert.match(source, /node\.release = \(\) =>/);
     assert.match(source, /_releaseAudioIfUnused\(path\)/);

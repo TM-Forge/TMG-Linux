@@ -123,7 +123,7 @@ function getDiagnostics(projectPath, source, filename) {
     'key', 'mouse', 'audio', 'print', 'wait', 'listThreads', 'createThread',
     'send', 'stopThread', 'daw', 'self', 'update', 'draw', 'sqrt', 'abs', 'floor',
     'ceil', 'round', 'min', 'max', 'sin', 'cos', 'tan', 'random', 'PI',
-    'text', 'textWidth', 'hitTest', 'checkCollision',
+    'text', 'textWidth', 'hitbox', 'checkhit',
   ];
 
   try {
@@ -172,7 +172,7 @@ function getDiagnostics(projectPath, source, filename) {
       'key', 'mouse', 'touch', 'rect', 'image', 'getCanvasSize',
       'audio', 'preload', 'checkpreload', 'preloadfailed', 'unload',
       'setGame', 'fps', 'requestFullscreen', 'exitFullscreen',
-      'setFullscreenCallback', 'hasTabSwitched', 'hitTest', 'checkCollision', 'time',
+      'setFullscreenCallback', 'hasTabSwitched', 'hitbox', 'checkhit', 'time',
       'update', 'draw'
     ]);
 

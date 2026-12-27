@@ -574,10 +574,10 @@
       ]
     },
     {
-      "name": "hitTest",
+      "name": "hitbox",
       "type": "function",
       "category": "Input",
-      "signature": "hitTest(x, y, boxX, boxY, boxWidth, boxHeight)",
+      "signature": "hitbox(x, y, boxX, boxY, boxWidth, boxHeight)",
       "parameters": [
         {
           "name": "x",
@@ -620,10 +620,10 @@
       "description": "Check whether a finger/mouse position (x, y) is inside a box. Uses half-open bounds [x, x+width) x [y, y+height), so touching the right/bottom edge is false. Returns false for non-finite values or non-positive box size."
     },
     {
-      "name": "checkCollision",
+      "name": "checkhit",
       "type": "function",
       "category": "Input",
-      "signature": "checkCollision(ax, ay, aw, ah, bx, by, bw, bh)",
+      "signature": "checkhit(ax, ay, aw, ah, bx, by, bw, bh)",
       "parameters": [
         {
           "name": "ax",

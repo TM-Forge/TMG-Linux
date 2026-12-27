@@ -153,16 +153,16 @@ expectValid('accepts mouse.down 0-2', 'mouse.down(0)\nmouse.down(1)\nmouse.down(
 expectError('rejects touch id out of range', 'touch.down(4)\n', /touch finger id must be between 0 and 3/);
 expectError('rejects touch.x out of range', 'touch.x(5)\n', /touch finger id must be between 0 and 3/);
 expectValid('accepts touch ids 0-3', 'touch.down(0)\ntouch.x(1)\ntouch.y(2)\ntouch.down(3)\n');
-expectValid('accepts hitTest and checkCollision with numbers', 'if hitTest(mouse.x, mouse.y, 10, 20, 100, 50):\n  print("hit")\nif checkCollision(0, 0, 10, 10, 9, 9, 10, 10):\n  print("collide")\n');
-expectError('rejects hitTest wrong arg count', 'hitTest(1, 2, 3, 4, 5)\n', /hitTest\(\) expects 6 arguments/);
-expectError('rejects checkCollision wrong arg count', 'checkCollision(1, 2, 3, 4, 5, 6, 7)\n', /checkCollision\(\) expects 8 arguments/);
-expectError('rejects hitTest string coordinate', 'hitTest("x", 2, 3, 4, 5, 6)\n', /hitTest\(\) argument 1 must be a number, got string/);
-expectError('rejects hitTest boolean size', 'hitTest(1, 2, 3, 4, true, 6)\n', /hitTest\(\) argument 5 must be a number, got boolean/);
-expectError('rejects checkCollision array box', 'checkCollision(1, 2, [], 4, 5, 6, 7, 8)\n', /checkCollision\(\) argument 3 must be a number, got array/);
-expectError('rejects hitTest zero width', 'hitTest(1, 2, 3, 4, 0, 6)\n', /box width\/height at argument 5 must be greater than 0/);
-expectError('rejects checkCollision zero height', 'checkCollision(1, 2, 3, 0, 5, 6, 7, 8)\n', /box width\/height at argument 4 must be greater than 0/);
-expectError('typo in hitTest function is caught', 'hitTset(1, 2, 3, 4, 5, 6)\n', /Undefined function 'hitTset'/);
-expectValid('accepts hitTest inside draw with variables', 'function draw():\n  if hitTest(mouse.x, mouse.y, 0, 0, 100, 100):\n    print("ok")\n');
+expectValid('accepts hitbox and checkhit with numbers', 'if hitbox(mouse.x, mouse.y, 10, 20, 100, 50):\n  print("hit")\nif checkhit(0, 0, 10, 10, 9, 9, 10, 10):\n  print("collide")\n');
+expectError('rejects hitbox wrong arg count', 'hitbox(1, 2, 3, 4, 5)\n', /hitbox\(\) expects 6 arguments/);
+expectError('rejects checkhit wrong arg count', 'checkhit(1, 2, 3, 4, 5, 6, 7)\n', /checkhit\(\) expects 8 arguments/);
+expectError('rejects hitbox string coordinate', 'hitbox("x", 2, 3, 4, 5, 6)\n', /hitbox\(\) argument 1 must be a number, got string/);
+expectError('rejects hitbox boolean size', 'hitbox(1, 2, 3, 4, true, 6)\n', /hitbox\(\) argument 5 must be a number, got boolean/);
+expectError('rejects checkhit array box', 'checkhit(1, 2, [], 4, 5, 6, 7, 8)\n', /checkhit\(\) argument 3 must be a number, got array/);
+expectError('rejects hitbox zero width', 'hitbox(1, 2, 3, 4, 0, 6)\n', /box width\/height at argument 5 must be greater than 0/);
+expectError('rejects checkhit zero height', 'checkhit(1, 2, 3, 0, 5, 6, 7, 8)\n', /box width\/height at argument 4 must be greater than 0/);
+expectError('typo in hitbox function is caught', 'hitTset(1, 2, 3, 4, 5, 6)\n', /Undefined function 'hitTset'/);
+expectValid('accepts hitbox inside draw with variables', 'function draw():\n  if hitbox(mouse.x, mouse.y, 0, 0, 100, 100):\n    print("ok")\n');
 
 // ---------------- unavailable / structure ----------------
 expectError('rejects PI', 'set x = PI\n', /'PI' is not available/);

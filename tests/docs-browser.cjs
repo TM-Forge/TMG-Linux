@@ -27,10 +27,9 @@ const server = http.createServer(async (req,res) => {
     res.setHeader('Content-Type','application/json');
     res.end(JSON.stringify({items:pathname.includes('tsl-api')?api.getTslApiItems():api.getTmeApiItems()}));return;
   }
-  if(pathname==='/docs/sound.json'||pathname==='/docs/input-plan.json'){
-    const file=pathname==='/docs/sound.json'?'docs/SOUND_TOOL.md':'docs/plans/INPUT_AND_COLLISION_PLAN.md';
+  if(pathname==='/docs/sound.json'){
     res.setHeader('Content-Type','application/json');
-    res.end(JSON.stringify(renderMarkdownDocument(fs.readFileSync(path.join(root,file),'utf8'),pathname)));
+    res.end(JSON.stringify(renderMarkdownDocument(fs.readFileSync(path.join(root,'docs/SOUND_TOOL.md'),'utf8'),pathname)));
     return;
   }
   if(pathname==='/api/state'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({values:{},revision:{app:0}}));return;}
@@ -78,17 +77,15 @@ test('docs reuse loaded pages below fixed toolbars and tools retain their state'
     assert.deepEqual(await page.evaluate(`(()=>{const p=document.querySelector('.docs-page:not([hidden])');return [p.querySelector('#api-search').value,p.querySelector('.api-filter-btn.active').dataset.filter,p.querySelector('.docs-page-body').getBoundingClientRect().top>=p.querySelector('.docs-topic-bar').getBoundingClientRect().bottom]})()`),['key','tme',true]);
     await page.evaluate(`showDocs('tsl')`);await page.evaluate(`document.querySelector('#docs-tab-tsl .editor-tab-close').click();showDocs('tsl')`);
     assert.equal(counts['/docs/tsl.json'],1);
-    for (const type of ['sound','input-plan']) {
+    for (const type of ['sound']) {
       await page.evaluate(`showDocs('${type}')`);
       const info = await page.evaluate(`(()=>{const pane=document.querySelector('.docs-page:not([hidden])');const body=pane.querySelector('.docs-page-body');return {type:pane.dataset.docsType,h2:Array.from(pane.querySelectorAll('.docs-page-body h2')).map(h=>h.textContent),table:!!body.querySelector('table'),code:!!body.querySelector('.code-block'),text:body.textContent.slice(0,300)};})()`);
       assert.equal(info.type, type);
       assert.ok(info.h2.length > 0, type + ' docs render headings for topic dropdown');
       assert.equal(info.table || info.code, true, type + ' docs render markdown blocks');
       if (type === 'sound') assert.match(info.text, /Sound Tool/);
-      if (type === 'input-plan') assert.match(info.text, /hitTest|checkCollision/);
     }
     assert.equal(counts['/docs/sound.json'], 1, 'Sound Tool docs fetch once and cache');
-    assert.equal(counts['/docs/input-plan.json'], 1, 'Input plan docs fetch once and cache');
     console.log('Docs: one fetch per page, concurrent loads, scroll/topic/search/filter retention and toolbar layout passed.');
     await page.evaluate(`showDocs('tool-pixel')`);
     await page.waitFor(`document.querySelector('[data-docs-type="tool-pixel"] iframe')?.contentDocument?.querySelector('#topbar')`);

@@ -162,8 +162,8 @@
       "parameters": []
     },
     {
-      "name": "hitTest",
-      "signature": "hitTest(x, y, boxX, boxY, boxWidth, boxHeight)",
+      "name": "hitbox",
+      "signature": "hitbox(x, y, boxX, boxY, boxWidth, boxHeight)",
       "description": "Check whether a finger/mouse position (x, y) is inside a box. Uses half-open bounds [x, x+width) x [y, y+height), so touching the right/bottom edge is false. Returns false for non-finite values or non-positive box size.",
       "returnDesc": "boolean — true when the point is inside the box, otherwise false",
       "parameters": [
@@ -206,8 +206,8 @@
       ]
     },
     {
-      "name": "checkCollision",
-      "signature": "checkCollision(ax, ay, aw, ah, bx, by, bw, bh)",
+      "name": "checkhit",
+      "signature": "checkhit(ax, ay, aw, ah, bx, by, bw, bh)",
       "description": "Check AABB collision between two boxes. Edges that only touch (ax + aw === bx or ay + ah === by) are not a collision. Returns false for non-finite values or non-positive sizes.",
       "returnDesc": "boolean — true when the two boxes overlap, otherwise false",
       "parameters": [

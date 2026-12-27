@@ -256,7 +256,6 @@ function handleRequest(req, res) {
 
   const markdownDocs = {
     '/docs/sound.json': { file: 'docs/SOUND_TOOL.md', title: 'Docs — Sound Tool' },
-    '/docs/input-plan.json': { file: 'docs/plans/INPUT_AND_COLLISION_PLAN.md', title: 'Docs — Input & Collision Plan' },
   };
   if (markdownDocs[pathname]) {
     const entry = markdownDocs[pathname];
