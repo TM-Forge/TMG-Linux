@@ -9,7 +9,7 @@ RUNTIME_VERSION="$(tr -d '[:space:]' < "$ROOT/RUNTIME_VERSION")"
 die() { printf 'verify_bundle: %s\n' "$*" >&2; exit 1; }
 
 for rel in \
-  run-tmg.sh tma node NODE_VERSION RUNTIME_VERSION APP_VERSION \
+  run-tmg.sh tma node NODE_VERSION RUNTIME_VERSION APP_VERSION setup \
   server/server.js server/native/export.js server/native/apksign.js \
   public/lang/tmg.en public/lang/tmg.th \
   tool/sound/index.html tool/sound/audio-core.js \
@@ -20,6 +20,7 @@ for rel in \
   tma-windows/vk_swiftshader.dll \
   tma-windows/vk_swiftshader_icd.json \
   "runtimes/$RUNTIME_VERSION/tmr-linux" \
+  "runtimes/$RUNTIME_VERSION/tmr-linux-setup" \
   "runtimes/$RUNTIME_VERSION/tmr-windows.exe" \
   "runtimes/$RUNTIME_VERSION/tmr-windows-setup.exe" \
   "runtimes/$RUNTIME_VERSION/tmr-android-template.apk" \

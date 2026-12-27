@@ -104,6 +104,13 @@ chmod +x "$OUT/run-tmg.sh" "$OUT/tma" "$OUT/node"
 
 cp "$ROOT/install.sh" "$OUT/install.sh"
 chmod +x "$OUT/install.sh"
+TMR_FOR_SETUP="$ROOT/runtimes/$(tr -d '[:space:]' < "$ROOT/RUNTIME_VERSION")/tmr-linux-setup"
+[[ -x "$TMR_FOR_SETUP" ]] || die "missing TMR Linux setup template: $TMR_FOR_SETUP"
+node "$ROOT/scripts/build-bundle-setup.cjs" --template "$TMR_FOR_SETUP" --out "$OUT/setup" \
+  --name tmg --title TMG --version "$VER" --app-id tmg --launcher run-tmg.sh \
+  --desktop-file TMG.desktop --icon-file favicon.svg --icon-rgba "$ROOT/packaging/setup-icon.rgba"
+chmod +x "$OUT/setup"
+[[ -x "$OUT/setup" ]] || die "bundle setup binary is missing"
 "$NODE_BIN" "$TMOS_SCRIPTS/prepare_app_bundle.cjs" "$OUT" tmg "$VER"
 "$ROOT/scripts/verify_bundle.sh" "$OUT"
 command -v desktop-file-validate >/dev/null && desktop-file-validate "$OUT/TMG.desktop"

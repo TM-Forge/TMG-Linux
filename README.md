@@ -26,7 +26,8 @@ TMG-Linux รวมเซิร์ฟเวอร์โปรเจกต์ Nod
 ## วิธีรัน
 
 ```bash
-./install.sh          # ติดตั้งไปที่ ~/TM-Forge/tmg และแทนที่ของเดิมถ้ามีอยู่แล้ว
+./setup               # ตัวติดตั้ง TME/TSL บน TMR (หน้าตาแบบ TMG/TMA)
+TMFORGE_CLI_INSTALL=1 ./install.sh   # โหมด CLI/headless
 ~/TM-Forge/tmg/run-tmg.sh
 ```
 
@@ -47,7 +48,7 @@ workflow ของ GitHub Actions จะติดตั้ง Node.js ดึง 
 
 ## asset ของ release
 
-`tmg-linux-<version>.tar.gz` มี bundle `tmg-<version>/` ที่รันได้แบบ offline ประกอบด้วย Node.js (`node`), TMA runtime, `tma-windows/` สำหรับ Export Windows, `runtimes/<version>/` (TMR native templates สำหรับ Export Windows/Linux/Android), `server/`, `public/`, `tool/` (รวม Sound Tool), `docs/`, `TME/`, `TSL/` (พร้อมฟอนต์ Kanit ที่ bake แล้ว), launcher, ข้อมูล desktop และ `install.sh` สำหรับติดตั้งไปที่ `~/TM-Forge/tmg`
+`tmg-linux-<version>.tar.gz` มี bundle `tmg-<version>/` ที่รันได้แบบ offline ประกอบด้วย Node.js (`node`), TMA runtime, `tma-windows/` สำหรับ Export Windows, `runtimes/<version>/` (TMR native templates สำหรับ Export Windows/Linux/Android), `server/`, `public/`, `tool/` (รวม Sound Tool), `docs/`, `TME/`, `TSL/` (พร้อมฟอนต์ Kanit ที่ bake แล้ว), launcher, ข้อมูล desktop, `setup` (ตัวติดตั้ง TME/TSL บน TMR หน้าตาแบบ TMG/TMA) และ `install.sh` สำหรับติดตั้งไปที่ `~/TM-Forge/tmg`
 
 ในแอปสามารถใช้เมนู **Export → Export Windows / Export Linux / Native (.exe, Wayland, .apk)** เพื่อ build เกมแล้วแพ็กเป็นโฟลเดอร์และไฟล์ archive ไว้ใน `exports/` ของโปรเจกต์ โดยใช้ runtime/template ที่ฝังมาในตัว TMG ทั้งหมด (ไม่ต้องต่ออินเทอร์เน็ต) — Export Linux ฝัง Node.js ไว้ในเกมที่ export ด้วยเพื่อให้รันได้โดยไม่ต้องมี Node.js ในเครื่อง
 

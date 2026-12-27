@@ -7,7 +7,7 @@ const path = require('node:path');
 const tslb = require('./tslb');
 const tmpk = require('./tmpk');
 const pe = require('./pe');
-const { iconPngAtSize } = require('./icon');
+const { iconPngAtSize, decodeIcon, resizeSquareRgba } = require('./icon');
 const { DEFAULT_STUDIO_NAME, validateStudioName, shellQuote, powershellQuote } = require('./studio');
 const { sanitizeName } = require('../game-export');
 
@@ -200,20 +200,50 @@ function findWindowsCompanionDir(root, runtimeDir, options = {}) {
   return null;
 }
 
-function buildWindowsSetupExe({ stub, gameExe, config, name, fileName, iconBuffer, extras = [] }) {
-  let base = stub;
+function embeddedSetupPackInfo(template) {
+  if (!template || template.length < 24) return { offset: 0, size: 0 };
+  const footer = template.subarray(template.length - 24);
+  if (footer.subarray(0, 8).toString('latin1') !== 'TMRPK1\0\0') return { offset: 0, size: 0 };
+  const offset = Number(footer.readBigUInt64LE(8));
+  const size = Number(footer.readBigUInt64LE(16));
+  if (!Number.isFinite(offset) || !Number.isFinite(size) || offset + size + 24 > template.length) {
+    return { offset: 0, size: 0 };
+  }
+  return { offset, size };
+}
+
+function setupIconRgba(iconBuffer, size = 64) {
+  if (!iconBuffer) return null;
   try {
-    base = pe.addResources(stub, {
-      title: `${config.title || name} Setup`,
-      versionName: config.versionName,
-      fileName: `${name}-setup.exe`,
-      iconPng: iconBuffer || null,
-    });
-  } catch (err) {
-    // Older/small stubs may not have room for a new section; the appended
-    // payload footer still works without the extra resources.
+    const decoded = decodeIcon(iconBuffer);
+    const data = resizeSquareRgba(decoded.data, decoded.width, decoded.height, size);
+    return { data, width: size, height: size };
+  } catch {
+    return null;
+  }
+}
+
+function buildSetupPackage({
+  template, payload = Buffer.alloc(0), config, name, fileName,
+  iconBuffer = null, extras = [], iconRgba = null, format = 'windows', setup = {},
+}) {
+  const packInfo = embeddedSetupPackInfo(template);
+  let base = template;
+  if (format === 'windows') {
+    try {
+      base = pe.addResources(template, {
+        title: `${config.title || name} Setup`,
+        versionName: config.versionName,
+        fileName: `${name}-setup.exe`,
+        iconPng: iconBuffer || null,
+      });
+    } catch (err) {
+      // Older/small stubs may not have room for a new section; the appended
+      // payload footer still works without the extra resources.
+    }
   }
   const sanitize = (value) => String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
+  const mode = setup.mode === 'bundle' ? 'bundle' : 'game';
   const extraEntries = [];
   for (const extra of extras || []) {
     if (!extra || !extra.name || !Buffer.isBuffer(extra.data)) continue;
@@ -222,8 +252,19 @@ function buildWindowsSetupExe({ stub, gameExe, config, name, fileName, iconBuffe
     if (extraEntries.some((entry) => entry.name === extraName)) continue;
     extraEntries.push({ name: extraName, data: extra.data });
   }
-  const payloadOffset = (base.length + 7) & ~7;
-  let cursor = payloadOffset + gameExe.length;
+  const rawIcon = iconRgba && Buffer.isBuffer(iconRgba.data) && iconRgba.width > 0 && iconRgba.height > 0
+    ? { data: iconRgba.data, width: Math.floor(iconRgba.width), height: Math.floor(iconRgba.height) }
+    : null;
+  let cursor = (base.length + 7) & ~7;
+  let iconOffset = 0;
+  let iconSize = 0;
+  if (rawIcon) {
+    iconOffset = cursor;
+    iconSize = rawIcon.data.length;
+    cursor = (iconOffset + iconSize + 7) & ~7;
+  }
+  const payloadOffset = cursor;
+  cursor = (payloadOffset + payload.length + 7) & ~7;
   const extraLayout = [];
   for (const entry of extraEntries) {
     const offset = (cursor + 7) & ~7;
@@ -238,8 +279,23 @@ function buildWindowsSetupExe({ stub, gameExe, config, name, fileName, iconBuffe
     'exeName=' + sanitize(fileName),
     'appId=' + sanitize(config.appId || ''),
     'versionName=' + sanitize(config.versionName || '1.0.0'),
-    'extraCount=' + extraLayout.length,
+    'mode=' + mode,
+    'launcher=' + sanitize(setup.launcher || fileName),
   ];
+  if (setup.desktopFile) lines.push('desktopFile=' + sanitize(setup.desktopFile));
+  if (setup.iconFile) lines.push('iconFile=' + sanitize(setup.iconFile));
+  if (setup.comment) lines.push('comment=' + sanitize(setup.comment));
+  if (setup.genericName) lines.push('genericName=' + sanitize(setup.genericName));
+  if (setup.categories) lines.push('categories=' + sanitize(setup.categories));
+  lines.push('setupPackOffset=' + packInfo.offset);
+  lines.push('setupPackSize=' + packInfo.size);
+  if (rawIcon) {
+    lines.push('iconOffset=' + iconOffset);
+    lines.push('iconSize=' + iconSize);
+    lines.push('iconWidth=' + rawIcon.width);
+    lines.push('iconHeight=' + rawIcon.height);
+  }
+  lines.push('extraCount=' + extraLayout.length);
   extraLayout.forEach((entry, index) => {
     lines.push(`extra${index}Name=${entry.name}`);
     lines.push(`extra${index}Offset=${entry.offset}`);
@@ -250,15 +306,31 @@ function buildWindowsSetupExe({ stub, gameExe, config, name, fileName, iconBuffe
   const footerOffset = configOffset + configBuf.length;
   const out = Buffer.alloc(footerOffset + SETUP_FOOTER_SIZE);
   base.copy(out, 0);
-  gameExe.copy(out, payloadOffset);
+  if (rawIcon) rawIcon.data.copy(out, iconOffset);
+  if (payload.length) payload.copy(out, payloadOffset);
   for (const entry of extraLayout) entry.data.copy(out, entry.offset);
   configBuf.copy(out, configOffset);
   SETUP_MAGIC.copy(out, footerOffset);
   out.writeBigUInt64LE(BigInt(payloadOffset), footerOffset + 8);
-  out.writeBigUInt64LE(BigInt(gameExe.length), footerOffset + 16);
+  out.writeBigUInt64LE(BigInt(payload.length), footerOffset + 16);
   out.writeBigUInt64LE(BigInt(configOffset), footerOffset + 24);
   out.writeBigUInt64LE(BigInt(configBuf.length), footerOffset + 32);
   return out;
+}
+
+function buildWindowsSetupExe({ stub, gameExe, config, name, fileName, iconBuffer, extras = [] }) {
+  return buildSetupPackage({
+    template: stub,
+    payload: gameExe,
+    config,
+    name,
+    fileName,
+    iconBuffer,
+    extras,
+    iconRgba: setupIconRgba(iconBuffer),
+    format: 'windows',
+    setup: { mode: 'game', launcher: fileName },
+  });
 }
 
 function writeEmbeddedPack(binary, pack) {
@@ -337,8 +409,9 @@ function exportNative(projectPath, platform, options = {}) {
     if (platform === 'linux') {
       fs.chmodSync(target, 0o755);
       let hasIcon = false;
+      let iconPng = null;
       if (config.icon) {
-        const iconPng = iconPngAtSize(fs.readFileSync(path.resolve(project, config.icon)), 256);
+        iconPng = iconPngAtSize(fs.readFileSync(path.resolve(project, config.icon)), 256);
         fs.writeFileSync(path.join(outDir, 'icon.png'), iconPng);
         hasIcon = true;
       }
@@ -354,6 +427,32 @@ function exportNative(projectPath, platform, options = {}) {
       fs.writeFileSync(installPath, installScript, { mode: 0o755 });
       fs.chmodSync(installPath, 0o755);
       log(`Wrote install.sh (installs to ~/${config.studioName}/${name})`);
+
+      const setupTemplatePath = options.linuxSetupTemplatePath
+        ? path.resolve(options.linuxSetupTemplatePath)
+        : path.join(runtimeDir, 'tmr-linux-setup');
+      if (!fs.existsSync(setupTemplatePath)) {
+        throw new Error(`Linux setup template is missing: ${setupTemplatePath}. Run scripts/fetch_tmr.sh to fetch TMR ${readRuntimeVersion(root) || ''}, or set TMR_RUNTIME_DIR.`);
+      }
+      const iconBuffer = config.icon ? fs.readFileSync(path.resolve(project, config.icon)) : null;
+      const setupExtras = iconPng ? [{ name: 'icon.png', data: iconPng }] : [];
+      const setupBin = buildSetupPackage({
+        template: fs.readFileSync(setupTemplatePath),
+        payload: output,
+        config,
+        name,
+        fileName,
+        iconBuffer,
+        extras: setupExtras,
+        iconRgba: setupIconRgba(iconBuffer),
+        format: 'linux',
+        setup: { mode: 'game', launcher: fileName, iconFile: iconPng ? 'icon.png' : '' },
+      });
+      const setupName = `${name}-setup`;
+      const setupPath = path.join(outDir, setupName);
+      fs.writeFileSync(setupPath, setupBin, { mode: 0o755 });
+      fs.chmodSync(setupPath, 0o755);
+      log(`Wrote ${setupName} (installs to ~/${config.studioName}/${name})`);
     } else {
       const setupTemplatePath = options.setupTemplatePath
         ? path.resolve(options.setupTemplatePath)
@@ -407,5 +506,5 @@ function exportNative(projectPath, platform, options = {}) {
 module.exports = {
   exportNative, loadNativeConfig, validateNativeSettings, resolveRuntimeDir, readRuntimeVersion,
   writeEmbeddedPack, FOOTER_MAGIC, FOOTER_SIZE, DEFAULT_STUDIO_NAME,
-  buildWindowsSetupExe, SETUP_MAGIC, SETUP_FOOTER_SIZE,
+  buildWindowsSetupExe, buildSetupPackage, SETUP_MAGIC, SETUP_FOOTER_SIZE,
 };

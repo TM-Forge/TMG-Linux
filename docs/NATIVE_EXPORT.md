@@ -58,12 +58,23 @@ Outputs go to separate folders so the TMA exports (`exports/<name>-linux`,
   Vulkan GPU driver when an ICD is installed and automatically falls back to
   the bundled SwiftShader Vulkan runtime when no system ICD exists, so the game
   opens offline on machines without GPU drivers (including VMs).
-- `exports/<name>-windows-native/<name>-setup.exe` — modern setup installer
-  with embedded game icon, title/version header, folder picker, Desktop /
-  Start Menu shortcut options, progress bar, completion screen with
-  Launch/Open Folder buttons and Finish (`installs to
-  %USERPROFILE%\<Studio Name>\<name>`; supports `/S [/no-shortcuts] [/D=<dir>]`
-  for automated tests)
+- `exports/<name>-linux-native/<name>-setup` — TMR-based setup installer
+  whose UI is drawn with TME (`setup.tsl`, packed into the TMR setup runtime)
+  and has a TMA-style custom top bar (centered minimize/maximize/close
+  buttons, draggable title strip, client-side decoration on Wayland). It
+  embeds the game executable and `icon.png`, installs to
+  `~/<Studio Name>/<name>`, creates the application-menu `.desktop` entry and
+  optional Desktop shortcut, and supports
+  `[--silent] [--no-shortcuts] [--dir=<dir>]` for automated tests.
+- `exports/<name>-windows-native/<name>-setup.exe` — TMR-based setup installer
+  drawn with TME/TSL (`setup.tsl`, bundled in `tmr-windows-setup.exe`) with
+  the same TMA-style custom top bar and window controls, embedded game icon,
+  title/version header, folder picker, Desktop / Start Menu shortcut options,
+  progress bar, completion screen with Launch/Open Folder buttons and Finish
+  (`installs to %USERPROFILE%\<Studio Name>\<name>`; supports
+  `/S [/no-shortcuts] [/D=<dir>]` for automated tests). The setup runtime uses
+  the same Vulkan renderer as TMR, so keep the bundled Vulkan files beside the
+  setup executable when moving it to another folder.
 - `exports/<name>-android-native/<name>.apk` — signed APK
 
 The existing TMA Windows/Linux exports and Export HTML remain available.
@@ -75,12 +86,15 @@ The existing TMA Windows/Linux exports and Export HTML remain available.
   (`tools/bake_font.py`). `pack.sh` runs it before bundling and stops on error.
 - Native runtime templates fetched from the pinned TMR release:
   `scripts/fetch_tmr.sh` downloads assets for `RUNTIME_VERSION` into
-  `runtimes/<version>/` and verifies their `.sha256` files. `pack.sh` bundles
+  `runtimes/<version>/` and verifies their `.sha256` files. This includes
+  `tmr-linux`, `tmr-linux-setup`, `tmr-windows.exe`,
+  `tmr-windows-setup.exe` and `tmr-android-template.apk`. `pack.sh` bundles
   `runtimes/` into the app; if fetching fails it warns and keeps packing the
   editor (native export then reports the missing templates).
 - For local development, point `TMR_RUNTIME_DIR` at a folder containing
-  `tmr-linux`, `tmr-windows.exe` and `tmr-android-template.apk` (for example
-  a local TMR build output).
+  `tmr-linux`, `tmr-linux-setup`, `tmr-windows.exe`,
+  `tmr-windows-setup.exe` and `tmr-android-template.apk` (for example a local
+  TMR build output).
 
 The player machine does not need Python or Node: Linux needs a Wayland session,
 `libvulkan.so.1`, `libwayland-client.so.0`, `libxkbcommon.so.0` and
@@ -102,9 +116,13 @@ Android requires API 26+ and a Vulkan-capable device.
   `TMRPK1\0\0` footer appended. A root `icon.png` (or `native.icon`) is packed
   as the runtime icon; Windows exports add a PE `.rsrc` section with
   `VS_VERSION_INFO` (title/version) and the launcher icon resource, and build
-  `<name>-setup.exe` from the `tmr-windows-setup.exe` stub by appending the
-  game executable, a config block and a 48-byte `TMRSU001` footer; Android
-  exports patch the binary AXML manifest, replace
+  `<name>-setup.exe` from the `tmr-windows-setup.exe` runtime by appending
+  the game executable, the embedded setup UI pack offsets, an optional 64×64
+  raw RGBA icon (for the TME installer UI), a config block and a 48-byte
+  `TMRSU001` footer. Linux `<name>-setup` is built the same way from
+  `tmr-linux-setup`. The setup UI itself is `setup/setup.tsl` in TMG-Runtime
+  (compiled into the embedded setup pack) and runs on the TMR runtime.
+  Android exports patch the binary AXML manifest, replace
   `res/mipmap-*/ic_launcher.png`, and align `.so` files to 16 KB.
 - Sound Tool microphone capture uses the local Node server with PipeWire/PulseAudio
   (`pactl`/`parec`, 48 kHz mono s16le), matching TMS; it does not rely on the TMA
@@ -193,3 +211,9 @@ were:
   messages. Handlers cannot capture outer variables (strict error).
 - `tmr-linux --pack game.tmpk --frames N --profile` and
   `tmr-windows.exe --profile` support local smoke tests and the profiler hook.
+- Setup/installer runtime: `tmr-linux-setup` and `tmr-windows-setup.exe` run
+  the embedded TME/TSL `setup` pack with a TMA-style top bar, folder picker,
+  shortcut creation, incremental install progress, launch/open-folder and
+  silent mode. The same runtime installs TMS/TML/TMG application bundles
+  (`mode=bundle`) from their extracted folder in addition to embedded game
+  payloads (`mode=game`).

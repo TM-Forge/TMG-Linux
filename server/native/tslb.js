@@ -123,6 +123,15 @@ const ENGINE = {
   TOUCH_Y: 23,
   HITBOX: 24,
   CHECKHIT: 25,
+  SETUP_INFO: 26,
+  SETUP_BROWSE_FOLDER: 27,
+  SETUP_INSTALL_START: 28,
+  SETUP_INSTALL_STEP: 29,
+  SETUP_LAUNCH: 30,
+  SETUP_OPEN_FOLDER: 31,
+  SETUP_QUIT: 32,
+  SETUP_WINDOW: 33,
+  SETUP_TEXT_INPUT: 34,
 };
 
 const ENGINE_PROP = {
@@ -1030,13 +1039,13 @@ function enginePropertyOf(node) {
 }
 
 function isEngineNamespaceName(name) {
-  return name === 'audio' || name === 'mouse' || name === 'touch';
+  return name === 'audio' || name === 'mouse' || name === 'touch' || name === 'setup';
 }
 
 const ENGINE_IDENTIFIERS = new Set([
   'rect', 'image', 'getCanvasSize', 'key', 'text', 'textWidth', 'setGame', 'fps',
   'requestFullscreen', 'exitFullscreen', 'setFullscreenCallback', 'hasTabSwitched',
-  'preload', 'checkpreload', 'preloadfailed', 'unload', 'hitbox', 'checkhit', 'audio', 'mouse', 'touch',
+  'preload', 'checkpreload', 'preloadfailed', 'unload', 'hitbox', 'checkhit', 'audio', 'mouse', 'touch', 'setup',
 ]);
 const BUILTIN_IDENTIFIERS = new Set(['print', 'wait', 'createThread', 'send', 'listThreads', 'stopThread', 'daw']);
 
@@ -1084,6 +1093,17 @@ const ENGINE_CALLS = {
 };
 
 const ENGINE_METHOD_CALLS = {
+  setup: {
+    info: ENGINE.SETUP_INFO,
+    browseFolder: ENGINE.SETUP_BROWSE_FOLDER,
+    installStart: ENGINE.SETUP_INSTALL_START,
+    installStep: ENGINE.SETUP_INSTALL_STEP,
+    launch: ENGINE.SETUP_LAUNCH,
+    openFolder: ENGINE.SETUP_OPEN_FOLDER,
+    quit: ENGINE.SETUP_QUIT,
+    window: ENGINE.SETUP_WINDOW,
+    textInput: ENGINE.SETUP_TEXT_INPUT,
+  },
   audio: {
     play: ENGINE.AUDIO_PLAY,
     stop: ENGINE.AUDIO_STOP,

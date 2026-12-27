@@ -103,6 +103,17 @@ const ENGINE_SIGNATURES = {
 };
 
 const ENGINE_NAMESPACES = {
+  setup: {
+    info: { min: 1, max: 1 },
+    browseFolder: { min: 1, max: 1 },
+    installStart: { min: 3, max: 3 },
+    installStep: { min: 0, max: 0 },
+    launch: { min: 1, max: 1 },
+    openFolder: { min: 1, max: 1 },
+    quit: { min: 0, max: 0 },
+    window: { min: 1, max: 1 },
+    textInput: { min: 0, max: 0 }
+  },
   audio: {
     play: { min: 2, max: 3, special: 'audioPlay' },
     stop: { min: 0, max: 1, special: 'audioStop' },
