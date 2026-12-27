@@ -87,6 +87,9 @@ const state = {
   playheadBeat: 0,
   drag: null,
   raf: 0,
+  tmeReady: false,
+  tmeFrames: 0,
+  tmeRectCount: 0,
 };
 
 function activeTrack() {
@@ -276,61 +279,85 @@ function midiLabel(midi) {
 }
 function isBlackKey(midi) { return [1, 3, 6, 8, 10].includes(((midi % 12) + 12) % 12); }
 
-function resizeRollCanvas() {
-  const canvas = $('pianoRoll');
+// The piano roll is painted by the TME engine (WebGPU, WebGL fallback), not
+// by a 2D canvas. TME renders to the #game canvas in device pixels, so the
+// logical roll coordinates are scaled by backing / logical size.
+function rollLogicalSize() {
   const beats = totalBeats();
-  const width = Math.max(720, LABEL_W + beats * state.zoom);
-  const height = (HIGH_MIDI - LOW_MIDI + 1) * ROW_H;
-  // Only touch the canvas dimensions when they actually change: assigning
-  // width/height resets the backing store, which is expensive and can leave
-  // a cleared frame on GPU-backed canvases during playback.
-  if (canvas.width !== width) canvas.width = width;
-  if (canvas.height !== height) canvas.height = height;
+  return {
+    width: Math.max(720, LABEL_W + beats * state.zoom),
+    height: (HIGH_MIDI - LOW_MIDI + 1) * ROW_H,
+  };
+}
+
+function syncRollCanvasSize() {
+  const canvas = $('game');
+  const size = rollLogicalSize();
+  if (!canvas) return size;
+  const width = size.width + 'px';
+  const height = size.height + 'px';
+  if (canvas.style.width !== width || canvas.style.height !== height) {
+    canvas.style.width = width;
+    canvas.style.height = height;
+    // TME re-reads canvas.clientWidth/Height on a window resize event.
+    window.dispatchEvent(new Event('resize'));
+  }
+  return size;
+}
+
+function updateRollLabels() {
+  $('trackSummary').textContent = `${state.song.tracks.length} tracks · ${state.song.tracks.reduce((s, t) => s + t.notes.length, 0)} notes · ${state.song.clips.length} clips`;
+  $('timeDisplay').textContent = (state.playheadBeat * 60 / state.song.tempo).toFixed(2) + ' s';
 }
 
 function drawPianoRoll() {
-  resizeRollCanvas();
-  const canvas = $('pianoRoll');
-  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-  const W = canvas.width, H = canvas.height;
+  syncRollCanvasSize();
+  updateRollLabels();
+}
+
+function paintPianoRollTme() {
+  state.tmeFrames++;
+  const canvas = $('game');
+  if (!canvas || typeof window.rect !== 'function') return;
+  const size = rollLogicalSize();
+  const W = size.width;
+  const H = size.height;
+  const sx = canvas.width > 0 ? canvas.width / W : 1;
+  const sy = canvas.height > 0 ? canvas.height / H : 1;
+  let rectCount = 0;
+  const rect = (x, y, w, h, color, alpha) => {
+    if (!(w > 0) || !(h > 0)) return;
+    if (alpha === undefined) window.rect(x * sx, y * sy, w * sx, h * sy, color);
+    else window.rect(x * sx, y * sy, w * sx, h * sy, color, 0, 1, alpha);
+    rectCount++;
+  };
+  const labels = [];
+  const text = (value, x, y, sizePx, color) => { labels.push([value, x, y, sizePx, color]); };
   const beats = totalBeats();
-  ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = '#171717';
-  ctx.fillRect(0, 0, W, H);
+  rect(0, 0, W, H, '#171717');
   // Pitch rows
   for (let midi = LOW_MIDI; midi <= HIGH_MIDI; midi++) {
     const y = (HIGH_MIDI - midi) * ROW_H;
-    ctx.fillStyle = isBlackKey(midi) ? '#1d1d20' : (((midi % 12) === 0) ? '#242428' : '#1a1a1d');
-    ctx.fillRect(LABEL_W, y, W - LABEL_W, ROW_H);
+    rect(LABEL_W, y, W - LABEL_W, ROW_H,
+      isBlackKey(midi) ? '#1d1d20' : (((midi % 12) === 0) ? '#242428' : '#1a1a1d'));
     if (midi % 12 === 0) {
-      ctx.strokeStyle = '#33333a';
-      ctx.beginPath(); ctx.moveTo(LABEL_W, y + 0.5); ctx.lineTo(W, y + 0.5); ctx.stroke();
-    }
-    if (midi % 12 === 0) {
-      ctx.fillStyle = '#b8b8b8';
-      ctx.font = '10px "JetBrains Mono", monospace';
-      ctx.fillText(midiLabel(midi), 4, y + ROW_H - 2);
+      rect(LABEL_W, y, W - LABEL_W, 1, '#33333a');
+      text(midiLabel(midi), 4, y + ROW_H - 11, 10, '#b8b8b8');
     }
   }
   // Beat grid
   for (let b = 0; b <= beats; b++) {
     const x = LABEL_W + b * state.zoom;
-    ctx.strokeStyle = b % 4 === 0 ? '#3c3c46' : (Number.isInteger(b) ? '#2a2a31' : '#222228');
-    ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); ctx.stroke();
-    if (b % 4 === 0 && b < beats) {
-      ctx.fillStyle = '#6f6f78';
-      ctx.font = '10px "JetBrains Mono", monospace';
-      ctx.fillText(String(b + 1), x + 3, 10);
-    }
+    rect(x, 0, 1, H, b % 4 === 0 ? '#3c3c46' : (Number.isInteger(b) ? '#2a2a31' : '#222228'));
+    if (b % 4 === 0 && b < beats) text(String(b + 1), x + 3, 0, 10, '#6f6f78');
   }
   // Loop region
   if (state.song.loop.enabled) {
     const x0 = LABEL_W + state.song.loop.startBeat * state.zoom;
     const x1 = LABEL_W + state.song.loop.endBeat * state.zoom;
-    ctx.fillStyle = 'rgba(255,140,0,0.06)';
-    ctx.fillRect(x0, 0, x1 - x0, H);
-    ctx.strokeStyle = 'rgba(255,140,0,0.5)';
-    ctx.beginPath(); ctx.moveTo(x0 + 0.5, 0); ctx.lineTo(x0 + 0.5, H); ctx.moveTo(x1 - 0.5, 0); ctx.lineTo(x1 - 0.5, H); ctx.stroke();
+    rect(x0, 0, x1 - x0, H, '#ff8c00', 0.06);
+    rect(x0, 0, 1, H, '#ff8c00', 0.5);
+    rect(x1 - 1, 0, 1, H, '#ff8c00', 0.5);
   }
   // Notes
   const curTrack = activeTrack();
@@ -343,38 +370,40 @@ function drawPianoRoll() {
       const w = Math.max(3, n.duration * state.zoom - 1);
       const h = ROW_H - 2;
       const active = track === curTrack;
-      ctx.globalAlpha = active ? 1 : 0.38;
-      ctx.fillStyle = color;
-      ctx.fillRect(x, y, w, h);
-      ctx.globalAlpha = 1;
+      rect(x, y, w, h, color, active ? 1 : 0.38);
       if (active && state.selectedNoteId === n.id) {
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+        rect(x, y, w, 1.5, '#ffffff');
+        rect(x, y + h - 1.5, w, 1.5, '#ffffff');
+        rect(x, y, 1.5, h, '#ffffff');
+        rect(x + w - 1.5, y, 1.5, h, '#ffffff');
       }
-      if (active && w > 34) {
-        ctx.fillStyle = 'rgba(0,0,0,0.65)';
-        ctx.font = '9px "JetBrains Mono", monospace';
-        ctx.fillText(midiLabel(n.pitch), x + 4, y + h - 2);
-      }
+      if (active && w > 34) text(midiLabel(n.pitch), x + 4, y + h - 10, 9, '#000000');
     }
   }
   // Playhead
   const px = LABEL_W + state.playheadBeat * state.zoom;
-  ctx.strokeStyle = '#ffb03b';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
-  ctx.fillStyle = '#ffb03b';
-  ctx.beginPath(); ctx.moveTo(px - 5, 0); ctx.lineTo(px + 5, 0); ctx.lineTo(px, 8); ctx.closePath(); ctx.fill();
-  $('trackSummary').textContent = `${state.song.tracks.length} tracks · ${state.song.tracks.reduce((s, t) => s + t.notes.length, 0)} notes · ${state.song.clips.length} clips`;
-  $('timeDisplay').textContent = (state.playheadBeat * 60 / state.song.tempo).toFixed(2) + ' s';
+  rect(px - 0.75, 0, 1.5, H, '#ffb03b');
+  rect(px - 5, 0, 10, 3, '#ffb03b');
+  rect(px - 3.5, 3, 7, 3, '#ffb03b');
+  rect(px - 2, 6, 4, 3, '#ffb03b');
+  // TME WebGPU uses one shared rect uniform buffer per frame, so all rects
+  // must form one consecutive batch before text/image draws; interleaving
+  // text between rects would make earlier batches read the last rect data.
+  if (typeof window.text === 'function') {
+    for (const [value, x, y, sizePx, color] of labels) {
+      window.text(value, x * sx, y * sy, sizePx * Math.max(sx, sy), color);
+    }
+  }
+  state.tmeRectCount = rectCount;
+  updateRollLabels();
 }
 
 function canvasPoint(event) {
-  const canvas = $('pianoRoll');
+  const canvas = $('game');
+  const size = rollLogicalSize();
   const rect = canvas.getBoundingClientRect();
-  const x = (event.clientX - rect.left) * (canvas.width / rect.width);
-  const y = (event.clientY - rect.top) * (canvas.height / rect.height);
+  const x = (event.clientX - rect.left) * (size.width / rect.width);
+  const y = (event.clientY - rect.top) * (size.height / rect.height);
   return { x, y };
 }
 function hitNote(track, x, y) {
@@ -392,7 +421,7 @@ function hitNote(track, x, y) {
 
 function onRollDown(event) {
   if (event.pointerType === 'mouse' && event.button !== 0) return;
-  const canvas = $('pianoRoll');
+  const canvas = $('game');
   const { x, y } = canvasPoint(event);
   if (x < LABEL_W) return;
   const track = activeTrack();
@@ -437,7 +466,7 @@ function onRollUp(event) {
   if (!state.drag) return;
   state.drag = null;
   try {
-    if (event && event.pointerId !== undefined) $('pianoRoll').releasePointerCapture?.(event.pointerId);
+    if (event && event.pointerId !== undefined) $('game').releasePointerCapture?.(event.pointerId);
   } catch {}
   markDirty();
   renderRollOnly();
@@ -636,33 +665,35 @@ function renderPresetSelect() {
 }
 
 // ------------------------------ Clip UI -----------------------------------
+function escapeSvgText(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[ch]));
+}
+
 function drawClipWaveform() {
-  const canvas = $('clipWaveform');
-  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-  const W = canvas.width, H = canvas.height;
-  ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = '#111';
-  ctx.fillRect(0, 0, W, H);
+  const svg = $('clipWaveform');
+  if (!svg) return;
+  const W = 320, H = 84;
+  const parts = [`<rect x="0" y="0" width="${W}" height="${H}" fill="#111"/>`];
+  const addText = (text, x, y, size, fill) => {
+    parts.push(`<text x="${x}" y="${y}" font-family="JetBrains Mono, monospace" font-size="${size}" fill="${fill}">${escapeSvgText(text)}</text>`);
+  };
   const clip = state.song.clips.find(c => c.id === state.selectedClipId);
   if (!clip) {
-    ctx.fillStyle = '#666';
-    ctx.font = '11px "JetBrains Mono", monospace';
-    ctx.fillText('No clip selected', 8, H / 2);
+    addText('No clip selected', 8, H / 2 + 4, 11, '#666');
+    svg.innerHTML = parts.join('');
     updateClipControls();
     return;
   }
   const raw = state.clipSamples.get(clip.id);
   updateClipControls();
   if (!raw || !raw.samples.length) {
-    ctx.fillStyle = '#666';
-    ctx.font = '11px "JetBrains Mono", monospace';
-    ctx.fillText('Raw clip file not loaded (path: ' + (clip.path || 'in-memory only') + ')', 8, H / 2);
+    addText('Raw clip file not loaded (path: ' + (clip.path || 'in-memory only') + ')', 8, H / 2 + 4, 11, '#666');
+    svg.innerHTML = parts.join('');
     return;
   }
   const frames = Math.floor(raw.samples.length / raw.channels);
   const step = Math.max(1, Math.floor(frames / W));
-  ctx.strokeStyle = '#7bd88f';
-  ctx.beginPath();
+  const segments = [];
   for (let x = 0; x < W; x++) {
     const start = x * step;
     if (start >= frames) break;
@@ -676,24 +707,20 @@ function drawClipWaveform() {
       if (v > max) max = v;
     }
     const y0 = (1 - max) * H / 2, y1 = (1 - min) * H / 2;
-    ctx.moveTo(x + 0.5, y0);
-    ctx.lineTo(x + 0.5, Math.max(y0 + 1, y1));
+    segments.push(`M${(x + 0.5).toFixed(1)} ${y0.toFixed(2)}L${(x + 0.5).toFixed(1)} ${Math.max(y0 + 1, y1).toFixed(2)}`);
   }
-  ctx.stroke();
+  if (segments.length) parts.push(`<path d="${segments.join('')}" stroke="#7bd88f" stroke-width="1" fill="none"/>`);
   // Show clip offset/duration window
   const totalSec = frames / raw.sampleRate;
   if (totalSec > 0) {
     const x0 = Math.min(W, clip.offsetSec / totalSec * W);
     const x1 = Math.min(W, (clip.offsetSec + clip.durationSec) / totalSec * W);
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.fillRect(0, 0, x0, H);
-    ctx.fillRect(x1, 0, W - x1, H);
-    ctx.strokeStyle = '#ff8c00';
-    ctx.strokeRect(x0 + 0.5, 0.5, Math.max(1, x1 - x0 - 1), H - 1);
+    parts.push(`<rect x="0" y="0" width="${x0.toFixed(2)}" height="${H}" fill="#000" fill-opacity="0.45"/>`);
+    parts.push(`<rect x="${x1.toFixed(2)}" y="0" width="${(W - x1).toFixed(2)}" height="${H}" fill="#000" fill-opacity="0.45"/>`);
+    parts.push(`<rect x="${(x0 + 0.5).toFixed(2)}" y="0.5" width="${Math.max(1, x1 - x0 - 1).toFixed(2)}" height="${H - 1}" fill="none" stroke="#ff8c00" stroke-width="1"/>`);
   }
-  ctx.fillStyle = '#d4d4d4';
-  ctx.font = '10px "JetBrains Mono", monospace';
-  ctx.fillText(`${clip.name} · ${totalSec.toFixed(2)}s · ${raw.sampleRate}Hz/${raw.channels}ch${clip.denoise ? ' · denoise on' : ' · denoise off'}`, 6, 12);
+  addText(`${clip.name} · ${totalSec.toFixed(2)}s · ${raw.sampleRate}Hz/${raw.channels}ch${clip.denoise ? ' · denoise on' : ' · denoise off'}`, 6, 12, 10, '#d4d4d4');
+  svg.innerHTML = parts.join('');
 }
 
 function renderClipSelect() {
@@ -1759,10 +1786,19 @@ $('loopStart').onchange = () => { state.song.loop.startBeat = Math.max(0, Number
 $('loopEnd').onchange = () => { state.song.loop.endBeat = Math.max(state.song.loop.startBeat + 1, Number($('loopEnd').value) || 16); markDirty(); renderAll(); };
 $('metronomeToggle').onchange = () => { state.song.metronome = $('metronomeToggle').checked; markDirty(); };
 
-$('pianoRoll').addEventListener('pointerdown', onRollDown);
-$('pianoRoll').addEventListener('pointermove', onRollMove);
-$('pianoRoll').addEventListener('pointerup', onRollUp);
-$('pianoRoll').addEventListener('pointercancel', onRollUp);
+$('game').addEventListener('pointerdown', onRollDown);
+$('game').addEventListener('pointermove', onRollMove);
+$('game').addEventListener('pointerup', onRollUp);
+$('game').addEventListener('pointercancel', onRollUp);
+$('game').addEventListener('wheel', (e) => {
+  const wrap = $('roll-wrap');
+  if (!wrap) return;
+  if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+    wrap.scrollLeft += e.deltaX || e.deltaY;
+  } else {
+    wrap.scrollTop += e.deltaY;
+  }
+}, { passive: false });
 window.addEventListener('pointerup', (e) => { if (state.drag) onRollUp(e); });
 window.addEventListener('pointercancel', (e) => { if (state.drag) onRollUp(e); });
 
@@ -1860,6 +1896,8 @@ $('pianoKeys').addEventListener('wheel', (e) => {
   }
 }, { passive: false });
 
+// Capture phase so the TME engine's canvas key listeners cannot swallow the
+// Sound Tool shortcuts after the piano roll is focused.
 window.addEventListener('keydown', (e) => {
   const target = e.target;
   const typing = target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA');
@@ -1881,7 +1919,7 @@ window.addEventListener('keydown', (e) => {
     state.pressedKeyMap.set(k, midi);
     liveNoteOn(midi, 0.85);
   }
-});
+}, true);
 window.addEventListener('keyup', (e) => {
   const k = e.key.toLowerCase();
   if (state.pressedKeyMap.has(k)) {
@@ -1889,7 +1927,7 @@ window.addEventListener('keyup', (e) => {
     state.pressedKeyMap.delete(k);
     liveNoteOff(midi);
   }
-});
+}, true);
 window.addEventListener('blur', () => {
   for (const [k, midi] of [...state.pressedKeyMap]) { state.pressedKeyMap.delete(k); liveNoteOff(midi); }
 });
@@ -1921,6 +1959,32 @@ function centerRollOnActiveNotes() {
   wrap.scrollTop = Math.max(0, Math.min(wrap.scrollHeight - wrap.clientHeight, Math.round(y - wrap.clientHeight / 2)));
 }
 
+function waitForTmeApi() {
+  return new Promise((resolve, reject) => {
+    if (typeof window.setGame === 'function' && typeof window.rect === 'function') return resolve();
+    const started = performance.now();
+    const timer = setInterval(() => {
+      if (typeof window.setGame === 'function' && typeof window.rect === 'function') {
+        clearInterval(timer);
+        resolve();
+      } else if (performance.now() - started > 8000) {
+        clearInterval(timer);
+        reject(new Error('TME engine did not load'));
+      }
+    }, 20);
+  });
+}
+
+async function setupTmeEngine() {
+  await waitForTmeApi();
+  if (typeof window.fps === 'function') window.fps(60);
+  window.setGame({
+    update() {},
+    draw() { paintPianoRollTme(); },
+  });
+  state.tmeReady = true;
+}
+
 // Restore project draft/session and load raw clip files.
 (async () => {
   try {
@@ -1934,6 +1998,12 @@ function centerRollOnActiveNotes() {
   } catch (err) { console.warn('Sound session restore failed', err); }
   await refreshMicSources();
   renderAll();
+  try {
+    await setupTmeEngine();
+  } catch (err) {
+    console.warn('TME engine setup failed:', err);
+    setStatus('Piano roll renderer unavailable: ' + err.message);
+  }
   requestAnimationFrame(centerRollOnActiveNotes);
   if (window.ResizeObserver) {
     new ResizeObserver(() => drawPianoRoll()).observe($('roll-wrap'));

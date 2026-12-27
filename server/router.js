@@ -133,6 +133,47 @@ function serveGamePreview(req, res, pathname) {
   res.end(data);
 }
 
+// Serve the TME rendering engine (WebGPU/WebGL) for built-in tools that draw
+// through the same engine as TME games instead of Canvas 2D.
+const TME_ENGINE_FILES = {
+  '/tme/temf.js': 'TME/tme/src/temf/runtime.js',
+  '/tme/temf-webgpu.js': 'TME/tme/src/temf/runtime-webgpu.js',
+  '/tme/temf-webgl.js': 'TME/tme/src/temf/runtime-webgl.js',
+};
+const TME_FONT_FILES = new Set(['kanit.js', 'kanit.png', 'OFL.txt']);
+function serveTmeEngine(req, res, pathname) {
+  if (pathname === '/tme/game.js') {
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+    res.end('/* TME host module: the tool registers its scene via window.setGame(). */\nexport {};\n');
+    return;
+  }
+  if (pathname.startsWith('/_font/')) return serveTmeEngine(req, res, '/tme' + pathname);
+  let fullPath = '';
+  if (TME_ENGINE_FILES[pathname]) {
+    fullPath = path.join(getRoot(), TME_ENGINE_FILES[pathname]);
+  } else if (pathname.startsWith('/tme/_font/')) {
+    const name = pathname.slice('/tme/_font/'.length);
+    if (!TME_FONT_FILES.has(name)) {
+      res.writeHead(404);
+      res.end('Not Found');
+      return;
+    }
+    // Prefer the release-baked TME atlas; fall back to Sound Tool's committed
+    // copy so dev/test runs work before pack.sh bakes the font.
+    const baked = path.join(getRoot(), 'TME/tme/templates/web/_font', name);
+    fullPath = fs.existsSync(baked) ? baked : path.join(getRoot(), 'tool/sound/tme/_font', name);
+  }
+  if (!fullPath || !fs.existsSync(fullPath)) {
+    res.writeHead(404);
+    res.end('Not Found');
+    return;
+  }
+  const ext = path.extname(fullPath);
+  const mimeType = MIME_TYPES[ext] || 'application/octet-stream';
+  res.writeHead(200, { 'Content-Type': mimeType, 'Cache-Control': 'no-cache' });
+  res.end(fs.readFileSync(fullPath));
+}
+
 // Serve the built-in tools from <root>/tool/, sandboxed to that folder.
 function serveTool(req, res, pathname) {
   const toolDir = path.join(getRoot(), 'tool');
@@ -214,6 +255,11 @@ function handleRequest(req, res) {
 
   if (pathname.startsWith('/game/')) {
     return serveGamePreview(req, res, pathname);
+  }
+
+  // Shared TME renderer assets for tools that draw through the game engine.
+  if (pathname === '/tme' || pathname.startsWith('/tme/') || pathname.startsWith('/_font/')) {
+    return serveTmeEngine(req, res, pathname);
   }
 
   // Built-in tools (pixel editor, tile map) live in the repo's tool/ dir

@@ -112,7 +112,7 @@
               <button id="exportClipBtn" type="button">Export Clip WAV</button>
               <button id="clipDeleteBtn" type="button">Delete clip</button>
             </div>
-            <canvas id="clipWaveform" width="320" height="84"></canvas>
+            <svg id="clipWaveform" viewBox="0 0 320 84" preserveAspectRatio="none" role="img" aria-label="Clip waveform"></svg>
           </section>
         </div>
       </aside>
@@ -138,7 +138,7 @@
         </div>
 
         <div id="roll-wrap">
-          <canvas id="pianoRoll" width="960" height="420" tabindex="0" aria-label="Piano roll"></canvas>
+          <canvas id="game" width="960" height="671" tabindex="0" aria-label="Piano roll"></canvas>
         </div>
         <div id="roll-hint" class="hint">Click empty grid to add a note · drag notes to move · drag right edge to resize · click a note and press Delete to remove.</div>
 
@@ -167,6 +167,7 @@
   <script src="../shared/open-dialog.js"></script>
   <script src="synth-engines.js"></script>
   <script src="audio-core.js"></script>
+  <script src="/tme/temf.js"></script>
   <script type="module" src="app.js"></script>
 </body>
 </html>

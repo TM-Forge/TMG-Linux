@@ -8,6 +8,12 @@ const http = require('node:http');
 const { handleRequest } = require('../server/router');
 const { launchChromium } = require('../TME/tests/chromium.cjs');
 
+async function canvasPaintStats(page) {
+  const rect = await page.evaluate(`(()=>{const c=document.getElementById('game').getBoundingClientRect();const w=document.getElementById('roll-wrap').getBoundingClientRect();const x=Math.max(0,c.left,w.left),y=Math.max(0,c.top,w.top);const r=Math.min(innerWidth,c.right,w.right),b=Math.min(innerHeight,c.bottom,w.bottom);return {x,y,width:Math.max(1,r-x),height:Math.max(1,b-y)};})()`);
+  const shot = await page.send('Page.captureScreenshot', { format: 'png', clip: { ...rect, scale: 1 } });
+  return await page.evaluate(`(async()=>{const img=new Image();img.src='data:image/png;base64,${shot.data}';await img.decode();const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const x=c.getContext('2d');x.drawImage(img,0,0);const d=x.getImageData(0,0,c.width,c.height).data;let nonBg=0,orange=0;for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],b=d[i+2];if(!(Math.abs(r-23)<=2&&Math.abs(g-23)<=2&&Math.abs(b-23)<=2))nonBg++;if(r>200&&g>90&&g<190&&b<70)orange++;}return {nonBg,orange,w:c.width,h:c.height};})()`);
+}
+
 test('Sound Tool loads, edits notes/tracks/mixer/presets, records/saves clips and exports WAV', async t => {
   if (!process.env.TMG_CHROMIUM) return t.skip('Set TMG_CHROMIUM to a test browser.');
   const project = fs.mkdtempSync(path.join(os.tmpdir(), 'tmg-sound-browser-'));
@@ -55,8 +61,10 @@ writeBlock();
     browser = await launchChromium(process.env.TMG_CHROMIUM);
     page = await browser.page();
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
+    // Headless captures WebGL canvas screenshots reliably; real TMA uses WebGPU.
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Navigator.prototype,'gpu',{get(){return undefined}});` });
     await page.send('Page.navigate', { url: origin + '/tool/sound/index.html?project=' + encodeURIComponent(project) });
-    await page.waitFor(`typeof window.TmgSoundApp==='object' && !!document.querySelector('#pianoRoll')`);
+    await page.waitFor(`typeof window.TmgSoundApp==='object' && !!document.querySelector('#game')`);
     await page.waitFor(`document.querySelectorAll('#micSourceSelect option').length>0 && document.getElementById('micSourceSelect').value==='fake-mic'`);
     assert.equal(await page.evaluate(`document.querySelector('#micSourceSelect option').textContent`), 'Fake Microphone');
     assert.equal(await page.evaluate(`document.querySelectorAll('#presetSelect option').length`), 131, 'GM 1-120 + 11 Chinese instruments');
@@ -65,7 +73,11 @@ writeBlock();
     assert.equal(await page.evaluate(`['presetSelect','micSourceSelect','clipSelect','snapSelect'].every(function(id){var s=document.getElementById(id);var wrap=s&&s.closest('.cselect');var btn=wrap&&wrap.querySelector('.cselect-btn');return !!s&&!!wrap&&!!btn&&btn.dataset.selectId===id&&getComputedStyle(s).display==='none';})`), true, 'all selects use custom dropdowns');
     assert.equal(await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="micSourceSelect"] .cselect-text').textContent`), 'Fake Microphone');
     assert.equal(await page.evaluate(`document.getElementById('paneInstrument').hidden===false && document.getElementById('paneClips').hidden===true`), true, 'inspector opens on the instrument tab');
-    assert.equal(await page.evaluate(`document.getElementById('pianoRoll').getContext('2d').getContextAttributes().willReadFrequently`), true, 'piano roll uses CPU canvas raster (renders in TMA)');
+    await page.waitFor(`window.TmgSoundApp.state.tmeFrames>1 && window.TmgSoundApp.state.tmeRectCount>0`);
+    assert.equal(await page.evaluate(`typeof window.setGame==='function' && typeof window.rect==='function' && typeof window.text==='function'`), true, 'TME engine is loaded for the piano roll');
+    assert.equal(await page.evaluate(`window.TmgSoundApp.state.tmeReady===true`), true, 'piano roll registers its scene through TME setGame');
+    assert.equal(await page.evaluate(`document.getElementById('game').getContext('2d')===null`), true, 'piano roll is not rendered with Canvas 2D');
+    assert.equal(await page.evaluate(`Array.from(document.querySelectorAll('canvas')).map(c=>c.id).join(',')`), 'game', 'Sound Tool uses only the TME render canvas');
     // Open the custom preset dropdown and choose an option by clicking it.
     await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="presetSelect"]').click()`);
     await page.waitFor(`document.querySelector('.cselect-list') && document.querySelectorAll('.cselect-list .cselect-opt').length===131`);
@@ -187,6 +199,11 @@ writeBlock();
     const clipMeta = JSON.parse(clip);
     assert.equal(clipMeta.channels, 1);
     assert.ok(fs.existsSync(path.join(project, clipMeta.path)), 'raw clip saved to sound/clips');
+    const waveform = await page.evaluate(`(()=>{const s=document.getElementById('clipWaveform');return {tag:s.tagName.toLowerCase(),path:!!s.querySelector('path'),text:s.textContent,canvases:Array.from(document.querySelectorAll('canvas')).map(c=>c.id)}})()`);
+    assert.equal(waveform.tag, 'svg', 'clip waveform is SVG, not Canvas 2D');
+    assert.ok(waveform.path, 'clip waveform draws its samples as an SVG path');
+    assert.match(waveform.text, /Test Clip/);
+    assert.deepEqual(waveform.canvases, ['game']);
     // Toggle denoise on the clip (raw file must not change), then export clip WAV through the save dialog.
     const rawBefore = fs.readFileSync(path.join(project, clipMeta.path));
     await page.evaluate(`document.getElementById('clipDenoise').checked=true; document.getElementById('clipDenoise').dispatchEvent(new Event('change'));`);
@@ -232,14 +249,20 @@ writeBlock();
     // AudioWorklet synth processor actually produces sound through the graph.
     const meter = await page.evaluate(`(async()=>{window.TmgSoundApp.liveNoteOn(69,0.9); await new Promise(r=>setTimeout(r,250)); window.TmgSoundApp.liveNoteOff(69); return document.getElementById('liveMeter').style.width;})()`);
     void meter;
-    // Playing must not blank or resize-clear the piano roll canvas; notes/grid stay painted.
+    // The TME-rendered roll contains grid rows and note colors, including while playing.
+    await page.evaluate(`window.TmgSoundApp.setActiveTrack('track-1')`);
+    await page.evaluate(`new Promise(r=>setTimeout(r,120))`);
+    const painted = await canvasPaintStats(page);
+    assert.ok(painted.nonBg > 500, 'TME piano roll paints grid and notes: ' + JSON.stringify(painted));
+    assert.ok(painted.orange > 100, 'TME piano roll paints note blocks: ' + JSON.stringify(painted));
+    const framesBeforePlay = await page.evaluate(`window.TmgSoundApp.state.tmeFrames`);
     await page.evaluate(`window.TmgSoundApp.playSong()`);
     await page.waitFor(`window.TmgSoundApp.state.playing===true`);
-    await page.evaluate(`new Promise(r=>setTimeout(r,180))`);
-    const painted = await page.evaluate(`(()=>{const c=document.getElementById('pianoRoll');const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let nonBg=0;for(let i=0;i<d.length;i+=4){if(!(d[i]===23&&d[i+1]===23&&d[i+2]===23))nonBg++;}return {nonBg,w:c.width,h:c.height,playing:window.TmgSoundApp.state.playing,time:document.getElementById('timeDisplay').textContent};})()`);
-    assert.ok(painted.w > 0 && painted.h > 0);
-    assert.ok(painted.nonBg > 500, 'piano roll grid/notes remain painted during playback: ' + painted.nonBg);
-    assert.equal(painted.playing, true);
+    await page.evaluate(`new Promise(r=>setTimeout(r,220))`);
+    const playing = await canvasPaintStats(page);
+    const framesAfterPlay = await page.evaluate(`window.TmgSoundApp.state.tmeFrames`);
+    assert.ok(framesAfterPlay > framesBeforePlay, 'TME engine keeps drawing during playback');
+    assert.ok(playing.nonBg > 500 && playing.orange > 100, 'TME piano roll stays painted during playback: ' + JSON.stringify(playing));
     await page.evaluate(`window.TmgSoundApp.stopPlayback(false)`);
     assert.deepEqual(page.errors, []);
     // Session draft restores in a fresh page load.
@@ -276,6 +299,7 @@ test('Sound Tool fits the embedded Tool frame and inserts notes by mouse and + N
     browser = await launchChromium(process.env.TMG_CHROMIUM);
     page = await browser.page();
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Navigator.prototype,'gpu',{get(){return undefined}});` });
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('tmg-current-project',${JSON.stringify(project)});` });
     await page.send('Page.navigate', { url: origin + '/' });
