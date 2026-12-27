@@ -524,4 +524,45 @@ test('project root icon.png is auto-detected for Linux and Windows native export
   } finally { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(runtimeDir, { recursive: true, force: true }); }
 });
 
+
+test('Windows native export bundles Vulkan SwiftShader companions beside exe and in setup', () => {
+  const dir = makeProject();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-win-companion-root-'));
+  const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-win-companion-rt-'));
+  try {
+    const companion = path.join(root, 'tma-windows');
+    fs.mkdirSync(companion, { recursive: true });
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-windows.exe'), makeFakePe());
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-windows-setup.exe'), makeFakePe());
+    const files = {
+      'vulkan-1.dll': Buffer.from('FAKE-VULKAN-LOADER'),
+      'vk_swiftshader.dll': Buffer.from('FAKE-SWIFTSHADER'),
+      'vk_swiftshader_icd.json': Buffer.from('{\"file_format_version\":\"1.0.0\"}'),
+    };
+    for (const [name, data] of Object.entries(files)) fs.writeFileSync(path.join(companion, name), data);
+    const win = exportNative(dir, 'windows', { root, runtimeDir, fontDir: FONT_DIR });
+    for (const [name, data] of Object.entries(files)) {
+      assert.ok(fs.existsSync(path.join(win.directory, name)), name + ' copied next to exe');
+      assert.ok(fs.readFileSync(path.join(win.directory, name)).equals(data));
+    }
+    const parsed = extractSetupPackage(path.join(win.directory, win.name + '-setup.exe'));
+    assert.match(parsed.config, /^extraCount=3$/m);
+    assert.match(parsed.config, /^extra0Name=vulkan-1\.dll$/m);
+    assert.match(parsed.config, /^extra1Name=vk_swiftshader\.dll$/m);
+    assert.match(parsed.config, /^extra2Name=vk_swiftshader_icd\.json$/m);
+    for (const [name, data] of Object.entries(files)) {
+      const re = new RegExp('^extra(\\d)Name=' + name.replace(/\./g, '\\.') + '$', 'm');
+      const m = parsed.config.match(re);
+      assert.ok(m, 'extra name present for ' + name);
+      const off = Number(parsed.config.match(new RegExp('^extra' + m[1] + 'Offset=(\\d+)$', 'm'))[1]);
+      const size = Number(parsed.config.match(new RegExp('^extra' + m[1] + 'Size=(\\d+)$', 'm'))[1]);
+      assert.ok(parsed.buf.subarray(off, off + size).equals(data), 'embedded extra payload ' + name);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(runtimeDir, { recursive: true, force: true });
+  }
+});
+
 console.log(`\nAll ${passed} native export tests passed`);

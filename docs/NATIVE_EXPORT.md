@@ -52,7 +52,12 @@ Outputs go to separate folders so the TMA exports (`exports/<name>-linux`,
   `~/.local/share/applications/<appId>.desktop` (plus an icon in
   `~/.local/share/icons/hicolor/256x256/apps/`) so it appears in the Super /
   application menu; `icon.png` is included when an app icon is configured
-- `exports/<name>-windows-native/<name>.exe` — runnable single PE executable
+- `exports/<name>-windows-native/<name>.exe` — runnable GUI PE executable (no
+  console window); `vulkan-1.dll`, `vk_swiftshader.dll` and
+  `vk_swiftshader_icd.json` are copied beside it. The runtime uses the system
+  Vulkan GPU driver when an ICD is installed and automatically falls back to
+  the bundled SwiftShader Vulkan runtime when no system ICD exists, so the game
+  opens offline on machines without GPU drivers (including VMs).
 - `exports/<name>-windows-native/<name>-setup.exe` — modern setup installer
   with embedded game icon, title/version header, folder picker, Desktop /
   Start Menu shortcut options, progress bar, completion screen with

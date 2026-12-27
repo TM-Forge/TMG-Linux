@@ -187,8 +187,20 @@ function buildLinuxInstallScript({ name, title, appId, execName, hasIcon, studio
 
 const SETUP_MAGIC = Buffer.from('TMRSU001', 'ascii');
 const SETUP_FOOTER_SIZE = 48;
+const WINDOWS_VULKAN_COMPANIONS = ['vulkan-1.dll', 'vk_swiftshader.dll', 'vk_swiftshader_icd.json'];
 
-function buildWindowsSetupExe({ stub, gameExe, config, name, fileName, iconBuffer }) {
+function findWindowsCompanionDir(root, runtimeDir, options = {}) {
+  const candidates = [];
+  if (options.windowsRuntimeDir) candidates.push(path.resolve(options.windowsRuntimeDir));
+  candidates.push(path.join(root, 'tma-windows'), root, runtimeDir);
+  for (const dir of candidates) {
+    if (!dir) continue;
+    if (WINDOWS_VULKAN_COMPANIONS.every((file) => fs.existsSync(path.join(dir, file)))) return dir;
+  }
+  return null;
+}
+
+function buildWindowsSetupExe({ stub, gameExe, config, name, fileName, iconBuffer, extras = [] }) {
   let base = stub;
   try {
     base = pe.addResources(stub, {
@@ -202,22 +214,44 @@ function buildWindowsSetupExe({ stub, gameExe, config, name, fileName, iconBuffe
     // payload footer still works without the extra resources.
   }
   const sanitize = (value) => String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
-  const configText = [
+  const extraEntries = [];
+  for (const extra of extras || []) {
+    if (!extra || !extra.name || !Buffer.isBuffer(extra.data)) continue;
+    const extraName = sanitize(extra.name);
+    if (!extraName || /[\\/:*?"<>|]/.test(extraName) || extraName.includes('..')) continue;
+    if (extraEntries.some((entry) => entry.name === extraName)) continue;
+    extraEntries.push({ name: extraName, data: extra.data });
+  }
+  const payloadOffset = (base.length + 7) & ~7;
+  let cursor = payloadOffset + gameExe.length;
+  const extraLayout = [];
+  for (const entry of extraEntries) {
+    const offset = (cursor + 7) & ~7;
+    extraLayout.push({ name: entry.name, data: entry.data, offset, size: entry.data.length });
+    cursor = offset + entry.data.length;
+  }
+  const configOffset = (cursor + 7) & ~7;
+  const lines = [
     'studioName=' + sanitize(config.studioName || DEFAULT_STUDIO_NAME),
     'name=' + sanitize(name),
     'title=' + sanitize(config.title || name),
     'exeName=' + sanitize(fileName),
     'appId=' + sanitize(config.appId || ''),
     'versionName=' + sanitize(config.versionName || '1.0.0'),
-    '',
-  ].join('\n');
-  const configBuf = Buffer.from(configText, 'utf8');
-  const payloadOffset = (base.length + 7) & ~7;
-  const configOffset = (payloadOffset + gameExe.length + 7) & ~7;
+    'extraCount=' + extraLayout.length,
+  ];
+  extraLayout.forEach((entry, index) => {
+    lines.push(`extra${index}Name=${entry.name}`);
+    lines.push(`extra${index}Offset=${entry.offset}`);
+    lines.push(`extra${index}Size=${entry.size}`);
+  });
+  lines.push('');
+  const configBuf = Buffer.from(lines.join('\n'), 'utf8');
   const footerOffset = configOffset + configBuf.length;
   const out = Buffer.alloc(footerOffset + SETUP_FOOTER_SIZE);
   base.copy(out, 0);
   gameExe.copy(out, payloadOffset);
+  for (const entry of extraLayout) entry.data.copy(out, entry.offset);
   configBuf.copy(out, configOffset);
   SETUP_MAGIC.copy(out, footerOffset);
   out.writeBigUInt64LE(BigInt(payloadOffset), footerOffset + 8);
@@ -328,6 +362,16 @@ function exportNative(projectPath, platform, options = {}) {
         throw new Error(`Windows setup template is missing: ${setupTemplatePath}. Run scripts/fetch_tmr.sh to fetch TMR ${readRuntimeVersion(root) || ''}, or set TMR_RUNTIME_DIR.`);
       }
       const iconBuffer = config.icon ? fs.readFileSync(path.resolve(project, config.icon)) : null;
+      const companionDir = findWindowsCompanionDir(root, runtimeDir, options);
+      const companionExtras = [];
+      if (companionDir) {
+        for (const file of WINDOWS_VULKAN_COMPANIONS) {
+          const data = fs.readFileSync(path.join(companionDir, file));
+          fs.writeFileSync(path.join(outDir, file), data);
+          companionExtras.push({ name: file, data });
+        }
+        log('Copied Windows Vulkan runtime files (vulkan-1.dll, vk_swiftshader.dll, vk_swiftshader_icd.json)');
+      }
       const setupExe = buildWindowsSetupExe({
         stub: fs.readFileSync(setupTemplatePath),
         gameExe: output,
@@ -335,6 +379,7 @@ function exportNative(projectPath, platform, options = {}) {
         name,
         fileName,
         iconBuffer,
+        extras: companionExtras,
       });
       const setupName = `${name}-setup.exe`;
       fs.writeFileSync(path.join(outDir, setupName), setupExe);

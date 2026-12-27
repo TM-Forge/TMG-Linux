@@ -16,6 +16,9 @@ for rel in \
   docs/SOUND_TOOL.md docs/NATIVE_EXPORT.md \
   TME/tme/templates/web/_font/kanit.png TME/tme/templates/web/_font/kanit.js \
   tma-windows/tma.exe \
+  tma-windows/vulkan-1.dll \
+  tma-windows/vk_swiftshader.dll \
+  tma-windows/vk_swiftshader_icd.json \
   "runtimes/$RUNTIME_VERSION/tmr-linux" \
   "runtimes/$RUNTIME_VERSION/tmr-windows.exe" \
   "runtimes/$RUNTIME_VERSION/tmr-windows-setup.exe" \
