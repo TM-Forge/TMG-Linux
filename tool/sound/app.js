@@ -297,9 +297,12 @@ function rollRange() {
 function rollLogicalSize() {
   const beats = totalBeats();
   const range = rollRange();
+  const wrap = $('roll-wrap');
+  const viewW = wrap && wrap.clientWidth ? wrap.clientWidth : 0;
+  const viewH = wrap && wrap.clientHeight ? wrap.clientHeight : 0;
   return {
-    width: Math.max(720, LABEL_W + beats * state.zoom),
-    height: (range.high - range.low + 1) * ROW_H,
+    width: Math.max(720, LABEL_W + beats * state.zoom, viewW),
+    height: Math.max((range.high - range.low + 1) * ROW_H, viewH),
   };
 }
 
@@ -348,7 +351,7 @@ function paintPianoRollTme() {
   const text = (value, x, y, sizePx, color) => { labels.push([value, x, y, sizePx, color]); };
   const beats = totalBeats();
   const range = rollRange();
-  rect(0, 0, W, H, '#171717');
+  rect(0, 0, W, H, '#1e1e1e');
   // Pitch rows: every pitch up to the full note range is drawn.
   for (let midi = range.low; midi <= range.high; midi++) {
     const y = (range.high - midi) * ROW_H;
@@ -359,11 +362,12 @@ function paintPianoRollTme() {
       text(midiLabel(midi), 4, y + ROW_H - 12, 11, '#c8c8c8');
     }
   }
-  // Beat grid
-  for (let b = 0; b <= beats; b++) {
+  // Beat grid fills the whole canvas width even when the song has few notes.
+  const gridBeats = Math.max(beats, Math.ceil((W - LABEL_W) / state.zoom));
+  for (let b = 0; b <= gridBeats; b++) {
     const x = LABEL_W + b * state.zoom;
     rect(x, 0, 1, H, b % 4 === 0 ? '#3c3c46' : (Number.isInteger(b) ? '#2a2a31' : '#222228'));
-    if (b % 4 === 0 && b < beats) text(String(b + 1), x + 3, 1, 11, '#8a8a94');
+    if (b % 4 === 0 && b < gridBeats) text(String(b + 1), x + 3, 1, 11, '#8a8a94');
   }
   // Loop region
   if (state.song.loop.enabled) {
@@ -385,6 +389,13 @@ function paintPianoRollTme() {
       const h = ROW_H - 2;
       const active = track === curTrack;
       rect(x, y, w, h, color, active ? 1 : 0.68);
+      if (n.clipId && w > 26) {
+        const bx = x + w - 17;
+        for (let k = 0; k < 3; k++) {
+          const bh = Math.max(3, h - 6 - (k === 1 ? 0 : 3));
+          rect(bx + k * 4, y + 3 + (k === 1 ? 0 : 1.5), 2, bh, '#ffffff', 0.85);
+        }
+      }
       if (active && state.selectedNoteId === n.id) {
         rect(x, y, w, 2, '#ffffff');
         rect(x, y + h - 2, w, 2, '#ffffff');
@@ -674,7 +685,7 @@ function renderSynthControls() {
 function renderPresetSelect() {
   const sel = $('presetSelect');
   sel.replaceChildren();
-  const gm = document.createElement('optgroup'); gm.label = 'General MIDI 1–120 (no SoundFont)';
+  const gm = document.createElement('optgroup'); gm.label = 'Main General MIDI instruments';
   for (const inst of Engines.GM_INSTRUMENTS) {
     const opt = document.createElement('option');
     opt.value = inst.id; opt.textContent = inst.name;
@@ -776,7 +787,150 @@ function renderClipSelect() {
     state.selectedClipId = state.song.clips[0]?.id || null;
   }
   sel.value = state.selectedClipId || '';
+  renderClipLibrary();
   drawClipWaveform();
+}
+
+function selectClipById(clipId) {
+  state.selectedClipId = clipId;
+  const sel = $('clipSelect');
+  if (sel) sel.value = clipId || '';
+  renderClipLibrary();
+  drawClipWaveform();
+}
+
+function renderClipLibrary() {
+  const box = $('clipLibrary');
+  if (!box) return;
+  box.replaceChildren();
+  for (const clip of state.song.clips) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'clip-chip' + (clip.id === state.selectedClipId ? ' selected' : '');
+    chip.dataset.clipId = clip.id;
+    chip.textContent = clip.name;
+    chip.title = 'Drag onto a note to attach, or click to select';
+    chip.addEventListener('click', () => selectClipById(clip.id));
+    chip.addEventListener('pointerdown', (e) => startClipDrag(e, clip.id));
+    box.appendChild(chip);
+  }
+}
+
+let clipDrag = null;
+function moveClipGhost(x, y) {
+  if (!clipDrag) return;
+  clipDrag.ghost.style.left = (x + 12) + 'px';
+  clipDrag.ghost.style.top = (y + 12) + 'px';
+}
+function onClipDragMove(e) {
+  if (!clipDrag) return;
+  e.preventDefault();
+  moveClipGhost(e.clientX, e.clientY);
+}
+function onClipDragUp(e) {
+  if (!clipDrag) return;
+  e.preventDefault();
+  const { clipId, startX, startY } = clipDrag;
+  const moved = Math.hypot(e.clientX - startX, e.clientY - startY) >= 4;
+  cleanupClipDrag();
+  if (moved) dropClipAtPoint(clipId, e.clientX, e.clientY);
+  else selectClipById(clipId);
+}
+function cleanupClipDrag() {
+  if (!clipDrag) return;
+  clipDrag.ghost.remove();
+  if (clipDrag.chip) clipDrag.chip.classList.remove('dragging');
+  clipDrag = null;
+  window.removeEventListener('pointermove', onClipDragMove, true);
+  window.removeEventListener('pointerup', onClipDragUp, true);
+  window.removeEventListener('pointercancel', cleanupClipDrag, true);
+}
+function startClipDrag(event, clipId) {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  if (clipDrag) return;
+  const clip = state.song.clips.find(c => c.id === clipId);
+  if (!clip) return;
+  event.preventDefault();
+  const ghost = document.createElement('div');
+  ghost.className = 'clip-drag-ghost';
+  ghost.textContent = clip.name;
+  document.body.appendChild(ghost);
+  const chip = event.currentTarget;
+  if (chip && chip.classList) chip.classList.add('dragging');
+  clipDrag = { clipId, ghost, chip, startX: event.clientX, startY: event.clientY };
+  moveClipGhost(event.clientX, event.clientY);
+  window.addEventListener('pointermove', onClipDragMove, true);
+  window.addEventListener('pointerup', onClipDragUp, true);
+  window.addEventListener('pointercancel', cleanupClipDrag, true);
+  setStatus(`Drag "${clip.name}" onto a note or empty grid cell`);
+}
+
+function attachClipToNote(noteId, clipId, trackId) {
+  const clip = state.song.clips.find(c => c.id === clipId);
+  if (!clip) return false;
+  const tracks = trackId ? state.song.tracks.filter(t => t.id === trackId) : state.song.tracks;
+  for (const track of tracks) {
+    const note = track.notes.find(n => n.id === noteId);
+    if (!note) continue;
+    pushUndo();
+    note.clipId = clip.id;
+    state.selectedNoteId = note.id;
+    state.activeTrackId = track.id;
+    markDirty();
+    renderAll();
+    setStatus(`Attached "${clip.name}" to ${midiLabel(note.pitch)} note`);
+    return true;
+  }
+  return false;
+}
+
+function dropClipAtPoint(clipId, clientX, clientY) {
+  const clip = state.song.clips.find(c => c.id === clipId);
+  const canvas = $('game');
+  if (!clip || !canvas) return false;
+  const rect = canvas.getBoundingClientRect();
+  if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
+    setStatus('Drop the clip on the piano roll');
+    return false;
+  }
+  const size = rollLogicalSize();
+  const x = (clientX - rect.left) * (size.width / rect.width);
+  const y = (clientY - rect.top) * (size.height / rect.height);
+  if (x < LABEL_W) return false;
+  const active = activeTrack();
+  let targetTrack = active;
+  let note = hitNote(active, x, y);
+  if (!note) {
+    for (const track of state.song.tracks) {
+      if (track === active) continue;
+      const candidate = hitNote(track, x, y);
+      if (candidate) { targetTrack = track; note = candidate; break; }
+    }
+  }
+  if (note) return attachClipToNote(note.id, clip.id, targetTrack.id);
+  const range = rollRange();
+  const midi = range.high - Math.floor(y / ROW_H);
+  if (midi < range.low || midi > range.high) return false;
+  const beat = (x - LABEL_W) / state.zoom;
+  const snap = Number($('snapSelect').value) || 0.5;
+  const start = Math.max(0, snapBeat(beat));
+  const clipBeats = Math.max(0.5, Math.round((clip.durationSec * state.song.tempo / 60) * 4) / 4);
+  pushUndo();
+  const created = {
+    id: 'note-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e6),
+    pitch: midi,
+    start,
+    duration: Math.max(snap * 2, clipBeats),
+    velocity: 0.85,
+    clipId: clip.id,
+  };
+  targetTrack.notes.push(created);
+  state.selectedNoteId = created.id;
+  state.activeTrackId = targetTrack.id;
+  markDirty();
+  renderAll();
+  setStatus(`Added "${clip.name}" as note ${midiLabel(midi)} at beat ${start}`);
+  return true;
 }
 
 function syncClipRangeValues() {
@@ -939,6 +1093,9 @@ function deleteSelectedClip() {
   if (!clip) return;
   pushUndo();
   state.song.clips = state.song.clips.filter(c => c.id !== clip.id);
+  for (const track of state.song.tracks) {
+    for (const note of track.notes) if (note.clipId === clip.id) delete note.clipId;
+  }
   state.selectedClipId = state.song.clips[0]?.id || null;
   markDirty();
   renderClipSelect();
@@ -1877,7 +2034,7 @@ $('denoiseToggle').onchange = () => {
   if (state.playing) restartPlayback();
   setStatus('Noise reduction ' + (on ? 'enabled on all clips (raw kept)' : 'disabled on all clips'));
 };
-$('clipSelect').onchange = () => { state.selectedClipId = $('clipSelect').value || null; drawClipWaveform(); };
+$('clipSelect').onchange = () => { selectClipById($('clipSelect').value || null); };
 $('clipApplyBtn').onclick = applyClipControls;
 $('clipTrimBtn').onclick = trimRawClip;
 $('clipNormalizeBtn').onclick = normalizeRawClip;
@@ -2055,7 +2212,7 @@ async function setupTmeEngine() {
     new ResizeObserver(() => drawPianoRoll()).observe($('roll-wrap'));
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) drawPianoRoll(); });
-  setStatus('Sound Tool ready — presets: 120 General MIDI + 11 Chinese instruments; engines: Karplus-Strong, bowed waveguide, wind waveguide, modal, FM, additive, subtractive, drums');
+  setStatus(`Sound Tool ready — presets: ${Engines.GM_INSTRUMENTS.length} main General MIDI + ${Engines.CHINESE_INSTRUMENTS.length} Chinese instruments; engines: Karplus-Strong, bowed waveguide, wind waveguide, modal, FM, additive, subtractive, drums`);
 })();
 
 // Expose a small API for tests and automation.
@@ -2065,7 +2222,7 @@ window.TmgSoundApp = {
   playSong, stopPlayback, exportSongWav, exportClipWav, importWavArrayBuffer, createClipFromRaw,
   selectedClip, processedClipSamples, renderAll, drawPianoRoll, saveSong, loadSongText,
   liveNoteOn, liveNoteOff, panicAll, startRecording, stopRecording, applyClipControls, refreshMicSources,
-  showInspectorTab, deleteNoteAtPoint,
+  showInspectorTab, deleteNoteAtPoint, attachClipToNote, dropClipAtPoint, selectClipById,
   rollMetrics: () => { const range = rollRange(); return { labelW: LABEL_W, rowH: ROW_H, zoom: state.zoom, low: range.low, high: range.high }; },
   getSong: () => state.song, setActiveTrack: (id) => { state.activeTrackId = id; renderAll(); },
 };

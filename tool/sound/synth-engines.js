@@ -617,7 +617,7 @@
     else if (index >= 41 && index <= 45) {
       // Body resonances follow the acoustic family: violin/viola/cello/
       // contrabass get progressively larger, lower-tuned bodies.
-      const bodies = [420, 320, 220, 140, 420];
+      const bodies = [450, 300, 260, 100, 450];
       engine = 'bowed';
       params = { brightness: index === 44 ? 0.42 : 0.52, body: bodies[index - 41], bow: index === 45 ? 0.38 : 0.5, vibrato: index === 45 ? 0.3 : 0.65, decayAmt: 0.996 };
     }
@@ -627,14 +627,38 @@
     else if (index >= 49 && index <= 52) { engine = index >= 51 ? 'subtractive' : 'bowed'; params = index >= 51 ? { waveform: 'saw', cutoff: 2100, resonance: 0.7, detune: 0.009, attack: 0.08, release: 0.35 } : { brightness: 0.5, body: 380, bow: 0.35, vibrato: 0.45, decayAmt: 0.997 }; }
     else if (index >= 53 && index <= 55) { engine = 'subtractive'; params = { waveform: 'saw', cutoff: 1200, resonance: 0.9, attack: 0.05, release: 0.3, formant: index === 54 ? [{ freq: 700, gain: 1.4, q: 4 }, { freq: 1200, gain: 1.0, q: 5 }, { freq: 2600, gain: 0.6, q: 6 }] : null }; }
     else if (index === 56) { engine = 'subtractive'; params = { waveform: 'square', cutoff: 1000, resonance: 1.2, filterEnv: 2.4, gain: 0.8 }; }
-    else if (index >= 57 && index <= 64) { engine = 'wind'; params = { brightness: 0.55 + (index - 57) * 0.02, formant: 900 + (index - 57) * 120, breath: index <= 60 ? 0.12 : 0.18, reed: 0.3 }; }
-    else if (index >= 65 && index <= 72) { engine = 'wind'; params = { brightness: 0.5, formant: index === 71 ? 500 : 1100, breath: 0.16, reed: index === 71 ? 0.36 : 0.24 }; }
-    else if (index >= 73 && index <= 80) { engine = 'wind'; params = { brightness: 0.45, formant: index === 79 ? 1600 : 1300, breath: 0.34, reed: 0.04 }; }
+    else if (index >= 57 && index <= 64) {
+      // Brass formants follow orchestral references: trumpet 1.2-1.4 kHz,
+      // trombone 0.6-0.8 kHz, tuba 0.2-0.4 kHz, French horn 0.4-0.5 kHz.
+      const brassFormants = { 57: 1250, 58: 700, 59: 300, 60: 1400, 61: 450, 62: 800, 63: 1000, 64: 1000 };
+      engine = 'wind';
+      params = { brightness: 0.55 + (index - 57) * 0.02, formant: brassFormants[index], breath: index <= 60 ? 0.12 : 0.18, reed: 0.3 };
+    }
+    else if (index >= 65 && index <= 72) {
+      // Reed formants: oboe ~1.4 kHz, English horn ~930 Hz, bassoon
+      // ~480 Hz, clarinet ~1.6 kHz; saxophones sit around 1.1 kHz.
+      const reedFormants = { 65: 1100, 66: 1100, 67: 1100, 68: 1100, 69: 1400, 70: 930, 71: 480, 72: 1600 };
+      engine = 'wind';
+      params = { brightness: 0.5, formant: reedFormants[index], breath: 0.16, reed: index === 71 ? 0.36 : (index === 72 ? 0.2 : 0.24) };
+    }
+    else if (index >= 73 && index <= 80) {
+      // Flute family: flute ~800 Hz, piccolo/whistle ~1.6 kHz.
+      const fluteFormants = { 73: 1600, 74: 800, 75: 1000, 76: 900, 77: 600, 78: 900, 79: 1600, 80: 1100 };
+      engine = 'wind';
+      params = { brightness: index === 73 || index === 79 ? 0.55 : 0.45, formant: fluteFormants[index], breath: 0.34, reed: 0.04 };
+    }
     else if (index >= 81 && index <= 88) { engine = 'subtractive'; params = { waveform: index === 81 ? 'square' : index === 82 ? 'saw' : 'triangle', cutoff: 2400, resonance: 1.1, filterEnv: 2, lfoRate: 5.5, lfoDepth: index >= 85 ? 0.25 : 0.05, detune: 0.01 }; }
     else if (index >= 89 && index <= 96) { engine = index === 93 ? 'bowed' : 'subtractive'; params = index === 93 ? { brightness: 0.75, body: 900, bow: 0.2, decayAmt: 0.997 } : { waveform: 'saw', cutoff: 1300, resonance: 0.8, attack: 0.12, release: 0.45, detune: 0.012, lfoRate: 0.8, lfoDepth: 0.2 }; }
     else if (index >= 97 && index <= 104) { engine = index % 2 ? 'fm' : 'additive'; params = index % 2 ? { ratio: 3 + (index % 5), index: 2, indexDecay: 0.5, feedback: 0.3, release: 0.4, attack: 0.05 } : { harmonics: [0.5, 0.3, 0.7, 0.2, 0.55, 0.15, 0.4, 0.1], attack: 0.08, release: 0.5 }; }
     else if (index >= 105 && index <= 112) { engine = index <= 108 ? 'karplus' : (index === 109 ? 'modal' : index === 110 ? 'wind' : index === 111 ? 'bowed' : 'wind'); params = index === 109 ? { modes: 4, inharmonicity: 0.005, damping: 4.5, mallet: 0.1 } : index === 110 ? { brightness: 0.5, formant: 900, breath: 0.25, reed: 0.35 } : index === 112 ? { brightness: 0.75, formant: 1500, breath: 0.12, reed: 0.4 } : { brightness: 0.7, damping: 0.996, maxTime: 4 }; }
-    else if (index >= 113 && index <= 120) { engine = (index === 114 || index === 116 || index === 118 || index === 120) ? 'drum' : 'modal'; params = engine === 'drum' ? { drum: index === 114 ? 'cowbell' : index === 116 ? 'woodblock' : index === 118 ? 'tomHigh' : 'crash', gain: 0.85 } : { modes: 5, inharmonicity: 0.03, damping: 3.5, tilt: 0.66, mallet: 0.15 }; }
+    else if (index >= 113 && index <= 120) {
+      const isPitchedPerc = index === 113 || index === 115;
+      engine = isPitchedPerc ? 'modal' : 'drum';
+      const drumMap = { 114: 'cowbell', 116: 'woodblock', 117: 'tomLow', 118: 'tomHigh', 119: 'snare', 120: 'crash' };
+      params = engine === 'drum'
+        ? { drum: drumMap[index], gain: 0.85 }
+        : { modes: 5, inharmonicity: 0.03, damping: 3.5, tilt: 0.66, mallet: 0.15 };
+    }
     const normalized = Object.assign({}, ENGINE_DEFAULTS[engine], params);
     if (GAIN_TRIM['gm-' + index]) normalized.gain = num(normalized.gain, 1) * GAIN_TRIM['gm-' + index];
     return {
@@ -646,7 +670,13 @@
     };
   }
 
-  const GM_INSTRUMENTS = GM_NAMES.map((_, i) => presetForProgram(i + 1));
+  // Curated main General MIDI instruments shown in Sound Tool; the full
+  // presetForProgram() map stays available for legacy .tmsong files.
+  const MAIN_GM_PROGRAMS = [
+    1, 5, 7, 12, 17, 25, 26, 33, 34, 41, 42, 43, 44, 46, 47, 49, 53,
+    57, 58, 61, 62, 66, 69, 72, 74, 76, 81, 82, 89, 91, 93, 101, 109, 119,
+  ];
+  const GM_INSTRUMENTS = MAIN_GM_PROGRAMS.map(program => presetForProgram(program));
 
   const CHINESE_INSTRUMENTS = [
     { id: 'erhu', name: 'Erhu (เอ้อหู)', engine: 'bowed', params: { brightness: 0.55, body: 950, bow: 0.55, decayAmt: 0.994, vibrato: 1.1, attack: 0.05, release: 0.2, gain: 0.78 } },
@@ -686,7 +716,7 @@
   }
 
   return {
-    SAMPLE_RATE, TAU, TUNING_REFERENCE, GM_NAMES, GM_INSTRUMENTS, CHINESE_INSTRUMENTS, ENGINE_DEFAULTS, DRUM_MAP,
+    SAMPLE_RATE, TAU, TUNING_REFERENCE, GM_NAMES, MAIN_GM_PROGRAMS, GM_INSTRUMENTS, CHINESE_INSTRUMENTS, ENGINE_DEFAULTS, DRUM_MAP,
     midiToFreq, presetForProgram, createVoice, normalizeParams,
   };
 });

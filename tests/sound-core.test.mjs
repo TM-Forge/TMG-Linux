@@ -148,17 +148,21 @@ test('resampling and clip editing operations work', () => {
 });
 
 test('GM 1-120 and 11 Chinese instruments cover all eight engines', () => {
-  assert.equal(Engines.GM_INSTRUMENTS.length, 120);
+  assert.equal(Engines.GM_INSTRUMENTS.length, 34);
+  assert.equal(Engines.MAIN_GM_PROGRAMS.length, 34);
+  assert.equal(Engines.presetForProgram(120).name, '120. Reverse Cymbal');
   assert.equal(Engines.CHINESE_INSTRUMENTS.length, 11);
   assert.equal(Engines.GM_NAMES.length, 120);
   assert.equal(Engines.GM_INSTRUMENTS[0].name, '1. Acoustic Grand Piano');
-  assert.equal(Engines.GM_INSTRUMENTS[119].name, '120. Reverse Cymbal');
+  assert.equal(Engines.GM_INSTRUMENTS.find(i=>i.id==='gm-119').name, '119. Synth Drum');
+  assert.equal(Engines.GM_INSTRUMENTS.find(i=>i.id==='gm-119').engine, 'drum');
+  assert.ok(!Engines.GM_INSTRUMENTS.some(i=>i.id==='gm-120'), 'main list is curated');
   const engines = new Set([...Engines.GM_INSTRUMENTS, ...Engines.CHINESE_INSTRUMENTS].map(i => i.engine));
   for (const e of ['karplus', 'bowed', 'wind', 'modal', 'fm', 'additive', 'subtractive', 'drum']) assert.ok(engines.has(e), e);
   const names = Engines.CHINESE_INSTRUMENTS.map(i => i.id);
   for (const id of ['erhu', 'guzheng', 'pipa', 'dizi', 'xiao', 'suona', 'yangqin', 'sheng', 'hulusi', 'gong', 'cha']) assert.ok(names.includes(id), id);
   const all = Core.allInstruments();
-  assert.equal(all.length, 131);
+  assert.equal(all.length, 45);
   assert.equal(Core.findInstrument('gm-41').engine, 'bowed');
   assert.equal(Core.findInstrument('erhu').engine, 'bowed');
 });
@@ -262,6 +266,23 @@ test('all presets are loudness-calibrated without clipping at C4', () => {
       assert.ok(level >= 0.045 && level <= 0.22, inst.name + ' calibrated RMS out of range: ' + level.toFixed(3));
     }
   }
+});
+
+test('notes play attached recorded/uploaded clips and keep clipId in .tmsong', () => {
+  const song = Core.defaultSong();
+  song.loop.endBeat = 1;
+  song.tracks = [song.tracks[0]];
+  song.tracks[0].presetId = 'gm-1';
+  song.tracks[0].notes = [{ id: 'n1', pitch: 60, start: 0, duration: 0.5, velocity: 0.8, clipId: 'clip-1' }];
+  song.clips = [{ id: 'clip-1', name: 'Voice', startBeat: 8, offsetSec: 0, durationSec: 0.25, gain: 1, fadeIn: 0, fadeOut: 0, pan: 0, denoise: false, sampleRate: 48000, channels: 1 }];
+  const clipSamples = new Map([['clip-1', makeSine(0.25, 330, 48000, 0.5)]]);
+  const rendered = Core.renderSong(song, { preparedClips: clipSamples });
+  assert.equal(rendered.noteCount, 1);
+  assert.ok(rendered.peak > 0.02);
+  assert.ok(rendered.frames < 96000, 'attached clip is not also mixed at its standalone startBeat: ' + rendered.frames);
+  const serialized = Core.serializeSong(song);
+  assert.equal(serialized.tracks[0].notes[0].clipId, 'clip-1');
+  assert.equal(Core.normalizeSong(serialized).tracks[0].notes[0].clipId, 'clip-1');
 });
 
 test('song render is deterministic, mixes tracks/clips, respects mute/solo and never clips', () => {

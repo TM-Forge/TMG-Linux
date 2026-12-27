@@ -67,7 +67,7 @@ writeBlock();
     await page.waitFor(`typeof window.TmgSoundApp==='object' && !!document.querySelector('#game')`);
     await page.waitFor(`document.querySelectorAll('#micSourceSelect option').length>0 && document.getElementById('micSourceSelect').value==='fake-mic'`);
     assert.equal(await page.evaluate(`document.querySelector('#micSourceSelect option').textContent`), 'Fake Microphone');
-    assert.equal(await page.evaluate(`document.querySelectorAll('#presetSelect option').length`), 131, 'GM 1-120 + 11 Chinese instruments');
+    assert.equal(await page.evaluate(`document.querySelectorAll('#presetSelect option').length`), 45, '34 main GM + 11 Chinese instruments');
     // Every select is replaced by the studio-styled custom dropdown while the
     // native select stays hidden as the source of truth.
     assert.equal(await page.evaluate(`['presetSelect','micSourceSelect','clipSelect','snapSelect'].every(function(id){var s=document.getElementById(id);var wrap=s&&s.closest('.cselect');var btn=wrap&&wrap.querySelector('.cselect-btn');return !!s&&!!wrap&&!!btn&&btn.dataset.selectId===id&&getComputedStyle(s).display==='none';})`), true, 'all selects use custom dropdowns');
@@ -78,10 +78,13 @@ writeBlock();
     assert.equal(await page.evaluate(`window.TmgSoundApp.state.tmeReady===true`), true, 'piano roll registers its scene through TME setGame');
     assert.equal(await page.evaluate(`document.getElementById('game').getContext('2d')===null`), true, 'piano roll is not rendered with Canvas 2D');
     assert.equal(await page.evaluate(`Array.from(document.querySelectorAll('canvas')).map(c=>c.id).join(',')`), 'game', 'Sound Tool uses only the TME render canvas');
+    const fill = await page.evaluate(`(()=>{const w=document.getElementById('roll-wrap');const c=document.getElementById('game');return {canvasW:parseFloat(c.style.width),wrapW:w.clientWidth,canvasH:parseFloat(c.style.height),wrapH:w.clientHeight,rectW:c.getBoundingClientRect().width,rectH:c.getBoundingClientRect().height};})()`);
+    assert.ok(fill.canvasW >= fill.wrapW && fill.canvasH >= fill.wrapH, 'TME canvas fills the visible roll area even with few/no notes: ' + JSON.stringify(fill));
+    assert.ok(fill.rectW >= fill.wrapW - 12 && fill.rectH >= fill.wrapH - 1, 'canvas covers the roll viewport');
     // Open the custom preset dropdown and choose an option by clicking it.
     await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="presetSelect"]').click()`);
-    await page.waitFor(`document.querySelector('.cselect-list') && document.querySelectorAll('.cselect-list .cselect-opt').length===131`);
-    assert.equal(await page.evaluate(`document.querySelector('.cselect-list .cselect-group').textContent`), 'General MIDI 1–120 (no SoundFont)');
+    await page.waitFor(`document.querySelector('.cselect-list') && document.querySelectorAll('.cselect-list .cselect-opt').length===45`);
+    assert.equal(await page.evaluate(`document.querySelector('.cselect-list .cselect-group').textContent`), 'Main General MIDI instruments');
     await page.evaluate(`Array.from(document.querySelectorAll('.cselect-list .cselect-opt')).find(el=>el.textContent.startsWith('Erhu')).click()`);
     await page.waitFor(`document.getElementById('presetSelect').value==='erhu'`);
     assert.equal(await page.evaluate(`window.TmgSoundApp.currentInstrumentParams().engine`), 'bowed');
@@ -97,11 +100,10 @@ writeBlock();
     assert.equal(await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="snapSelect"] .cselect-text').textContent`), '1/8');
     // Piano keyboard fills the full bottom bar; wheel changes octave (no Oct buttons).
     const keyboard = await page.evaluate(`(()=>{const bar=document.getElementById('keyboard-bar').getBoundingClientRect();const keys=document.getElementById('pianoKeys').getBoundingClientRect();return {barLeft:bar.left,barRight:bar.right,barWidth:bar.width,keysLeft:keys.left,keysRight:keys.right,keysWidth:keys.width,maxWidth:getComputedStyle(document.getElementById('pianoKeys')).maxWidth,octaveButtons:document.querySelectorAll('#keyboard-controls button').length,label:document.getElementById('octaveLabel').textContent,keys:document.querySelectorAll('#pianoKeys .pkey').length};})()`);
-    assert.equal(keyboard.maxWidth, 'none', 'piano keyboard is no longer capped at 900px');
+    assert.equal(keyboard.maxWidth, '640px', 'piano keyboard width is capped smaller');
     assert.equal(keyboard.octaveButtons, 0, 'octave buttons are replaced by wheel scrolling');
     assert.equal(keyboard.keys, 25, 'all 25 keys are rendered');
-    assert.ok(keyboard.keysWidth > keyboard.barWidth * 0.7, 'piano keyboard spans the bottom bar: ' + keyboard.keysWidth + '/' + keyboard.barWidth);
-    assert.ok(keyboard.keysRight >= keyboard.barRight - 14, 'piano keyboard reaches the right edge');
+    assert.ok(keyboard.keysWidth <= 660 && keyboard.keysWidth < keyboard.barWidth * 0.7, 'piano keyboard is narrower than the bar: ' + keyboard.keysWidth + '/' + keyboard.barWidth);
     assert.equal(keyboard.label, 'C3–C5');
     const wheelUp = await page.evaluate(`(()=>{const keys=document.getElementById('pianoKeys');const ev=new WheelEvent('wheel',{deltaY:-120,bubbles:true,cancelable:true});const allowed=keys.dispatchEvent(ev);return {prevented:!allowed,label:document.getElementById('octaveLabel').textContent,base:document.querySelector('#pianoKeys .pkey.white')?.dataset.midi||document.querySelector('#pianoKeys .pkey')?.dataset.midi};})()`);
     assert.equal(wheelUp.prevented, true, 'wheel over the keyboard is captured');
@@ -154,7 +156,7 @@ writeBlock();
     assert.match(audioState, /AudioWorklet/);
     await page.evaluate(`window.TmgSoundApp.liveNoteOn(60, 0.7); window.TmgSoundApp.liveNoteOff(60); window.TmgSoundApp.panicAll();`);
     // Subtractive instruments get a custom waveform dropdown too.
-    await page.evaluate(`(()=>{const s=document.getElementById('presetSelect'); s.value='gm-21'; s.dispatchEvent(new Event('change'));})()`);
+    await page.evaluate(`(()=>{const s=document.getElementById('presetSelect'); s.value='gm-81'; s.dispatchEvent(new Event('change'));})()`);
     await page.waitFor(`document.querySelector('#synthControls .cselect-btn') && document.querySelector('#synthControls .cselect-text')?.textContent==='square'`);
     await page.evaluate(`document.querySelector('#synthControls .cselect-btn').click()`);
     await page.waitFor(`document.querySelectorAll('.cselect-list .cselect-opt').length===4`);
@@ -215,6 +217,13 @@ writeBlock();
     assert.ok(waveform.path, 'clip waveform draws its samples as an SVG path');
     assert.match(waveform.text, /Test Clip/);
     assert.deepEqual(waveform.canvases, ['game']);
+    // Drag a clip chip onto a note to attach the recorded/uploaded audio.
+    await page.evaluate(`window.TmgSoundApp.setActiveTrack('track-1'); window.TmgSoundApp.renderAll();`);
+    const chipDrag = await page.evaluate(`(()=>{const clip=window.TmgSoundApp.getSong().clips[0];const chip=document.querySelector('.clip-chip[data-clip-id="'+clip.id+'"]');const note=window.TmgSoundApp.getActiveTrack().notes[0];const m=window.TmgSoundApp.rollMetrics();const c=document.getElementById('game');const r=c.getBoundingClientRect();const lw=parseFloat(c.style.width)||1000;const lh=parseFloat(c.style.height)||1000;const nx=r.left+(m.labelW+(note.start+note.duration/2)*m.zoom)*(r.width/lw);const ny=r.top+((m.high-note.pitch)*m.rowH+m.rowH/2)*(r.height/lh);const cr=chip?chip.getBoundingClientRect():{left:0,top:0,width:1,height:1};const cx=cr.left+cr.width/2,cy=cr.top+cr.height/2;chip.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,clientX:cx,clientY:cy,pointerId:7,pointerType:'mouse',button:0}));const ghost=!!document.querySelector('.clip-drag-ghost');window.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,cancelable:true,clientX:nx,clientY:ny,pointerId:7,pointerType:'mouse'}));window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,cancelable:true,clientX:nx,clientY:ny,pointerId:7,pointerType:'mouse',button:0}));return {noteId:note.id,clipId:clip.id,ghost,ghostAfter:!!document.querySelector('.clip-drag-ghost')};})()`);
+    assert.equal(chipDrag.ghost, true, 'clip drag creates a drag ghost');
+    assert.equal(chipDrag.ghostAfter, false, 'drag ghost is removed on drop');
+    await page.waitFor(`window.TmgSoundApp.getActiveTrack().notes.some(n=>n.id===${JSON.stringify(chipDrag.noteId)} && n.clipId===${JSON.stringify(chipDrag.clipId)})`);
+    assert.match(await page.evaluate(`document.getElementById('statusText').textContent`), /Attached/);
     // Toggle denoise on the clip (raw file must not change), then export clip WAV through the save dialog.
     const rawBefore = fs.readFileSync(path.join(project, clipMeta.path));
     await page.evaluate(`document.getElementById('clipDenoise').checked=true; document.getElementById('clipDenoise').dispatchEvent(new Event('change'));`);
@@ -255,6 +264,7 @@ writeBlock();
     const songJson = JSON.parse(fs.readFileSync(savedSong, 'utf8'));
     assert.equal(songJson.format, 'tmsong');
     assert.equal(songJson.tracks[0].notes.length, 3);
+    assert.equal(songJson.tracks[0].notes[0].clipId, clipMeta.id, 'attached audio clip persists in .tmsong');
     assert.equal(songJson.clips[0].path, clipMeta.path);
     await page.evaluate(`document.querySelector('.tmg-save-x').click()`);
     // AudioWorklet synth processor actually produces sound through the graph.
@@ -316,7 +326,7 @@ test('Sound Tool fits the embedded Tool frame and inserts notes by mouse and + N
     await page.send('Page.navigate', { url: origin + '/' });
     await page.waitFor(`window.currentProjectPath===${JSON.stringify(project)} && !document.getElementById('creating-overlay')`);
     await page.evaluate(`showDocs('tool-sound')`);
-    await page.waitFor(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);return f&&f.contentWindow?.TmgSoundApp&&f.contentDocument.querySelectorAll('#presetSelect option').length===131})()`);
+    await page.waitFor(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);return f&&f.contentWindow?.TmgSoundApp&&f.contentDocument.querySelectorAll('#presetSelect option').length===45})()`);
     await page.evaluate(`new Promise(r=>setTimeout(r,350))`);
     const layout = await page.evaluate(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);const d=f.contentDocument;const ws=d.getElementById('workspace').getBoundingClientRect();const rr=d.getElementById('roll-wrap').getBoundingClientRect();const rh=d.getElementById('roll-hint').getBoundingClientRect();const ms=d.getElementById('mixer-section').getBoundingClientRect();const tr=d.getElementById('transport').getBoundingClientRect();return {workspaceBottom:ws.bottom,rollTop:rr.top,rollHeight:rr.height,rollBottom:rr.bottom,hintBottom:rh.bottom,mixerBottom:ms.bottom,transportHeight:tr.height,collapsed:d.getElementById('mixer-section').classList.contains('collapsed'),frame:{x:f.getBoundingClientRect().x,y:f.getBoundingClientRect().y},wrap:{x:rr.x,y:rr.y,w:rr.width,h:rr.height}};})()`);
     assert.ok(layout.rollHeight >= 150, 'embedded piano roll has usable height: ' + layout.rollHeight);

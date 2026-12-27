@@ -291,13 +291,17 @@
       nt.delay = clamp(finite(nt.delay, 0), 0, 1);
       nt.params = nt.params && typeof nt.params === 'object' ? nt.params : {};
       if (!Array.isArray(nt.notes)) nt.notes = [];
-      nt.notes = nt.notes.filter(n => n && typeof n === 'object').map((n, j) => ({
-        id: String(n.id || `n-${i}-${j}`),
-        pitch: clamp(Math.round(finite(n.pitch, 60)), 0, 127),
-        start: Math.max(0, finite(n.start, 0)),
-        duration: Math.max(0.01, finite(n.duration, 0.5)),
-        velocity: clamp(finite(n.velocity, 0.8), 0.05, 1),
-      }));
+      nt.notes = nt.notes.filter(n => n && typeof n === 'object').map((n, j) => {
+        const note = {
+          id: String(n.id || `n-${i}-${j}`),
+          pitch: clamp(Math.round(finite(n.pitch, 60)), 0, 127),
+          start: Math.max(0, finite(n.start, 0)),
+          duration: Math.max(0.01, finite(n.duration, 0.5)),
+          velocity: clamp(finite(n.velocity, 0.8), 0.05, 1),
+        };
+        if (typeof n.clipId === 'string' && n.clipId) note.clipId = n.clipId;
+        return note;
+      });
       return nt;
     });
     if (!Array.isArray(song.clips)) song.clips = [];
@@ -399,20 +403,50 @@
     return [Math.cos(angle), Math.sin(angle)];
   }
 
+  function buildClipStereo(c, readyClips, VoiceDenoiserClass) {
+    let samples = c.samples || readyClips.get(c.id);
+    if (!samples) return null;
+    if (samples instanceof Array) samples = Float32Array.from(samples);
+    let channels = c.channels;
+    let rate = c.sampleRate || RECORD_RATE;
+    if (rate !== RECORD_RATE) {
+      samples = resampleLinear(samples, rate, channels, RECORD_RATE, channels);
+      rate = RECORD_RATE;
+    }
+    const offsetFrames = Math.floor(c.offsetSec * rate) * channels;
+    const durFrames = Math.floor(c.durationSec * rate) * channels;
+    let seg = new Float32Array(Math.max(0, Math.min(samples.length - offsetFrames, durFrames)));
+    for (let i = 0; i < seg.length; i++) seg[i] = samples[offsetFrames + i] || 0;
+    if (c.denoise && VoiceDenoiserClass) {
+      seg = denoiseClip(seg, channels, RECORD_RATE, VoiceDenoiserClass);
+    }
+    seg = fadeClip(seg, channels, RECORD_RATE, c.fadeIn, c.fadeOut);
+    seg = gainClip(seg, c.gain);
+    return toStereo(seg, channels);
+  }
+
   function renderSong(inputSong, options = {}) {
     const song = normalizeSong(inputSong);
     const sampleRate = options.sampleRate || RECORD_RATE;
     const beatSec = 60 / song.tempo;
+    const clipById = new Map(song.clips.map(c => [c.id, c]));
+    const attachedClipIds = new Set();
     let maxBeat = song.loop.endBeat || 4;
     let anyTrack = false;
     for (const t of song.tracks) {
       for (const n of t.notes) {
         anyTrack = true;
         maxBeat = Math.max(maxBeat, n.start + n.duration);
+        if (n.clipId) {
+          attachedClipIds.add(n.clipId);
+          const c = clipById.get(n.clipId);
+          if (c) maxBeat = Math.max(maxBeat, n.start + c.durationSec / beatSec);
+        }
       }
     }
     let maxClipEndSec = 0;
     for (const c of song.clips) {
+      if (attachedClipIds.has(c.id)) continue;
       maxClipEndSec = Math.max(maxClipEndSec, c.startBeat * beatSec + c.durationSec);
     }
     const totalFrames = Math.max(1, Math.ceil(Math.max(maxBeat * beatSec + 0.8, maxClipEndSec + 0.2, 0.5) * sampleRate));
@@ -420,28 +454,22 @@
     const soloAny = song.tracks.some(t => t.solo);
     const readyClips = options.preparedClips || new Map();
     const VoiceDenoiserClass = options.VoiceDenoiser || null;
+    const clipStereoCache = new Map();
+    function noteClipStereo(clipId) {
+      if (!clipId) return null;
+      if (clipStereoCache.has(clipId)) return clipStereoCache.get(clipId);
+      const c = clipById.get(clipId);
+      const stereo = c ? buildClipStereo(c, readyClips, VoiceDenoiserClass) : null;
+      clipStereoCache.set(clipId, stereo);
+      return stereo;
+    }
 
-    // Clips (recorded / imported audio) are mixed into the master bus.
+    // Clips (recorded / imported audio) are mixed into the master bus unless
+    // they are attached to notes (then the note triggers them on its track).
     for (const c of song.clips) {
-      let samples = c.samples || readyClips.get(c.id);
-      if (!samples) continue;
-      if (samples instanceof Array) samples = Float32Array.from(samples);
-      let channels = c.channels;
-      let rate = c.sampleRate || RECORD_RATE;
-      if (rate !== RECORD_RATE) {
-        samples = resampleLinear(samples, rate, channels, RECORD_RATE, channels);
-        rate = RECORD_RATE;
-      }
-      const offsetFrames = Math.floor(c.offsetSec * rate) * channels;
-      const durFrames = Math.floor(c.durationSec * rate) * channels;
-      let seg = new Float32Array(Math.max(0, Math.min(samples.length - offsetFrames, durFrames)));
-      for (let i = 0; i < seg.length; i++) seg[i] = samples[offsetFrames + i] || 0;
-      if (c.denoise && VoiceDenoiserClass) {
-        seg = denoiseClip(seg, channels, RECORD_RATE, VoiceDenoiserClass);
-      }
-      seg = fadeClip(seg, channels, RECORD_RATE, c.fadeIn, c.fadeOut);
-      seg = gainClip(seg, c.gain);
-      const stereo = toStereo(seg, channels);
+      if (attachedClipIds.has(c.id)) continue;
+      const stereo = buildClipStereo(c, readyClips, VoiceDenoiserClass);
+      if (!stereo) continue;
       const [gl, gr] = panGains(c.pan);
       const startFrame = Math.floor(c.startBeat * beatSec * RECORD_RATE);
       for (let i = 0; i < stereo.length / 2; i++) {
@@ -457,7 +485,26 @@
       if (track.mute || (soloAny && !track.solo)) continue;
       const inst = resolveInstrument(song, track);
       const trackBuf = new Float32Array(totalFrames * 2);
-      const events = track.notes.map(n => {
+      const synthNotes = [];
+      for (const note of track.notes) {
+        const stereo = noteClipStereo(note.clipId);
+        if (stereo) {
+          // Recorded / imported sample attached to a note: play the clip as a
+          // one-shot layer on this track, scaled by the note velocity.
+          const startFrame = Math.floor(note.start * beatSec * RECORD_RATE);
+          const vel = clamp(note.velocity, 0, 1);
+          for (let i = 0; i < stereo.length / 2; i++) {
+            const f = startFrame + i;
+            if (f >= totalFrames) break;
+            trackBuf[f * 2] += stereo[i * 2] * vel;
+            trackBuf[f * 2 + 1] += stereo[i * 2 + 1] * vel;
+          }
+          renderedNotes++;
+        } else {
+          synthNotes.push(note);
+        }
+      }
+      const events = synthNotes.map(n => {
         const startFrame = Math.floor(n.start * beatSec * RECORD_RATE);
         const endFrame = startFrame + Math.max(1, Math.floor(n.duration * beatSec * RECORD_RATE));
         return { note: n, startFrame, endFrame, freq: Engines.midiToFreq(n.pitch) };

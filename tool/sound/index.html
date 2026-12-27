@@ -60,7 +60,7 @@
             <h2>Synth / Instrument Live</h2>
             <div class="row">
               <button id="auditionBtn" type="button">Audition C4</button>
-              <button id="panicBtn" type="button">All Off</button>
+              <button id="panicBtn" type="button" title="Stop all live synth notes">Stop Notes</button>
             </div>
             <div class="meter"><div id="liveMeter" class="meter-fill"></div></div>
             <div class="hint">Piano keys below play through the AudioWorklet synth. Computer keys: A W S E D F T G Y H U J K O L P. Scroll the piano keys to change octave.</div>
@@ -91,6 +91,8 @@
             <div id="denoiseWarning" class="warning" hidden>The denoiser is tuned for speech and silences non-speech sounds; do not use it on musical instruments or effects. Latency is compensated by 2,048 samples (≈43 ms) on playback/export.</div>
             <label for="clipSelect">Selected clip</label>
             <select id="clipSelect" aria-label="Selected clip"></select>
+            <div id="clipLibrary" class="clip-library" aria-label="Audio clips — drag onto a note"></div>
+            <div class="hint">Drag a clip chip onto a note (or an empty grid cell) to play that recorded/uploaded sound from the note.</div>
             <div class="clip-controls">
               <label>Start beat <input id="clipStartBeat" type="number" min="0" step="0.25" value="0"></label>
               <label>Offset sec <input id="clipOffset" type="number" min="0" step="0.01" value="0"></label>

@@ -19,9 +19,19 @@ parameters are tuned against these references:
   - <https://ccrma.stanford.edu/~jos/pasp/Extended_Karplus_Strong_Algorithm.html>
   - <http://musicweb.ucsd.edu/~trsmyth/papers/KSExtensions.pdf>
   - <https://ccrma.stanford.edu/~jos/wiki/waveguide_synthesis/concepts/differentiable-karplus-strong.html>
-- **String body resonances**: GM violin/viola/cello/contrabass bodies step down
-  through the acoustic family (roughly 420/320/220/140 Hz low-pass centres) and
-  string ensembles use a warmer 380 Hz body.
+- **String body resonances / formants**: violin body modes cluster around
+  270–460 Hz (A0/B1), viola ~220/350 Hz, cello ~300 Hz with higher body modes,
+  contrabass ~70–250 Hz; orchestral wind formants follow reference tables
+  (flute ~800 Hz, oboe ~1.4 kHz, English horn ~930 Hz, bassoon ~480 Hz,
+  clarinet ~1.6 kHz, trumpet ~1.25 kHz, trombone ~700 Hz, tuba ~300 Hz, horn
+  ~450 Hz).
+  - <https://conf.uni-ruse.bg/bg/docs/cp17/6.3/6.3-9.pdf>
+  - <http://www.hsc.edu.kw/student/materials/Physics/website/hyperphysics%20modified/hbase/music/orchins.html>
+  - <https://synthedit-help.co.uk/category/formant-synthesis>
+  - <https://euphonics.org/5-3-signature-modes-and-formants/>
+- **Erhu resonator**: air/membrane resonance spans roughly the fundamental to
+  4.6× the fundamental, with nasal colour around the 1–2 kHz region.
+  - <https://www.jac.ac.cn/en/article/doi/10.15949/j.cnki.0371-0025.1991.01.011>
 - **Chinese instrument references**:
   - Erhu standard D4–A4 fifth tuning, pipa A2–D3–E3–A3, guzheng D-major
     pentatonic layout: <https://en.wikipedia.org/wiki/Jiangnan_sizhu>,
@@ -50,3 +60,10 @@ parameters are tuned against these references:
   being ignored.
 - Preset gains are calibrated at C4/velocity 0.8 so every preset is audible and
   none passes the 0.95 peak target.
+- The Sound Tool picker exposes a curated set of 34 main General MIDI
+  instruments across the standard families plus all 11 Chinese instruments;
+  `presetForProgram()` still retains the complete GM 1–120 map for legacy
+  `.tmsong` files.
+- General MIDI percussion programs (Agogo, Woodblock, Taiko, Melodic Tom,
+  Synth Drum, Reverse Cymbal) now route through the drum engine, and recorded
+  or imported clips can be dragged onto notes to play as one-shot audio layers.
