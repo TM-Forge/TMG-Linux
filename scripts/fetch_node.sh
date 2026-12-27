@@ -4,8 +4,8 @@
 set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${1:-$(tr -d '[:space:]' < "$ROOT/NODE_VERSION")}"
-[[ -n "$VERSION" ]] || { echo "error: NODE_VERSION is empty" >&2; exit 1; }
+VERSION="${1:-$("$ROOT/scripts/node_version.sh")}"
+[[ -n "$VERSION" ]] || { echo "error: NODE_VERSION is empty in build-settings.conf" >&2; exit 1; }
 
 if [[ -n "${TMG_NODE_BIN:-}" ]]; then
   [[ -x "$TMG_NODE_BIN" ]] || { echo "error: TMG_NODE_BIN is not executable: $TMG_NODE_BIN" >&2; exit 1; }

@@ -21,6 +21,7 @@ TMG-Linux รวมเซิร์ฟเวอร์โปรเจกต์ Nod
 - Linux ที่มี Wayland session และ shared libs ของ Chromium (GTK3 ฯลฯ)
 - ไม่ต้องติดตั้ง Node.js บนเครื่อง — TMG ฝัง Node.js runtime, TMA-Linux, TMA-Windows, TMR native templates, TME/TSL, ฟอนต์, เอกสาร และเครื่องมือทั้งหมดไว้ในตัว bundle แล้ว จึงทำงานได้แบบ offline (ยกเว้นฟีเจอร์ที่ต้องใช้อินเทอร์เน็ต เช่น Push to GitHub)
 - สำหรับ build จาก source ต้องมี network เพื่อดาวน์โหลด TMA-Linux / TMA-Windows / Node.js release (หรือใช้ cache ในเครื่อง)
+- กำหนดเวอร์ชัน Node.js ที่จะฝังตอน build ได้ใน `build-settings.conf` (`NODE_VERSION=22.22.0`) หรือ override ชั่วคราวด้วย `TMG_NODE_VERSION=24.x.y ./build.sh`; pack จะเขียนเวอร์ชันจริงลง `NODE_VERSION` ใน bundle และตรวจว่าตรงกับ `node --version`
 
 ## วิธีรัน
 

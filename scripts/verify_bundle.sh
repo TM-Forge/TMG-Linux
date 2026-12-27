@@ -28,4 +28,7 @@ done
 [[ -x "$BUNDLE/tma" ]] || die "tma is not executable"
 [[ -x "$BUNDLE/node" ]] || die "bundled node is not executable"
 "$BUNDLE/node" --version >/dev/null 2>&1 || die "bundled node does not run"
+NODE_VERSION="$(tr -d '[:space:]' < "$BUNDLE/NODE_VERSION")"
+GOT_NODE_VERSION="$("$BUNDLE/node" --version | tr -d '[:space:]')"
+[[ "$GOT_NODE_VERSION" == "v$NODE_VERSION" ]] || die "embedded node version $GOT_NODE_VERSION does not match NODE_VERSION v$NODE_VERSION"
 printf 'verify_bundle: OK (%s)\n' "$BUNDLE"

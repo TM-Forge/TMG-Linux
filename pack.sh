@@ -73,7 +73,8 @@ if [[ "${TMG_FORCE_FONT_BAKE:-0}" == 1 || ! -f "$FONT_DIR/kanit.png" || ! -f "$F
   command -v python3 >/dev/null || die "python3 is required to bake the PNG font atlas"
   python3 "$ROOT/tools/bake_font.py" || die "font atlas baking failed (see tools/requirements.txt)"
 fi
-NODE_BIN="$("$ROOT/scripts/fetch_node.sh")" || die "could not fetch the embedded Node.js runtime"
+NODE_VERSION="$("$ROOT/scripts/node_version.sh")" || die "could not read NODE_VERSION from build-settings.conf"
+NODE_BIN="$("$ROOT/scripts/fetch_node.sh" "$NODE_VERSION")" || die "could not fetch the embedded Node.js runtime"
 [[ -x "$NODE_BIN" ]] || die "embedded Node.js runtime is missing: $NODE_BIN"
 
 # --- server + UI + metadata -------------------------------------------------
@@ -95,7 +96,7 @@ cp "$ROOT/tsl-api.json"     "$OUT/tsl-api.json"
 cp "$ROOT/run-tmg.sh"       "$OUT/run-tmg.sh"
 cp "$ROOT/TMG.desktop"      "$OUT/TMG.desktop"
 cp "$NODE_BIN"              "$OUT/node"
-cp "$ROOT/NODE_VERSION"     "$OUT/NODE_VERSION"
+printf '%s\n' "$NODE_VERSION" > "$OUT/NODE_VERSION"
 cp "$ROOT/public/favicon.svg" "$OUT/favicon.svg"
 cp "$TMOS_SCRIPTS/app-process.cjs" "$TMOS_SCRIPTS/managed_app_lifecycle.sh" "$OUT/"
 
