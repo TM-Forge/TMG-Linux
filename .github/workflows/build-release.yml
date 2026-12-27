@@ -62,6 +62,7 @@ jobs:
           const runtimeDir = path.join(repo, 'runtimes', fs.readFileSync(path.join(repo, 'RUNTIME_VERSION'), 'utf8').trim());
           const result = exportNative(project, 'windows', { runtimeDir });
           console.log(JSON.stringify({
+            name: result.name,
             runnable: result.executable,
             setup: path.join(result.directory, result.name + '-setup.exe'),
             folder: result.directory,
@@ -80,7 +81,7 @@ jobs:
           $env:USERPROFILE = $profileDir
           $proc = Start-Process -FilePath $info.setup -ArgumentList '/S', '/no-shortcuts' -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "setup.exe failed ($($proc.ExitCode))" }
-          $installed = Join-Path $profileDir 'Studio Name\project\project.exe'
+          $installed = Join-Path $profileDir ("Studio Name\" + $info.name + "\" + $info.name + ".exe")
           if (-not (Test-Path -LiteralPath $installed)) { throw "installed exe missing: $installed" }
           $hashExport = (Get-FileHash -Algorithm SHA256 -LiteralPath $info.runnable).Hash
           $hashInstalled = (Get-FileHash -Algorithm SHA256 -LiteralPath $installed).Hash

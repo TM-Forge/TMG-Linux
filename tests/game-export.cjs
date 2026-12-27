@@ -50,6 +50,8 @@ test('exports a Linux game with embedded TMA-Linux and Node runtime', t => {
   assert.equal(first.platform, 'linux');
   assert.equal(first.name, 'Sky-Run');
   assert.equal(first.slug, 'sky-run');
+  assert.equal(path.basename(first.directory), 'Sky-Run-linux');
+  assert.equal(path.basename(first.archive), 'Sky-Run-linux.tar.gz');
   assert.ok(fs.existsSync(path.join(first.directory, 'tma')));
   assert.ok(fs.existsSync(path.join(first.directory, 'node')));
   assert.ok(fs.existsSync(path.join(first.directory, 'content_shell.pak')));
@@ -111,6 +113,8 @@ test('exports a Windows game with renamed TMA .exe and Windows launch/install sc
   const result = exportGame(project, 'windows', { root: runtime, windowsRuntime: path.join(runtime, 'tma-windows') });
   assert.equal(result.platform, 'windows');
   assert.equal(result.name, 'space-game');
+  assert.equal(path.basename(result.directory), 'space-game-windows');
+  assert.equal(path.basename(result.archive), 'space-game-windows.zip');
   assert.ok(fs.existsSync(path.join(result.directory, 'space-game.exe')));
   assert.equal(fs.existsSync(path.join(result.directory, 'tma.exe')), false);
   assert.equal(fs.existsSync(path.join(result.directory, 'install.bat')), true);
@@ -185,6 +189,38 @@ test('exports an HTML web folder and zip without external archive tools', t => {
   const zip = fs.readFileSync(result.archive);
   assert.equal(zip.readUInt32LE(0), 0x04034b50);
   assert.ok(zip.includes(Buffer.from('Web-Game-web/index.html')));
+});
+
+test('game export preserves user-set mixed-case names in folders, files, launchers and install destinations', t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tmg-export-case-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const runtime = path.join(base, 'runtime');
+  mkRuntime(runtime);
+  const project = path.join(base, 'project-folder');
+  fs.mkdirSync(path.join(project, 'dist'), { recursive: true });
+  fs.writeFileSync(path.join(project, 'dist/index.html'), '<canvas id="game"></canvas>');
+  fs.writeFileSync(path.join(project, '.tmeconfig'), JSON.stringify({ native: { title: 'MyGameHD', studioName: 'My Studio' } }));
+
+  const linux = exportGame(project, 'linux', { root: runtime, linuxRuntime: runtime });
+  assert.equal(linux.name, 'MyGameHD');
+  assert.equal(linux.slug, 'mygamehd');
+  assert.equal(path.basename(linux.directory), 'MyGameHD-linux');
+  assert.equal(path.basename(linux.archive), 'MyGameHD-linux.tar.gz');
+  assert.ok(fs.existsSync(linux.archive));
+  const linuxInstall = fs.readFileSync(path.join(linux.directory, 'install.sh'), 'utf8');
+  assert.match(linuxInstall, /^APP_NAME='MyGameHD'$/m);
+  assert.match(linuxInstall, /^STUDIO_NAME='My Studio'$/m);
+  assert.match(linuxInstall, /\$HOME\/\$STUDIO_NAME/);
+
+  const win = exportGame(project, 'windows', { root: runtime, windowsRuntime: path.join(runtime, 'tma-windows') });
+  assert.equal(win.name, 'MyGameHD');
+  assert.equal(path.basename(win.directory), 'MyGameHD-windows');
+  assert.ok(fs.existsSync(path.join(win.directory, 'MyGameHD.exe')));
+  const winInstall = fs.readFileSync(path.join(win.directory, 'install.bat'), 'utf8');
+  assert.match(winInstall, /set "DEST=%ROOT%\\MyGameHD"/);
+  assert.match(winInstall, /Installed MyGameHD to:/);
+  const ps1 = fs.readFileSync(path.join(win.directory, 'launch.ps1'), 'utf8');
+  assert.match(ps1, /MyGameHD\.exe/);
 });
 
 test('export rejects unsupported platforms and missing runtimes', t => {

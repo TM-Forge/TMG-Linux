@@ -9,8 +9,8 @@ export TMG_CHROMIUM="${TMG_CHROMIUM:-$BROWSER}"
 export TME_CHROMIUM="${TME_CHROMIUM:-$BROWSER}"
 if [[ -z "${TMR_RUNTIME_DIR:-}" ]]; then
   _TMR_VER="$(tr -d '[:space:]' < "$ROOT/RUNTIME_VERSION" 2>/dev/null || true)"
-  if [[ -n "$_TMR_VER" && -d "/home/timeandtimestudio/TM-Forge/tmg/runtimes/$_TMR_VER" ]]; then
-    export TMR_RUNTIME_DIR="/home/timeandtimestudio/TM-Forge/tmg/runtimes/$_TMR_VER"
+  if [[ -n "$_TMR_VER" && -d "/home/timeandtimestudio/TM-Forge/TMG/runtimes/$_TMR_VER" ]]; then
+    export TMR_RUNTIME_DIR="/home/timeandtimestudio/TM-Forge/TMG/runtimes/$_TMR_VER"
   elif [[ -n "$_TMR_VER" && -d "$ROOT/runtimes/$_TMR_VER" ]]; then
     export TMR_RUNTIME_DIR="$ROOT/runtimes/$_TMR_VER"
   fi
@@ -75,14 +75,14 @@ run "TSL / Native VM conformance" node tests/tsl-conformance.cjs
 if curl -fsS --max-time 3 http://127.0.0.1:8652/api/health >/dev/null 2>&1; then
   smoke="$TMP/installed-smoke.log"
   if (
-    [[ -x "$HOME/TM-Forge/tmg/node" ]] &&
+    [[ -x "$HOME/TM-Forge/TMG/node" ]] &&
     curl -fsS --max-time 3 http://127.0.0.1:8652/api/languages | grep -q '"code":"en"' &&
     curl -fsS --max-time 3 http://127.0.0.1:8652/api/languages | grep -q '"code":"th"' &&
     curl -fsS --max-time 3 http://127.0.0.1:8652/api/language/th | grep -q 'ไฟล์' &&
     curl -fsS --max-time 3 http://127.0.0.1:8652/docs/sound.json | grep -q 'Note Clip' &&
     curl -fsS --max-time 3 http://127.0.0.1:8652/api/tme-api/items | grep -q '"name":"hitbox"' &&
     curl -fsS --max-time 3 http://127.0.0.1:8652/api/tme-api/items | grep -q '"name":"checkhit"' &&
-    { [[ ! -d "$HOME/TM-Forge/tmg/locales" ]] || { echo 'unexpected locales/ directory in installed TMG bundle'; false; }; }
+    { [[ ! -d "$HOME/TM-Forge/TMG/locales" ]] || { echo 'unexpected locales/ directory in installed TMG bundle'; false; }; }
   ) >"$smoke" 2>&1; then
     PASS=$((PASS+1)); echo '[PASS] Installed TMG desktop app smoke (bundled node, health, languages, docs, API, no locales dir)'
   else

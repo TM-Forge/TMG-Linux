@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Install tmg into ~/TM-Forge/tmg, replacing any previous copy.
+# Install TMG into ~/TM-Forge/TMG, replacing any previous copy.
 # Also installs the desktop entry for the current user (application menu)
 # with paths pointing at the installed folder.
 set -euo pipefail
 
-APP_NAME="tmg"
+APP_ID="tmg"
+APP_NAME="TMG"
 LAUNCHER="run-tmg.sh"
 DESKTOP_NAME="TMG.desktop"
 SRC_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -47,14 +48,14 @@ if [[ -f "$DESKTOP_SRC" ]]; then
   ICON_VALUE="$DEST/favicon.svg"
   if [[ -f "$DEST/favicon.svg" ]]; then
     mkdir -p -- "$ICON_DIR"
-    cp -f -- "$DEST/favicon.svg" "$ICON_DIR/$APP_NAME.svg"
-    ICON_VALUE="$APP_NAME"
+    cp -f -- "$DEST/favicon.svg" "$ICON_DIR/$APP_ID.svg"
+    ICON_VALUE="$APP_ID"
   fi
   VERSION=""
   if [[ -f "$DEST/APP_VERSION" ]]; then
     VERSION="$(tr -d '[:space:]' < "$DEST/APP_VERSION")"
   fi
-  DESKTOP_FINAL="$APPS_DIR/$APP_NAME.desktop"
+  DESKTOP_FINAL="$APPS_DIR/$APP_ID.desktop"
   DESKTOP_TMP="$(mktemp "${DESKTOP_FINAL}.XXXXXX")"
   while IFS= read -r line || [[ -n "$line" ]]; do
     case "$line" in

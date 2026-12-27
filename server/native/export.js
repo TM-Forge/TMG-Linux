@@ -375,7 +375,7 @@ function exportNative(projectPath, platform, options = {}) {
   log(`Packed ${compiled.functions.length} function(s), ${pack.length} packed bytes`);
 
   const runtimeDir = resolveRuntimeDir(root, options);
-  const name = sanitizeName(options.name || path.basename(project));
+  const name = sanitizeName(options.name || config.title || path.basename(project));
   const exportRoot = options.exportRoot ? path.resolve(options.exportRoot) : path.join(project, 'exports');
   const folderName = `${name}-${platform}-native`;
   const outDir = path.join(exportRoot, folderName);

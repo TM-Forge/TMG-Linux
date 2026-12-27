@@ -293,9 +293,10 @@ test('native export writes single-file Linux and Windows executables with pack f
     fs.writeFileSync(path.join(runtimeDir, 'tmr-windows-setup.exe'), makeFakeSetupTemplate(makeFakePe()));
     const linux = exportNative(dir, 'linux', { runtimeDir, fontDir: FONT_DIR });
     const win = exportNative(dir, 'windows', { runtimeDir, fontDir: FONT_DIR, config: {} });
-    assert.equal(path.basename(linux.directory), path.basename(dir) + '-linux-native');
-    assert.equal(path.basename(win.directory), path.basename(dir) + '-windows-native');
-    assert.ok(linux.executable.endsWith(path.basename(dir)));
+    assert.equal(path.basename(linux.directory), linux.name + '-linux-native');
+    assert.equal(path.basename(win.directory), win.name + '-windows-native');
+    assert.equal(linux.name, 'Native-Demo');
+    assert.ok(linux.executable.endsWith(linux.name));
     assert.ok(fs.existsSync(path.join(linux.directory, linux.name + '-setup')), 'linux setup exists');
     assert.ok((fs.statSync(path.join(linux.directory, linux.name + '-setup')).mode & 0o111) !== 0, 'linux setup is executable');
     assert.ok(win.executable.endsWith('.exe'));
@@ -479,6 +480,44 @@ test('icon conversion encodes PNG, resizes square icons and builds Windows multi
     else assert.equal(img.data.readUInt32LE(0), 40);
   }
   assert.deepEqual(Object.keys(ANDROID_DENSITIES), ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']);
+});
+
+test('native export preserves user-set mixed-case title in files, folders, setup and shortcuts', () => {
+  const dir = makeProject({ 'icon.png': makePng(8, 8, Buffer.alloc(8 * 8 * 4, 200)) });
+  const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-case-rt-'));
+  try {
+    fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({
+      native: { title: 'MyGameHD', studioName: 'My Studio', appId: 'com.example.mygamehd', width: 640, height: 480, orientation: 'landscape', icon: 'icon.png' },
+    }));
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-linux'), Buffer.from('ELFTEST-BINARY\0\0\0'));
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-linux-setup'), makeFakeSetupTemplate());
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-windows.exe'), makeFakePe());
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-windows-setup.exe'), makeFakeSetupTemplate(makeFakePe()));
+    const linux = exportNative(dir, 'linux', { runtimeDir, fontDir: FONT_DIR });
+    assert.equal(linux.name, 'MyGameHD');
+    assert.equal(path.basename(linux.directory), 'MyGameHD-linux-native');
+    assert.equal(path.basename(linux.executable), 'MyGameHD');
+    assert.ok(fs.existsSync(path.join(linux.directory, 'MyGameHD-setup')));
+    const parsedLinux = extractSetupPackage(path.join(linux.directory, 'MyGameHD-setup'));
+    assert.match(parsedLinux.config, /^name=MyGameHD$/m);
+    assert.match(parsedLinux.config, /^title=MyGameHD$/m);
+    assert.match(parsedLinux.config, /^exeName=MyGameHD$/m);
+    const installScript = fs.readFileSync(path.join(linux.directory, 'install.sh'), 'utf8');
+    assert.match(installScript, /^APP_NAME='MyGameHD'$/m);
+    assert.match(installScript, /^APP_TITLE='MyGameHD'$/m);
+    const win = exportNative(dir, 'windows', { runtimeDir, fontDir: FONT_DIR });
+    assert.equal(win.name, 'MyGameHD');
+    assert.equal(path.basename(win.directory), 'MyGameHD-windows-native');
+    assert.equal(path.basename(win.executable), 'MyGameHD.exe');
+    assert.ok(fs.existsSync(path.join(win.directory, 'MyGameHD-setup.exe')));
+    const parsedWin = extractSetupPackage(path.join(win.directory, 'MyGameHD-setup.exe'));
+    assert.match(parsedWin.config, /^name=MyGameHD$/m);
+    assert.match(parsedWin.config, /^title=MyGameHD$/m);
+    assert.match(parsedWin.config, /^exeName=MyGameHD\.exe$/m);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(runtimeDir, { recursive: true, force: true });
+  }
 });
 
 test('Linux native export includes install.sh for Super menu desktop entry and icon', () => {

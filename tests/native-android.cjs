@@ -105,7 +105,7 @@ function buildTestManifest() {
   return Buffer.concat([header, body]);
 }
 
-function makeProject() {
+function makeProject(withIcon = true) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmg-android-test-'));
   fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({
     native: {
@@ -113,6 +113,7 @@ function makeProject() {
       orientation: 'portrait', width: 720, height: 1280,
     },
   }));
+  if (withIcon) fs.writeFileSync(path.join(dir, 'icon.png'), makePng(8, 8, Buffer.alloc(8 * 8 * 4, 0xcc)));
   fs.writeFileSync(path.join(dir, 'game.tsl'), 'function update(dt):\n  pass\nfunction draw():\n  rect(0, 0, 10, 10, "#ffffff")\nsetGame({update: update, draw: draw})\n');
   return dir;
 }
@@ -344,6 +345,23 @@ test('Android export rejects missing template APK', () => {
   try {
     assert.throws(() => exportNative(dir, 'android', { runtimeDir: os.tmpdir(), keyDir: os.tmpdir(), fontDir: FONT_DIR }), /template APK is missing/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Android export rejects projects without a launcher icon', () => {
+  const dir = makeProject(false);
+  const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-android-rt-'));
+  const keyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-android-keys-'));
+  try {
+    fs.writeFileSync(path.join(runtimeDir, 'tmr-android-template.apk'), makeTemplateApk());
+    assert.throws(
+      () => exportNative(dir, 'android', { runtimeDir, keyDir, fontDir: FONT_DIR }),
+      /Android export requires a launcher icon/,
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(runtimeDir, { recursive: true, force: true });
+    fs.rmSync(keyDir, { recursive: true, force: true });
+  }
 });
 
 test('Android export uses project root icon.png automatically as launcher icon', () => {

@@ -20,6 +20,9 @@ function listAbis(entries) {
 
 function exportAndroid(ctx) {
   const { root, outDir, name, config, pack, runtimeDir, options, log } = ctx;
+  if (!config.icon) {
+    throw new Error('Android export requires a launcher icon: add icon.png to the project root or set native.icon in Project Settings.');
+  }
   const templatePath = options.templatePath
     ? path.resolve(options.templatePath)
     : path.join(runtimeDir, 'tmr-android-template.apk');

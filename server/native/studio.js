@@ -31,6 +31,18 @@ function readProjectStudioName(projectDir) {
   }
 }
 
+function readProjectTitle(projectDir) {
+  try {
+    const file = path.join(path.resolve(projectDir), '.tmeconfig');
+    if (!fs.existsSync(file)) return '';
+    const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const raw = config && config.native && typeof config.native === 'object' ? config.native.title : '';
+    return typeof raw === 'string' ? raw.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
 function shellQuote(value) {
   return "'" + String(value).replace(/'/g, "'\\''") + "'";
 }
@@ -40,6 +52,6 @@ function powershellQuote(value) {
 }
 
 module.exports = {
-  DEFAULT_STUDIO_NAME, validateStudioName, readProjectStudioName,
+  DEFAULT_STUDIO_NAME, validateStudioName, readProjectStudioName, readProjectTitle,
   shellQuote, powershellQuote,
 };

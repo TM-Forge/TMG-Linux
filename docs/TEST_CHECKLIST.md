@@ -30,8 +30,8 @@
 | 21 | TSL / Compiler pipeline | Lexer, parser, AST, validator, generator, variable semantics, CLI, integration | `node --test TSL/tests/{lexer,parser,ast,validator,generator,cli,integration}/**/*.test.js` | ✅ PASS (9 test files) |
 | 22 | TME / Runtime unit | Build/config, compact/minify, keyboard/mouse/touch/audio/render/game loop | `node --test TME/tests/*.test.js TME/tests/*.test.cjs` | ✅ PASS (87 tests) |
 | 23 | TME / Browser runtime | Compacted runtime WebGL + WebGPU rendering, audio, input, `hitbox`/`checkhit`, cleanup | `node --test TME/tests/browser-smoke.cjs` | ✅ PASS (1 test, both backends) |
-| 24 | Native export / TMR | TMPK, PNG/WAV/ADPCM/font, PE resources, icons, Linux install.sh, real TMR 0.1.4 Linux runtime `--frames 2`, real Windows PE template | `TMR_RUNTIME_DIR=... node tests/native-export.cjs` | ✅ PASS (15 tests) |
-| 25 | Native export / Android | APK alignment, v2 signing, manifest, launcher icons, deterministic signing | `node tests/native-android.cjs` | ✅ PASS (5 tests) |
+| 24 | Native export / TMR | TMPK, PNG/WAV/ADPCM/font, PE resources, icons, Linux install.sh, real TMR 1.0.0 Linux runtime `--frames 2`, real Windows PE template | `TMR_RUNTIME_DIR=... node tests/native-export.cjs` | ✅ PASS (15 tests) |
+| 25 | Native export / Android | APK alignment, v2 signing, manifest, user icon required, deterministic signing | `node tests/native-android.cjs` | ✅ PASS (6 tests) |
 | 26 | TSL / Native VM conformance | JavaScript generator vs native C VM bytecode output (23 programs + 2,000-expression fuzz) | `TMR_VM_BIN=../TMG-Runtime/build/tmr-vm node tests/tsl-conformance.cjs` | ✅ PASS (23 tests) |
 | 27 | Installed TMG desktop smoke | Server health, `/api/languages` en/th, Thai strings, `/docs/sound.json`, TME API `hitbox`/`checkhit`, installed bundle has no `locales/` directory | `./scripts/test-all.sh` (port 8652) | ✅ PASS |
 
@@ -46,5 +46,5 @@
   ```
   `scripts/test-all.sh` auto-detects `../TMG-Runtime/build/tmr-vm` when `TMR_VM_BIN` is not set.
 - The conformance run caught and verified the fix for over-strict chained-comparison type inference in `TSL/src/strict.js`; all 120 strict tests + 23 VM conformance tests now pass.
-- The empty `~/TM-Forge/tmg/locales/` directory was created by Chromium's `ui::PathProvider` (`ui/base/ui_base_paths.cc` sets `create_dir = true` for `DIR_LOCALES`). TMA now patches `create_dir = false` in the TMA-Linux runtime asset, ships no locale `.pak` files, and the installed smoke test asserts the folder is never created; APK signing keys use only Node.js `node:crypto` with configurable certificate details and two-step delete/recreate (alternatives are documented in `docs/NATIVE_EXPORT.md`).
+- The empty `~/TM-Forge/TMG/locales/` directory was created by Chromium's `ui::PathProvider` (`ui/base/ui_base_paths.cc` sets `create_dir = true` for `DIR_LOCALES`). TMA now patches `create_dir = false` in the TMA-Linux runtime asset, ships no locale `.pak` files, and the installed smoke test asserts the folder is never created; APK signing keys use only Node.js `node:crypto` with configurable certificate details and two-step delete/recreate (alternatives are documented in `docs/NATIVE_EXPORT.md`).
 - All systems are **tested and passing**; no failures or skips remain.

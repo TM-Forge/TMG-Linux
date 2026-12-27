@@ -16,8 +16,11 @@ compiled `game.tslb` bytecode plus PNG/WAV/font assets in one `game.tmpk` pack.
    Windows PE icon resources at 16/32/48/256 px (plus window icon), and Linux
    Wayland `xdg-toplevel-icon-v1` ARGB buffers at 16/24/32/48/64/96/128/256 px.
    A different PNG can be selected with `native.icon` in `.tmeconfig`; an
-   explicit empty `native.icon` disables the root icon. All of these fields can
-   be edited in **File → Project Settings**.
+   explicit empty `native.icon` disables the root icon for Windows/Linux. All
+   of these fields can be edited in **File → Project Settings**.
+   **Android export requires an icon** and fails with an error when neither a
+   root `icon.png` nor `native.icon` is configured; the TMR Android template
+   ships no default launcher icons.
 
    Configure optional native settings in `.tmeconfig`:
 
@@ -122,8 +125,9 @@ Android requires API 26+ and a Vulkan-capable device.
   `TMRSU001` footer. Linux `<name>-setup` is built the same way from
   `tmr-linux-setup`. The setup UI itself is `setup/setup.tsl` in TMG-Runtime
   (compiled into the embedded setup pack) and runs on the TMR runtime.
-  Android exports patch the binary AXML manifest, replace
-  `res/mipmap-*/ic_launcher.png`, and align `.so` files to 16 KB.
+  Android exports require a project icon, patch the binary AXML manifest,
+  inject the user's `res/mipmap-*/ic_launcher.png` entries (the template has
+  no bundled default icon), and align `.so` files to 16 KB.
 - Sound Tool microphone capture uses the local Node server with PipeWire/PulseAudio
   (`pactl`/`parec`, 48 kHz mono s16le), matching TMS; it does not rely on the TMA
   content shell's microphone permission.
@@ -143,8 +147,25 @@ Android requires API 26+ and a Vulkan-capable device.
 
 ## Android signing
 
-Open **Project Settings → Android signing key (APK)** to configure, check,
-delete or recreate the signing key before exporting:
+To create an APK signing key:
+
+1. Open the project and choose **File → Project Settings**.
+2. In **Native export (TMR)** set **App ID** (for example
+   `com.example.mygame`), then under **Android signing key (APK)** fill the
+   certificate fields you want (Common Name, Organization, Country, RSA size,
+   validity, etc.). Only the App ID is required.
+3. Click **Create / verify signing key**. TMG generates an RSA private key and
+   a self-signed X.509 certificate with Node.js `node:crypto` (no Java,
+   `keytool` or `apksigner` needed) and stores them in `~/.tmg-studio/keys/`
+   (or `TMR_ANDROID_KEY_DIR` if set).
+4. Export **Android (Native .apk)**. Export reuses that key for every build
+   with the same App ID so future APKs update the same installed app.
+5. Back up the key folder. If the key is lost you cannot sign an update for an
+   already-installed app; use **Delete signing key** (two-step confirmation)
+   and **Create / verify signing key** to replace it when intentionally
+   rotating keys.
+
+The same dialog can inspect/delete/recreate the signing key before exporting:
 
 - **Configurable certificate/key details:** Common Name (CN), Organization (O),
   Organizational Unit (OU), Locality/City (L), State/Province (ST), Country
