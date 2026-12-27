@@ -2,11 +2,8 @@
 # Print the configured Node.js version for the TMG build.
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-NODE_VERSION=""
-if [[ -f "$ROOT/build-settings.conf" ]]; then
-  # shellcheck disable=SC1091
-  source "$ROOT/build-settings.conf"
-fi
+# shellcheck disable=SC1091
+source "$ROOT/scripts/build-settings.sh"
 if [[ -n "${TMG_NODE_VERSION:-}" ]]; then
   NODE_VERSION="$TMG_NODE_VERSION"
 fi

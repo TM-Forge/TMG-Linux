@@ -19,6 +19,20 @@ function getRoot(options = {}) {
 }
 
 function readRuntimeVersion(root) {
+  try {
+    const conf = path.join(root, 'build-settings.conf');
+    if (fs.existsSync(conf)) {
+      for (const raw of fs.readFileSync(conf, 'utf8').split(/\r?\n/)) {
+        const line = raw.trim();
+        if (!line || line.startsWith('#') || !line.includes('=')) continue;
+        const index = line.indexOf('=');
+        const key = line.slice(0, index).trim();
+        if (key !== 'RUNTIME_VERSION' && key !== 'TMR_VERSION') continue;
+        const value = line.slice(index + 1).split('#')[0].trim();
+        if (value) return value;
+      }
+    }
+  } catch {}
   const file = path.join(root, 'RUNTIME_VERSION');
   if (!fs.existsSync(file)) return null;
   const value = fs.readFileSync(file, 'utf8').trim();

@@ -415,7 +415,19 @@ route('GET', '/api/language/:code', (req, res) => {
 
 route('GET', '/api/version', (req, res) => {
   try {
-    const version = fs.readFileSync(path.join(__dirname, '..', 'APP_VERSION'), 'utf8').trim();
+    const root = path.join(__dirname, '..');
+    let version = '';
+    try {
+      for (const raw of fs.readFileSync(path.join(root, 'build-settings.conf'), 'utf8').split(/\r?\n/)) {
+        const line = raw.trim();
+        if (!line || line.startsWith('#') || !line.includes('=')) continue;
+        const index = line.indexOf('=');
+        if (line.slice(0, index).trim() !== 'APP_VERSION') continue;
+        version = line.slice(index + 1).split('#')[0].trim();
+        if (version) break;
+      }
+    } catch {}
+    if (!version) version = fs.readFileSync(path.join(root, 'APP_VERSION'), 'utf8').trim();
     sendJson(res, 200, { version: version || '0.0.0' });
   } catch (e) {
     sendJson(res, 200, { version: '0.0.0' });

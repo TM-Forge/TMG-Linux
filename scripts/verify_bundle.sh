@@ -4,12 +4,17 @@ set -euo pipefail
 BUNDLE="${1:-}"
 [[ -n "$BUNDLE" && -d "$BUNDLE" ]] || { echo "usage: $0 <bundle-dir>" >&2; exit 1; }
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-RUNTIME_VERSION="$(tr -d '[:space:]' < "$ROOT/RUNTIME_VERSION")"
+RUNTIME_VERSION="$(tr -d '[:space:]' < "$BUNDLE/RUNTIME_VERSION" 2>/dev/null || true)"
+if [[ -z "$RUNTIME_VERSION" ]]; then
+  # shellcheck disable=SC1091
+  source "$ROOT/scripts/build-settings.sh" 2>/dev/null || true
+  RUNTIME_VERSION="${RUNTIME_VERSION:-$(tr -d '[:space:]' < "$ROOT/RUNTIME_VERSION" 2>/dev/null || true)}"
+fi
 
 die() { printf 'verify_bundle: %s\n' "$*" >&2; exit 1; }
 
 for rel in \
-  run-tmg.sh tma node NODE_VERSION RUNTIME_VERSION APP_VERSION setup \
+  run-tmg.sh tma node NODE_VERSION RUNTIME_VERSION APP_VERSION setup build-settings.conf \
   server/server.js server/native/export.js server/native/apksign.js \
   public/lang/tmg.en public/lang/tmg.th \
   tool/sound/index.html tool/sound/audio-core.js \

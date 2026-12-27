@@ -21,7 +21,7 @@ case "${1:-}" in
 esac
 log "Packing TMG (shared TMA runtime)"
 "$ROOT/pack.sh"
-VER="$(cat "$ROOT/APP_VERSION")"
+VER="$APP_VERSION"
 printf '\n==> build finished\n'
 printf '  portable bundle       %s/tmg-%s/\n' "$APP_OUTPUT_DIR" "$VER"
 printf '  tarball               %s/tmg-%s.tar.gz\n' "$APP_OUTPUT_DIR" "$VER"

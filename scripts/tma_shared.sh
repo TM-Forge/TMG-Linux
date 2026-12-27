@@ -33,8 +33,10 @@ tma_shared_fetch_release() {
   dest="$(tma_shared_release_dir "$repo_root")"
   fetcher="$(_tma_release_fetcher)" ||
     { printf 'TMA release fetcher is missing (fetch_github_release.sh)\n' >&2; return 1; }
+  local tma_version="${TMA_VERSION:-latest}"
+  if [[ "$tma_version" != "latest" && "$tma_version" != v* ]]; then tma_version="v$tma_version"; fi
   tmp="$(mktemp "${TMPDIR:-/tmp}/tma-linux-release.XXXXXX.tar.gz")"
-  if ! "$fetcher" TMA-Linux 'tma-linux-*.tar.gz' "$tmp" latest >/dev/null; then
+  if ! "$fetcher" TMA-Linux 'tma-linux-*.tar.gz' "$tmp" "$tma_version" >/dev/null; then
     rm -f -- "$tmp"
     return 1
   fi
@@ -50,7 +52,9 @@ tma_shared_fetch_release() {
 # Fetch the latest TMA-Linux release and return the staged binary path.
 tma_shared_ensure() {
   local repo_root=${1:-} dest
-  printf 'Fetching latest TM-Forge/TMA-Linux release...\n' >&2
+  local tma_version="${TMA_VERSION:-latest}"
+  if [[ "$tma_version" != "latest" && "$tma_version" != v* ]]; then tma_version="v$tma_version"; fi
+  printf 'Fetching TM-Forge/TMA-Linux release (%s)...\n' "$tma_version" >&2
   tma_shared_fetch_release "$repo_root" >&2 || return 1
   dest="$(tma_shared_release_dir "$repo_root")"
   [[ -x "$dest/tma" ]] || return 1

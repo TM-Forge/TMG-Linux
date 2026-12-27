@@ -8,7 +8,10 @@ BROWSER="${TMG_CHROMIUM:-/usr/bin/brave-origin-stable}"
 export TMG_CHROMIUM="${TMG_CHROMIUM:-$BROWSER}"
 export TME_CHROMIUM="${TME_CHROMIUM:-$BROWSER}"
 if [[ -z "${TMR_RUNTIME_DIR:-}" ]]; then
-  _TMR_VER="$(tr -d '[:space:]' < "$ROOT/RUNTIME_VERSION" 2>/dev/null || true)"
+  # shellcheck disable=SC1091
+  source "$ROOT/scripts/build-settings.sh" 2>/dev/null || true
+  _TMR_VER="${RUNTIME_VERSION:-}"
+  if [[ -z "$_TMR_VER" && -f "$ROOT/RUNTIME_VERSION" ]]; then _TMR_VER="$(tr -d '[:space:]' < "$ROOT/RUNTIME_VERSION" 2>/dev/null || true)"; fi
   if [[ -n "$_TMR_VER" && -d "/home/timeandtimestudio/TM-Forge/TMG/runtimes/$_TMR_VER" ]]; then
     export TMR_RUNTIME_DIR="/home/timeandtimestudio/TM-Forge/TMG/runtimes/$_TMR_VER"
   elif [[ -n "$_TMR_VER" && -d "$ROOT/runtimes/$_TMR_VER" ]]; then

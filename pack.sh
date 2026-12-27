@@ -20,6 +20,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC1091
+source "$ROOT/scripts/build-settings.sh"
 REPO_ROOT="$(cd -- "$ROOT/../.." && pwd)"
 [[ -d "$REPO_ROOT/App/TMA" ]] || REPO_ROOT="$ROOT"
 TMOS_SCRIPTS="$ROOT/scripts"
@@ -38,7 +40,7 @@ APP_SRC="$(tma_shared_stage_dir "$REPO_ROOT")" || \
 
 [[ -x "$APP_SRC/tma" ]] || die "shared TMA binary is missing: $APP_SRC/tma"
 
-VER="$(cat "$ROOT/APP_VERSION")"
+VER="$APP_VERSION"
 NAME="tmg-$VER"
 DIST="$APP_OUTPUT_DIR"
 OUT="$DIST/$NAME"
@@ -85,12 +87,13 @@ cp -a "$ROOT/public"        "$OUT/public"
 cp -a "$ROOT/tool"          "$OUT/tool"
 cp -a "$ROOT/docs"          "$OUT/docs"
 if [[ -d "$ROOT/runtimes" ]]; then cp -a "$ROOT/runtimes" "$OUT/runtimes"; fi
-if [[ -f "$ROOT/RUNTIME_VERSION" ]]; then cp "$ROOT/RUNTIME_VERSION" "$OUT/RUNTIME_VERSION"; fi
+printf '%s\n' "$RUNTIME_VERSION" > "$OUT/RUNTIME_VERSION"
 cp -a "$ROOT/TME"           "$OUT/TME"
 cp -a "$ROOT/TSL"           "$OUT/TSL"
 rm -rf "$OUT/TME/.git" "$OUT/TME/website" "$OUT/TSL/.git" "$OUT/TSL/website"
 rm -rf "$OUT/TME/TSL" "$OUT/TME/node_modules"
-cp "$ROOT/APP_VERSION"     "$OUT/APP_VERSION"
+printf '%s\n' "$VER" > "$OUT/APP_VERSION"
+cp "$ROOT/build-settings.conf" "$OUT/build-settings.conf"
 cp "$ROOT/api.json"         "$OUT/api.json"
 cp "$ROOT/tsl-api.json"     "$OUT/tsl-api.json"
 cp "$ROOT/run-tmg.sh"       "$OUT/run-tmg.sh"
@@ -104,7 +107,7 @@ chmod +x "$OUT/run-tmg.sh" "$OUT/tma" "$OUT/node"
 
 cp "$ROOT/install.sh" "$OUT/install.sh"
 chmod +x "$OUT/install.sh"
-TMR_FOR_SETUP="$ROOT/runtimes/$(tr -d '[:space:]' < "$ROOT/RUNTIME_VERSION")/tmr-linux-setup"
+TMR_FOR_SETUP="$ROOT/runtimes/$RUNTIME_VERSION/tmr-linux-setup"
 [[ -x "$TMR_FOR_SETUP" ]] || die "missing TMR Linux setup template: $TMR_FOR_SETUP"
 node "$ROOT/scripts/build-bundle-setup.cjs" --template "$TMR_FOR_SETUP" --out "$OUT/setup" \
   --name TMG --title TMG --version "$VER" --app-id tmg --launcher run-tmg.sh \

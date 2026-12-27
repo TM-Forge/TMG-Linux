@@ -14,6 +14,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC1091
+source "$ROOT/scripts/build-settings.sh"
 REPO_ROOT="$(cd -- "$ROOT/../.." && pwd)"
 [[ -d "$REPO_ROOT/App/TMA" ]] || REPO_ROOT="$ROOT"
 TMOS_SCRIPTS="$ROOT/scripts"
@@ -27,7 +29,7 @@ tma_plan_singleton "action-${BASHPID}-update" 'TMG UPDATE'
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 command -v node >/dev/null || die "node is required to read the version"
-VER="$(cat "$ROOT/APP_VERSION")"
+VER="$APP_VERSION"
 DIST="$APP_OUTPUT_DIR"
 OUT="$DIST/tmg-$VER"
 
@@ -43,7 +45,9 @@ cp -a "$ROOT/TME"            "$OUT/TME"
 cp -a "$ROOT/TSL"            "$OUT/TSL"
 rm -rf "$OUT/TME/.git" "$OUT/TME/website" "$OUT/TSL/.git" "$OUT/TSL/website"
 rm -rf "$OUT/TME/TSL" "$OUT/TME/node_modules"
-cp "$ROOT/APP_VERSION"      "$OUT/APP_VERSION"
+printf '%s\n' "$VER" > "$OUT/APP_VERSION"
+printf '%s\n' "$RUNTIME_VERSION" > "$OUT/RUNTIME_VERSION"
+cp "$ROOT/build-settings.conf" "$OUT/build-settings.conf"
 cp "$ROOT/api.json"          "$OUT/api.json"
 cp "$ROOT/tsl-api.json"      "$OUT/tsl-api.json"
 cp "$ROOT/run-tmg.sh"        "$OUT/run-tmg.sh"

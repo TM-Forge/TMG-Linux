@@ -3,8 +3,13 @@
 # Fetch pinned TMG-Runtime release templates for native export.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${1:-$(tr -d '[:space:]' < "$ROOT/RUNTIME_VERSION")}"
-[[ -n "$VERSION" ]] || { echo "error: RUNTIME_VERSION is empty" >&2; exit 1; }
+# shellcheck disable=SC1091
+source "$ROOT/scripts/build-settings.sh"
+if [[ -z "${RUNTIME_VERSION:-}" && -f "$ROOT/RUNTIME_VERSION" ]]; then
+  RUNTIME_VERSION="$(tr -d '[:space:]' < "$ROOT/RUNTIME_VERSION")"
+fi
+VERSION="${1:-${RUNTIME_VERSION:-}}"
+[[ -n "$VERSION" ]] || { echo "error: RUNTIME_VERSION is empty in build-settings.conf" >&2; exit 1; }
 DEST="$ROOT/runtimes/$VERSION"
 BASE="${TMR_RELEASE_BASE:-https://github.com/TM-Forge/TMG-Runtime/releases/download/v$VERSION}"
 mkdir -p "$DEST"
