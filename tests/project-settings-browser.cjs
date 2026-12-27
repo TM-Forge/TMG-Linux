@@ -7,6 +7,7 @@ const path=require('node:path');
 const http=require('node:http');
 const crypto=require('node:crypto');
 const {handleRequest}=require('../server/router');
+const apksign=require('../server/native/apksign');
 const {launchChromium}=require('../TME/tests/chromium.cjs');
 test('Build Settings saves files and folders; Explorer hides TSL; right-click and all tool pickers stay in the app', async t=>{
   if(!process.env.TMG_CHROMIUM)return t.skip('Set TMG_CHROMIUM to a test browser.');
@@ -18,6 +19,7 @@ test('Build Settings saves files and folders; Explorer hides TSL; right-click an
   const keyDir=path.join(base,'keys'),previousKeyDir=process.env.TMR_ANDROID_KEY_DIR;process.env.TMR_ANDROID_KEY_DIR=keyDir;
   const server=http.createServer(handleRequest);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin='http://127.0.0.1:'+server.address().port;
+  const builtRsaBits=apksign.configuredRsaKeySize();
   let browser,page;
   try{
     browser=await launchChromium(process.env.TMG_CHROMIUM);page=await browser.page();
@@ -54,8 +56,9 @@ test('Build Settings saves files and folders; Explorer hides TSL; right-click an
     assert.equal(await page.evaluate(`document.getElementById('native-disable-icon').checked`),true);
     // Project Settings can configure all APK signing key/certificate details,
     // create the files with Node crypto (no Java), delete and recreate them.
+    assert.equal(await page.evaluate(`document.getElementById('android-key-size')===null && document.getElementById('android-key-serial')===null`),true,'RSA key size and serial controls are absent from Project Settings');
     const setAndroidFields=async vals=>page.evaluate(`(()=>{const vals=${JSON.stringify(vals)};for(const [id,v] of Object.entries(vals)){const el=document.getElementById(id);el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));}})()`);
-    await setAndroidFields({'android-key-cn':'UI Signing Key','android-key-o':'Time And Time Studio','android-key-ou':'TMG Games','android-key-l':'Bangkok','android-key-st':'Bangkok','android-key-c':'TH','android-key-email':'sign@example.com','android-key-size':'3072','android-key-validity':'999','android-key-serial':'1234ABCD'});
+    await setAndroidFields({'android-key-cn':'UI Signing Key','android-key-o':'Time And Time Studio','android-key-ou':'TMG Games','android-key-l':'Bangkok','android-key-st':'Bangkok','android-key-c':'TH','android-key-email':'sign@example.com','android-key-validity':'999'});
     await page.evaluate(`document.getElementById('android-create-key').click()`);
     await page.waitFor(`document.getElementById('android-key-paths').dataset.ready==='1'`);
     const keyInfo=await page.evaluate(`(()=>{const p=document.getElementById('android-key-paths');return {text:p.textContent,fingerprint:p.dataset.fingerprint,result:document.getElementById('android-key-result').textContent,deleteDisabled:document.getElementById('android-delete-key').disabled};})()`);
@@ -64,9 +67,9 @@ test('Build Settings saves files and folders; Explorer hides TSL; right-click an
     assert.match(keyInfo.text,/com\.example\.settingsgame\.cert\.der/);
     assert.match(keyInfo.text,/CN=UI Signing Key/);
     assert.match(keyInfo.text,/O=Time And Time Studio/);
-    assert.match(keyInfo.text,/3072 bits/);
+    assert.match(keyInfo.text,new RegExp(builtRsaBits+' bits'));
     assert.match(keyInfo.text,/999 days/);
-    assert.match(keyInfo.text,/1234abcd/);
+    assert.ok(!/Serial/.test(keyInfo.text),'serial is not shown in the signing details');
     assert.match(keyInfo.fingerprint,/^[0-9a-f]{64}$/);
     assert.match(keyInfo.result,/Created a new signing key/i);
     assert.equal(keyInfo.deleteDisabled,false,'delete button is enabled when a key exists');
@@ -79,8 +82,8 @@ test('Build Settings saves files and folders; Explorer hides TSL; right-click an
     assert.match(firstCert.subject,/ST=Bangkok/);
     assert.match(firstCert.subject,/C=TH/);
     assert.match(firstCert.subject,/emailAddress=sign@example\.com/);
-    assert.equal(firstCert.publicKey.asymmetricKeyDetails.modulusLength,3072);
-    assert.equal(firstCert.serialNumber.toLowerCase(),'1234abcd');
+    assert.equal(firstCert.publicKey.asymmetricKeyDetails.modulusLength,builtRsaBits);
+    assert.ok(BigInt('0x'+firstCert.serialNumber)>0n);
     assert.equal(Math.round((new Date(firstCert.validTo)-new Date(firstCert.validFrom))/86400000),999);
     await page.evaluate(`document.getElementById('android-create-key').click()`);
     await page.waitFor(`document.getElementById('android-key-result').textContent.includes('already exists')`);
@@ -94,17 +97,17 @@ test('Build Settings saves files and folders; Explorer hides TSL; right-click an
     await page.waitFor(`document.getElementById('android-key-paths').dataset.ready==='0'&&document.getElementById('android-key-result').textContent.includes('Deleted signing key')`);
     for(const file of ['com.example.settingsgame.key.pem','com.example.settingsgame.cert.pem','com.example.settingsgame.cert.der'])assert.equal(fs.existsSync(path.join(keyDir,file)),false,'Android signing file deleted: '+file);
     assert.equal(await page.evaluate(`document.getElementById('android-delete-key').disabled`),true,'delete button is disabled after deletion');
-    await setAndroidFields({'android-key-cn':'Recreated Key','android-key-validity':'500','android-key-size':'2048','android-key-serial':''});
+    await setAndroidFields({'android-key-cn':'Recreated Key','android-key-validity':'500'});
     await page.evaluate(`document.getElementById('android-create-key').click()`);
     await page.waitFor(`document.getElementById('android-key-paths').dataset.ready==='1'&&document.getElementById('android-key-result').textContent.includes('Created a new signing key')`);
     const recreatedInfo=await page.evaluate(`(()=>{const p=document.getElementById('android-key-paths');return {fingerprint:p.dataset.fingerprint,text:p.textContent};})()`);
     assert.notEqual(recreatedInfo.fingerprint,keyInfo.fingerprint,'recreated key has a new fingerprint');
     assert.match(recreatedInfo.text,/CN=Recreated Key/);
-    assert.match(recreatedInfo.text,/2048 bits/);
+    assert.match(recreatedInfo.text,new RegExp(builtRsaBits+' bits'));
     assert.match(recreatedInfo.text,/500 days/);
     const recreatedCert=new crypto.X509Certificate(fs.readFileSync(path.join(keyDir,'com.example.settingsgame.cert.der')));
     assert.match(recreatedCert.subject,/CN=Recreated Key/);
-    assert.equal(recreatedCert.publicKey.asymmetricKeyDetails.modulusLength,2048);
+    assert.equal(recreatedCert.publicKey.asymmetricKeyDetails.modulusLength,builtRsaBits);
     assert.equal(Math.round((new Date(recreatedCert.validTo)-new Date(recreatedCert.validFrom))/86400000),500);
     await page.evaluate(`document.getElementById('build-excludes').value='../outside';document.querySelector('#project-settings [data-action="save"]').click()`);
     await page.waitFor(`document.querySelector('.project-settings-status.error')?.textContent.includes('project-relative')`);

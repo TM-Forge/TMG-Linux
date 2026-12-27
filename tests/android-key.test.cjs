@@ -7,6 +7,7 @@ const path = require('node:path');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const { handleRequest } = require('../server/router');
+const apksign = require('../server/native/apksign');
 
 test('TMG Android signing key API generates key + certificate files without Java', async () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tmg-android-key-'));
@@ -87,22 +88,21 @@ test('TMG Android signing key API generates key + certificate files without Java
     response = await get('/api/native/android-key?project=' + encodeURIComponent(project) + '&appId=com.example.second');
     assert.equal((await response.json()).ready, true);
 
-    // All certificate details are configurable: subject fields, key size,
-    // validity and serial number are validated and stored in the certificate.
+    // Subject fields and validity are configurable. RSA key size comes from
+    // ANDROID_RSA_BITS in build-settings.conf, and serial is always random;
+    // client-supplied keySize/serial values must not override them.
     const customAppId = 'com.example.custom';
     for (const [details, pattern] of [
       [{ countryName: 'THA' }, /Country code/],
-      [{ keySize: 1024 }, /RSA key size/],
       [{ validityDays: 0 }, /Validity/],
       [{ commonName: 'bad\nname' }, /control characters/],
-      [{ serial: 'zz' }, /Serial number/],
       [{ emailAddress: 'not-an-email' }, /Email/],
-      [{ serial: '0' }, /greater than zero/],
     ]) {
       response = await post('/api/native/android-key', { project, appId: customAppId, details });
       assert.equal(response.status, 400, 'rejects invalid signing details: ' + JSON.stringify(details));
       assert.match((await response.json()).error, pattern);
     }
+    const builtRsaBits = apksign.configuredRsaKeySize();
     const customDetails = {
       commonName: 'My Signing Key',
       organizationName: 'Time And Time Studio',
@@ -111,7 +111,7 @@ test('TMG Android signing key API generates key + certificate files without Java
       stateOrProvinceName: 'Bangkok',
       countryName: 'th',
       emailAddress: 'dev@example.com',
-      keySize: 3072,
+      keySize: 4096,
       validityDays: 1234,
       serial: '0A1B2C3D4E5F',
     };
@@ -127,9 +127,9 @@ test('TMG Android signing key API generates key + certificate files without Java
     assert.equal(custom.details.stateOrProvinceName, 'Bangkok');
     assert.equal(custom.details.countryName, 'TH');
     assert.equal(custom.details.emailAddress, 'dev@example.com');
-    assert.equal(custom.details.keySize, 3072);
+    assert.equal(custom.details.keySize, builtRsaBits);
     assert.equal(custom.details.validityDays, 1234);
-    assert.equal(custom.details.serial, '0a1b2c3d4e5f');
+    assert.equal(custom.details.serial, undefined);
     const customCert = new crypto.X509Certificate(fs.readFileSync(custom.certDerPath));
     assert.match(customCert.subject, /CN=My Signing Key/);
     assert.match(customCert.subject, /O=Time And Time Studio/);
@@ -138,8 +138,9 @@ test('TMG Android signing key API generates key + certificate files without Java
     assert.match(customCert.subject, /ST=Bangkok/);
     assert.match(customCert.subject, /C=TH/);
     assert.match(customCert.subject, /emailAddress=dev@example\.com/);
-    assert.equal(customCert.publicKey.asymmetricKeyDetails.modulusLength, 3072);
-    assert.equal(customCert.serialNumber.toLowerCase(), '0a1b2c3d4e5f');
+    assert.equal(customCert.publicKey.asymmetricKeyDetails.modulusLength, builtRsaBits);
+    assert.notEqual(customCert.serialNumber.toLowerCase(), '0a1b2c3d4e5f');
+    assert.ok(BigInt('0x' + customCert.serialNumber) > 0n, 'certificate serial is a random positive integer');
     assert.ok(customCert.verify(customCert.publicKey), 'custom certificate is valid and self-signed');
     const customValidDays = Math.round((new Date(customCert.validTo) - new Date(customCert.validFrom)) / 86400000);
     assert.equal(customValidDays, 1234);
@@ -163,7 +164,7 @@ test('TMG Android signing key API generates key + certificate files without Java
     response = await post('/api/native/android-key', {
       project,
       appId: customAppId,
-      details: { commonName: 'Recreated Key', keySize: 2048, validityDays: 30, countryName: 'US' },
+      details: { commonName: 'Recreated Key', validityDays: 30, countryName: 'US' },
     });
     assert.equal(response.status, 200);
     const recreated = await response.json();
@@ -171,7 +172,7 @@ test('TMG Android signing key API generates key + certificate files without Java
     assert.equal(recreated.ready, true);
     assert.notEqual(recreated.fingerprint, custom.fingerprint);
     assert.equal(recreated.details.commonName, 'Recreated Key');
-    assert.equal(recreated.details.keySize, 2048);
+    assert.equal(recreated.details.keySize, builtRsaBits);
     assert.equal(recreated.details.validityDays, 30);
     assert.equal(recreated.details.countryName, 'US');
     assert.equal(recreated.details.organizationName, '', 'fields omitted on recreate are not inherited from the old certificate');
@@ -180,5 +181,27 @@ test('TMG Android signing key API generates key + certificate files without Java
     fs.rmSync(base, { recursive: true, force: true });
     if (previousHome === undefined) delete process.env.TMG_HOME; else process.env.TMG_HOME = previousHome;
     if (previousKeyDir === undefined) delete process.env.TMR_ANDROID_KEY_DIR; else process.env.TMR_ANDROID_KEY_DIR = previousKeyDir;
+  }
+});
+
+
+test('RSA key size is read from ANDROID_RSA_BITS in build-settings.conf', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tmg-android-bits-'));
+  const keyDir = path.join(base, 'keys');
+  try {
+    fs.writeFileSync(path.join(base, 'build-settings.conf'), 'APP_VERSION=1.0.0\nANDROID_RSA_BITS=3072\n');
+    assert.equal(apksign.configuredRsaKeySize(base), 3072);
+    const key = apksign.createSigningKey('com.example.bits', { keyDir, root: base });
+    assert.equal(key.details.keySize, 3072);
+    const cert = new crypto.X509Certificate(fs.readFileSync(key.certDerPath));
+    assert.equal(cert.publicKey.asymmetricKeyDetails.modulusLength, 3072);
+
+    fs.writeFileSync(path.join(base, 'build-settings.conf'), 'ANDROID_RSA_BITS=1024\n');
+    assert.throws(() => apksign.configuredRsaKeySize(base), /ANDROID_RSA_BITS/);
+
+    fs.writeFileSync(path.join(base, 'build-settings.conf'), 'APP_VERSION=1.0.0\n');
+    assert.equal(apksign.configuredRsaKeySize(base), 2048);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
   }
 });

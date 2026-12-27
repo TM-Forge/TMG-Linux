@@ -36,6 +36,8 @@ done
 
 [[ -x "$BUNDLE/tma" ]] || die "tma is not executable"
 [[ -x "$BUNDLE/node" ]] || die "bundled node is not executable"
+ANDROID_RSA_BITS="$(sed -nE 's/^[[:space:]]*ANDROID_RSA_BITS[[:space:]]*=[[:space:]]*([^#[:space:]]+).*/\1/p' "$BUNDLE/build-settings.conf" | head -n1)"
+case "${ANDROID_RSA_BITS:-2048}" in 2048|3072|4096) ;; *) die "ANDROID_RSA_BITS in bundle build-settings.conf must be 2048, 3072 or 4096" ;; esac
 "$BUNDLE/node" --version >/dev/null 2>&1 || die "bundled node does not run"
 NODE_VERSION="$(tr -d '[:space:]' < "$BUNDLE/NODE_VERSION")"
 GOT_NODE_VERSION="$("$BUNDLE/node" --version | tr -d '[:space:]')"

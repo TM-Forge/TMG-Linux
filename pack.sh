@@ -32,6 +32,7 @@ tma_ui_bootstrap 'TMG PACK' "$REPO_ROOT" "$ROOT/pack.log" "$0" "$@"
 tma_ui_begin 'TMG PACK'
 tma_plan_singleton "action-${BASHPID}-pack" 'TMG PACK'
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+case "${ANDROID_RSA_BITS:-2048}" in 2048|3072|4096) ;; *) die "ANDROID_RSA_BITS must be 2048, 3072 or 4096 (got: ${ANDROID_RSA_BITS:-empty})" ;; esac
 source "$TMFORGE_SCRIPTS/tma_shared.sh"
 tma_shared_ensure "$REPO_ROOT" >/dev/null || \
   die "shared TMA runtime is unavailable — publish a TMA-Linux release first"

@@ -27,6 +27,7 @@ tma_ui_begin 'TMG UPDATE'
 tma_plan_singleton "action-${BASHPID}-update" 'TMG UPDATE'
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+case "${ANDROID_RSA_BITS:-2048}" in 2048|3072|4096) ;; *) die "ANDROID_RSA_BITS must be 2048, 3072 or 4096 (got: ${ANDROID_RSA_BITS:-empty})" ;; esac
 
 command -v node >/dev/null || die "node is required to read the version"
 VER="$APP_VERSION"

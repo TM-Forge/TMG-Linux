@@ -11,7 +11,7 @@
 | 2 | TMG app / State | JSON app state file storage, validation, symlink protection | `node --test tests/json-state-files.cjs` | ✅ PASS |
 | 3 | TMG app / Project settings | `.tmeconfig` read/write, exclusions, native settings | `node --test tests/project-settings-files.cjs` | ✅ PASS |
 | 4 | TMG app / GitHub | Push service validation, commit/push, key removal, safe local revert (clean tree + previous commit required) | `node --test tests/github-push.test.cjs` | ✅ PASS |
-| 5 | TMG app / Android signing key API | `GET`/`POST`/`DELETE /api/native/android-key`, configurable subject/key size/validity/serial validation, SHA-256 fingerprint, reuse, delete and recreate, per-App-ID isolation without Java | `node --test tests/android-key.test.cjs` | ✅ PASS |
+| 5 | TMG app / Android signing key API | `GET`/`POST`/`DELETE /api/native/android-key`, configurable subject/validity validation; RSA key size from build-settings.conf; auto random serial, SHA-256 fingerprint, reuse, delete and recreate, per-App-ID isolation without Java | `node --test tests/android-key.test.cjs` | ✅ PASS |
 | 6 | TMG app / HTML export | Linux/Windows/HTML game export packaging, zip/launcher | `node --test tests/game-export.cjs` | ✅ PASS (4 tests) |
 | 7 | TMG app / Docs UI | Docs tabs, caching, scroll/topic/search/filter retention, tool frames | `node --test tests/docs-browser.cjs` | ✅ PASS |
 | 8 | TMG app / Explorer | Tree expand/collapse, create/rename/delete, drag/drop, context menu, hidden TSL | `node --test tests/explorer-browser.cjs` | ✅ PASS |

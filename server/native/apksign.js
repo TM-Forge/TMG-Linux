@@ -102,6 +102,31 @@ const RSA_KEY_SIZES = new Set([2048, 3072, 4096]);
 const DEFAULT_RSA_KEY_SIZE = 2048;
 const DEFAULT_VALIDITY_DAYS = 3650;
 
+// The RSA key size is a TMG build setting, not a per-project form field.
+// Read ANDROID_RSA_BITS from build-settings.conf (the bundled copy at runtime).
+function configuredRsaKeySize(root = path.resolve(__dirname, '..', '..')) {
+  let raw = '';
+  try {
+    const conf = path.join(root, 'build-settings.conf');
+    if (fs.existsSync(conf)) {
+      for (const line of fs.readFileSync(conf, 'utf8').split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#') || !trimmed.includes('=')) continue;
+        const index = trimmed.indexOf('=');
+        if (trimmed.slice(0, index).trim() !== 'ANDROID_RSA_BITS') continue;
+        raw = trimmed.slice(index + 1).split('#')[0].trim();
+        if (raw) break;
+      }
+    }
+  } catch {}
+  if (!raw) return DEFAULT_RSA_KEY_SIZE;
+  const size = Number(raw);
+  if (!Number.isInteger(size) || !RSA_KEY_SIZES.has(size)) {
+    throw new Error('ANDROID_RSA_BITS in build-settings.conf must be 2048, 3072 or 4096.');
+  }
+  return size;
+}
+
 function cleanCertificateText(value, label, maxLength) {
   if (value === undefined || value === null) return '';
   if (typeof value !== 'string') throw new Error(label + ' must be text.');
@@ -111,8 +136,12 @@ function cleanCertificateText(value, label, maxLength) {
   return trimmed;
 }
 
-function normalizeCertificateDetails(input = {}, appId = '') {
+function normalizeCertificateDetails(input = {}, appId = '', rsaKeySize = configuredRsaKeySize()) {
   const source = input && typeof input === 'object' ? input : {};
+  const keySize = Number(rsaKeySize);
+  if (!Number.isInteger(keySize) || !RSA_KEY_SIZES.has(keySize)) {
+    throw new Error('ANDROID_RSA_BITS in build-settings.conf must be 2048, 3072 or 4096.');
+  }
   const commonName = cleanCertificateText(source.commonName, 'Common Name (CN)', 64);
   const details = {
     commonName: commonName || ('TMR ' + (appId || 'Android')),
@@ -122,9 +151,8 @@ function normalizeCertificateDetails(input = {}, appId = '') {
     stateOrProvinceName: cleanCertificateText(source.stateOrProvinceName, 'State / Province (ST)', 128),
     countryName: cleanCertificateText(source.countryName, 'Country code (C)', 2).toUpperCase(),
     emailAddress: cleanCertificateText(source.emailAddress, 'Email', 128),
-    keySize: DEFAULT_RSA_KEY_SIZE,
+    keySize,
     validityDays: DEFAULT_VALIDITY_DAYS,
-    serial: '',
   };
   if (details.countryName && !/^[A-Z]{2}$/.test(details.countryName)) {
     throw new Error('Country code (C) must be exactly two letters (for example TH or US).');
@@ -132,31 +160,12 @@ function normalizeCertificateDetails(input = {}, appId = '') {
   if (details.emailAddress && (!/^[\x21-\x7e]+$/.test(details.emailAddress) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.emailAddress))) {
     throw new Error('Email must be a valid ASCII email address.');
   }
-  if (source.keySize !== undefined && source.keySize !== null && source.keySize !== '') {
-    const size = Number(source.keySize);
-    if (!Number.isInteger(size) || !RSA_KEY_SIZES.has(size)) {
-      throw new Error('RSA key size must be 2048, 3072 or 4096 bits.');
-    }
-    details.keySize = size;
-  }
   if (source.validityDays !== undefined && source.validityDays !== null && source.validityDays !== '') {
     const days = Number(source.validityDays);
     if (!Number.isInteger(days) || days < 1 || days > 36500) {
       throw new Error('Validity must be a whole number of days between 1 and 36500.');
     }
     details.validityDays = days;
-  }
-  if (source.serial !== undefined && source.serial !== null) {
-    if (typeof source.serial !== 'string') throw new Error('Serial number must be hexadecimal text.');
-    const serial = source.serial.replace(/[\s:]/g, '');
-    if (serial) {
-      if (!/^[0-9a-fA-F]{1,40}$/.test(serial)) {
-        throw new Error('Serial number must be 1-40 hexadecimal characters (up to 20 bytes).');
-      }
-      const normalized = serial.replace(/^0+/, '') || '0';
-      if (normalized === '0') throw new Error('Serial number must be greater than zero.');
-      details.serial = normalized.toLowerCase();
-    }
   }
   return details;
 }
@@ -166,15 +175,10 @@ function createSelfSignedCert(privateKey, options = {}, appId = '') {
   const details = normalizeCertificateDetails(input, appId);
   const publicKey = crypto.createPublicKey(privateKey);
   const spki = publicKey.export({ type: 'spki', format: 'der' });
-  let serial;
-  if (details.serial) {
-    serial = derInt(BigInt('0x' + details.serial));
-  } else {
-    const bytes = crypto.randomBytes(16);
-    bytes[0] &= 0x7f;
-    if (bytes[0] === 0) bytes[0] = 1;
-    serial = derInt(bytes);
-  }
+  const serialBytes = crypto.randomBytes(16);
+  serialBytes[0] &= 0x7f;
+  if (serialBytes[0] === 0) serialBytes[0] = 1;
+  const serial = derInt(serialBytes);
   const notBefore = new Date(Date.now() - 24 * 3600 * 1000);
   const notAfter = new Date(notBefore.getTime() + details.validityDays * 86400 * 1000);
   const alg = derAlgorithmSha256Rsa();
@@ -225,7 +229,6 @@ function certificateDetailsFromDer(certDer) {
       emailAddress: subjectFields.emailAddress || '',
       keySize: cert.publicKey && cert.publicKey.asymmetricKeyDetails ? cert.publicKey.asymmetricKeyDetails.modulusLength || null : null,
       validityDays,
-      serial: String(cert.serialNumber || '').toLowerCase(),
       subject: cert.subject,
       issuer: cert.issuer,
       validFrom: cert.validFrom,
@@ -295,14 +298,14 @@ function signingKeyInfo(appId, options = {}) {
 }
 
 function createSigningKey(appId, options = {}) {
-  const details = normalizeCertificateDetails(options.details || {}, appId);
+  const details = normalizeCertificateDetails(options.details || {}, appId, configuredRsaKeySize(options.root));
   const key = ensureSigningKey(appId, { ...options, details });
   return { ...signingKeyInfo(appId, options), generated: key.generated, fingerprint: fingerprintSha256(key.certDer) };
 }
 
 function ensureSigningKey(appId, options = {}) {
   const { keyDir, keyPath, certPath, certDerPath } = signingKeyPaths(appId, options);
-  const details = normalizeCertificateDetails(options.details || {}, appId);
+  const details = normalizeCertificateDetails(options.details || {}, appId, configuredRsaKeySize(options.root));
   fs.mkdirSync(keyDir, { recursive: true });
   let privateKey, certDer, generated = false;
   if (fs.existsSync(keyPath)) {
@@ -422,7 +425,7 @@ function verifyApkSections(apk, key) {
 
 module.exports = {
   V2_SCHEME_ID, ALG_RSA_PKCS1_SHA256, RSA_KEY_SIZES, DEFAULT_RSA_KEY_SIZE, DEFAULT_VALIDITY_DAYS,
-  normalizeCertificateDetails, certificateDetailsFromDer, createSelfSignedCert,
+  configuredRsaKeySize, normalizeCertificateDetails, certificateDetailsFromDer, createSelfSignedCert,
   signingKeyPaths, signingKeyInfo, createSigningKey, ensureSigningKey, deleteSigningKey,
   signApkSections, verifyApkSections, apkContentDigest, buildSigningBlock, buildV2SignerValue, derToPem,
 };

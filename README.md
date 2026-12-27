@@ -26,6 +26,7 @@ TMG-Linux รวมเซิร์ฟเวอร์โปรเจกต์ Nod
   - `RUNTIME_VERSION` — `latest` (ค่าเริ่มต้น) จะดึง release ล่าสุดของ TMG-Runtime ตอน build ไปที่ `.tmforge-cache/tmr/<version>` แล้วฝังเข้า bundle `runtimes/<version>/`; หรือ Pin เช่น `1.0.0` ได้ (ไม่เก็บ `runtimes/` ไว้ใน repo root)
   - `NODE_VERSION` — Node.js runtime ที่ฝังใน bundle (`22.22.0`; override ชั่วคราวด้วย `TMG_NODE_VERSION=...`)
   - `TMA_VERSION` — release ของ TMA-Linux/TMA-Windows (`latest` หรือ `vX.Y.Z`)
+  - `ANDROID_RSA_BITS` — ขนาด RSA key สำหรับสร้าง Android signing key ใหม่ (`2048`, `3072` หรือ `4096`; ค่าเริ่มต้น `2048`)
   pack จะเขียนค่าจริงลง `APP_VERSION`, `RUNTIME_VERSION`, `NODE_VERSION` และคัดลอก `build-settings.conf` เข้า bundle โดยตรง และตรวจว่า Node ตรงกับ `node --version`
 
 ## วิธีรัน

@@ -53,7 +53,7 @@
         <section class="project-settings-section" id="android-signing-section">
           <h3>${tr('projectSettings.androidSigning', 'Android signing key (APK)')}</h3>
           <div class="project-settings-hint">${tr('projectSettings.androidSigningHint', 'Configure the self-signed X.509 certificate and RSA key used to sign APK exports (APK Signature Scheme v2). Uses Node.js crypto only — no Java, keytool or apksigner is required, so no Java runtime is bundled. Back up the key folder: losing it prevents updating installed apps.')}</div>
-          <div class="project-settings-hint">${tr('projectSettings.androidDetailsHint', 'Certificate details: leave Common Name empty to use TMR <App ID>. Key size, validity and serial are stored inside the generated certificate.')}</div>
+          <div class="project-settings-hint">${tr('projectSettings.androidDetailsHint', 'Certificate details: leave Common Name empty to use TMR <App ID>. The RSA key size is set at build time by ANDROID_RSA_BITS in build-settings.conf; validity is stored inside the generated certificate.')}</div>
           <div class="project-settings-grid android-key-grid">
             <label for="android-key-cn">${tr('projectSettings.androidCommonName', 'Common Name (CN)')}<input id="android-key-cn" type="text" spellcheck="false" placeholder="TMR com.example.mygame"></label>
             <label for="android-key-o">${tr('projectSettings.androidOrganization', 'Organization (O)')}<input id="android-key-o" type="text" spellcheck="false"></label>
@@ -62,9 +62,7 @@
             <label for="android-key-st">${tr('projectSettings.androidState', 'State / Province (ST)')}<input id="android-key-st" type="text" spellcheck="false"></label>
             <label for="android-key-c">${tr('projectSettings.androidCountry', 'Country code (C)')}<input id="android-key-c" type="text" maxlength="2" spellcheck="false" placeholder="TH"></label>
             <label for="android-key-email">${tr('projectSettings.androidEmail', 'Email')}<input id="android-key-email" type="email" spellcheck="false"></label>
-            <label for="android-key-size">${tr('projectSettings.androidKeySize', 'RSA key size')}<select id="android-key-size"><option value="2048">2048-bit</option><option value="3072">3072-bit</option><option value="4096">4096-bit</option></select></label>
             <label for="android-key-validity">${tr('projectSettings.androidValidity', 'Validity (days)')}<input id="android-key-validity" type="number" min="1" max="36500" step="1" value="3650"></label>
-            <label for="android-key-serial">${tr('projectSettings.androidSerial', 'Serial (hex, optional)')}<input id="android-key-serial" type="text" spellcheck="false" placeholder="auto"></label>
           </div>
           <div class="android-signing-actions">
             <button type="button" class="modal-btn" id="android-create-key">${tr('projectSettings.androidCreateKey', 'Create / verify signing key')}</button>
@@ -93,9 +91,7 @@
       stateOrProvinceName: $('#android-key-st'),
       countryName: $('#android-key-c'),
       emailAddress: $('#android-key-email'),
-      keySize: $('#android-key-size'),
       validityDays: $('#android-key-validity'),
-      serial: $('#android-key-serial'),
     };
     let androidBusy = false;
     let androidReady = false;
@@ -156,7 +152,6 @@
           ['Subject', data.details.subject || '—'],
           ['RSA key size', data.details.keySize ? data.details.keySize + ' bits' : '—'],
           ['Validity', data.details.validityDays ? data.details.validityDays + ' days' : '—'],
-          ['Serial', data.details.serial || '—'],
           ['Valid from', data.details.validFrom || '—'],
           ['Valid to', data.details.validTo || '—']
         );
@@ -188,8 +183,7 @@
       for (const [name, element] of Object.entries(androidDetailFields)) {
         if (!element) continue;
         const raw = String(element.value || '').trim();
-        if (name === 'keySize') payload[name] = Number(raw) || undefined;
-        else if (name === 'validityDays') payload[name] = raw === '' ? '' : Number(raw);
+        if (name === 'validityDays') payload[name] = raw === '' ? '' : Number(raw);
         else payload[name] = raw;
       }
       return payload;

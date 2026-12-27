@@ -152,8 +152,9 @@ To create an APK signing key:
 1. Open the project and choose **File → Project Settings**.
 2. In **Native export (TMR)** set **App ID** (for example
    `com.example.mygame`), then under **Android signing key (APK)** fill the
-   certificate fields you want (Common Name, Organization, Country, RSA size,
-   validity, etc.). Only the App ID is required.
+   certificate fields you want (Common Name, Organization, Country,
+   validity, etc.). Only the App ID is required. The RSA key size is a TMG
+   build setting (`ANDROID_RSA_BITS` in `build-settings.conf`, default 2048).
 3. Click **Create / verify signing key**. TMG generates an RSA private key and
    a self-signed X.509 certificate with Node.js `node:crypto` (no Java,
    `keytool` or `apksigner` needed) and stores them in `~/.tmg-studio/keys/`
@@ -167,14 +168,16 @@ To create an APK signing key:
 
 The same dialog can inspect/delete/recreate the signing key before exporting:
 
-- **Configurable certificate/key details:** Common Name (CN), Organization (O),
+- **Configurable certificate details:** Common Name (CN), Organization (O),
   Organizational Unit (OU), Locality/City (L), State/Province (ST), Country
-  code (C, 2 letters), Email, RSA key size (2048 / 3072 / 4096 bits), validity
-  in days (1–36500, default 3650) and optional 1–20 byte hex Serial (random
-  when empty). Leave Common Name empty to use `TMR <App ID>`. All values are
-  validated and written into the generated self-signed X.509 certificate; the
-  dialog displays the resulting subject, key size, validity, serial, dates and
-  SHA-256 fingerprint.
+  code (C, 2 letters), Email and validity in days (1–36500, default 3650).
+  Leave Common Name empty to use `TMR <App ID>`. The RSA key size for new
+  keys is set when building TMG with `ANDROID_RSA_BITS=2048|3072|4096` in
+  `build-settings.conf` (default `2048`); the certificate serial number is
+  generated automatically as a random 16-byte positive integer. All subject
+  values and validity are validated and written into the generated
+  self-signed X.509 certificate; the dialog displays the resulting subject,
+  key size, validity, dates and SHA-256 fingerprint.
 - **Create / verify signing key** generates the key + certificate when missing
   for the project's App ID under `~/.tmg-studio/keys/` (override the folder
   with `TMR_ANDROID_KEY_DIR`) and reuses the existing key otherwise (delete it
@@ -191,7 +194,7 @@ The same dialog can inspect/delete/recreate the signing key before exporting:
   `{ "project": "…", "appId": "…", "details": { "commonName": "…",
   "organizationName": "…", "organizationalUnit": "…", "localityName": "…",
   "stateOrProvinceName": "…", "countryName": "TH", "emailAddress": "…",
-  "keySize": 3072, "validityDays": 3650, "serial": "0A1B…" } }`, and
+  "validityDays": 3650 } }`, and
   `DELETE /api/native/android-key` with `{ "project": "…", "appId": "…" }`.
 - APKs are aligned (16 KB for `.so`) and signed with APK Signature Scheme v2
   purely with Node.js `node:crypto` and a small DER writer.
