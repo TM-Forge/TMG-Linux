@@ -25,3 +25,8 @@
 .android-key-paths{font:11px/1.5 'JetBrains Mono',monospace;color:var(--text-primary);background:var(--bg-primary);border:1px solid var(--border-dark);padding:8px 10px;margin:6px 0 8px;white-space:pre-wrap;word-break:break-all;user-select:text;-webkit-user-select:text}
 .android-key-paths .key-label{color:var(--text-secondary)}
 .project-settings-hint.error{color:var(--error)}
+
+.modal-btn.danger{color:var(--error);border-color:var(--error)}
+.modal-btn.danger:hover{background:rgba(244,71,71,.12)}
+.android-key-grid{margin-top:10px}
+.app-settings-modal .project-settings-section{border-top:0;padding-top:0;margin-top:0}

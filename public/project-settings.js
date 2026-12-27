@@ -5,9 +5,17 @@
     const i18n = window.TmgI18n;
     return i18n ? i18n.t(key, fallback) : fallback;
   }
-  async function request(url, body) {
-    const response = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
-    const data = await response.json();
+  async function request(url, body, method) {
+    const options = {};
+    if (body !== undefined) {
+      options.method = method || 'POST';
+      options.headers = { 'Content-Type': 'application/json' };
+      options.body = JSON.stringify(body);
+    } else if (method) {
+      options.method = method;
+    }
+    const response = await fetch(url, options);
+    const data = await response.json().catch(() => ({}));
     if (!response.ok || data.error) throw new Error(data.error || 'Could not update settings.');
     return data;
   }
@@ -44,9 +52,23 @@
         </section>
         <section class="project-settings-section" id="android-signing-section">
           <h3>${tr('projectSettings.androidSigning', 'Android signing key (APK)')}</h3>
-          <div class="project-settings-hint">${tr('projectSettings.androidSigningHint', 'Create the RSA 2048 key and self-signed certificate used to sign APK exports (APK Signature Scheme v2). Uses Node.js crypto only — no Java, keytool or apksigner is required, so no Java runtime is bundled. Back up the key folder: losing it prevents updating installed apps.')}</div>
+          <div class="project-settings-hint">${tr('projectSettings.androidSigningHint', 'Configure the self-signed X.509 certificate and RSA key used to sign APK exports (APK Signature Scheme v2). Uses Node.js crypto only — no Java, keytool or apksigner is required, so no Java runtime is bundled. Back up the key folder: losing it prevents updating installed apps.')}</div>
+          <div class="project-settings-hint">${tr('projectSettings.androidDetailsHint', 'Certificate details: leave Common Name empty to use TMR <App ID>. Key size, validity and serial are stored inside the generated certificate.')}</div>
+          <div class="project-settings-grid android-key-grid">
+            <label for="android-key-cn">${tr('projectSettings.androidCommonName', 'Common Name (CN)')}<input id="android-key-cn" type="text" spellcheck="false" placeholder="TMR com.example.mygame"></label>
+            <label for="android-key-o">${tr('projectSettings.androidOrganization', 'Organization (O)')}<input id="android-key-o" type="text" spellcheck="false"></label>
+            <label for="android-key-ou">${tr('projectSettings.androidOrgUnit', 'Organizational Unit (OU)')}<input id="android-key-ou" type="text" spellcheck="false"></label>
+            <label for="android-key-l">${tr('projectSettings.androidLocality', 'Locality / City (L)')}<input id="android-key-l" type="text" spellcheck="false"></label>
+            <label for="android-key-st">${tr('projectSettings.androidState', 'State / Province (ST)')}<input id="android-key-st" type="text" spellcheck="false"></label>
+            <label for="android-key-c">${tr('projectSettings.androidCountry', 'Country code (C)')}<input id="android-key-c" type="text" maxlength="2" spellcheck="false" placeholder="TH"></label>
+            <label for="android-key-email">${tr('projectSettings.androidEmail', 'Email')}<input id="android-key-email" type="email" spellcheck="false"></label>
+            <label for="android-key-size">${tr('projectSettings.androidKeySize', 'RSA key size')}<select id="android-key-size"><option value="2048">2048-bit</option><option value="3072">3072-bit</option><option value="4096">4096-bit</option></select></label>
+            <label for="android-key-validity">${tr('projectSettings.androidValidity', 'Validity (days)')}<input id="android-key-validity" type="number" min="1" max="36500" step="1" value="3650"></label>
+            <label for="android-key-serial">${tr('projectSettings.androidSerial', 'Serial (hex, optional)')}<input id="android-key-serial" type="text" spellcheck="false" placeholder="auto"></label>
+          </div>
           <div class="android-signing-actions">
             <button type="button" class="modal-btn" id="android-create-key">${tr('projectSettings.androidCreateKey', 'Create / verify signing key')}</button>
+            <button type="button" class="modal-btn danger" id="android-delete-key">${tr('projectSettings.androidDeleteKey', 'Delete signing key')}</button>
           </div>
           <div id="android-key-paths" class="android-key-paths" hidden></div>
           <div id="android-key-result" class="project-settings-hint" role="status"></div>
@@ -60,8 +82,26 @@
     const input = $('#build-excludes');
     const status = $('.project-settings-status'), save = $('[data-action="save"]');
     const androidBtn = $('#android-create-key');
+    const androidDeleteBtn = $('#android-delete-key');
     const androidPaths = $('#android-key-paths');
     const androidResult = $('#android-key-result');
+    const androidDetailFields = {
+      commonName: $('#android-key-cn'),
+      organizationName: $('#android-key-o'),
+      organizationalUnit: $('#android-key-ou'),
+      localityName: $('#android-key-l'),
+      stateOrProvinceName: $('#android-key-st'),
+      countryName: $('#android-key-c'),
+      emailAddress: $('#android-key-email'),
+      keySize: $('#android-key-size'),
+      validityDays: $('#android-key-validity'),
+      serial: $('#android-key-serial'),
+    };
+    let androidBusy = false;
+    let androidReady = false;
+    let androidFormTouched = false;
+    let androidDeleteArmed = false;
+    let androidDeleteTimer = 0;
     const fields = {
       studioName: $('#native-studio-name'),
       title: $('#native-title'),
@@ -82,8 +122,27 @@
       androidResult.textContent = message || '';
       androidResult.classList.toggle('error', !!error);
     }
+    function resetAndroidDelete() {
+      if (androidDeleteTimer) { clearTimeout(androidDeleteTimer); androidDeleteTimer = 0; }
+      if (!androidDeleteArmed) return;
+      androidDeleteArmed = false;
+      androidDeleteBtn.textContent = tr('projectSettings.androidDeleteKey', 'Delete signing key');
+    }
+    function syncAndroidButtons() {
+      const disabled = androidBusy || !project;
+      androidBtn.disabled = disabled;
+      androidDeleteBtn.disabled = disabled || !androidReady;
+      if (androidDeleteBtn.disabled) resetAndroidDelete();
+    }
     function showAndroidKey(data) {
-      if (!data) { androidPaths.hidden = true; androidPaths.textContent = ''; return; }
+      if (!data) {
+        androidPaths.hidden = true;
+        androidPaths.textContent = '';
+        androidReady = false;
+        syncAndroidButtons();
+        return;
+      }
+      androidReady = !!data.ready;
       const lines = [
         ['App ID', data.appId],
         ['Key folder', data.keyDir],
@@ -92,6 +151,16 @@
         ['Certificate DER', data.certDerPath],
         ['SHA-256', data.fingerprint || '—'],
       ];
+      if (data.details) {
+        lines.push(
+          ['Subject', data.details.subject || '—'],
+          ['RSA key size', data.details.keySize ? data.details.keySize + ' bits' : '—'],
+          ['Validity', data.details.validityDays ? data.details.validityDays + ' days' : '—'],
+          ['Serial', data.details.serial || '—'],
+          ['Valid from', data.details.validFrom || '—'],
+          ['Valid to', data.details.validTo || '—']
+        );
+      }
       androidPaths.replaceChildren();
       for (const [label, value] of lines) {
         const row = document.createElement('div');
@@ -104,6 +173,26 @@
       androidPaths.hidden = false;
       androidPaths.dataset.ready = data.ready ? '1' : '0';
       androidPaths.dataset.fingerprint = data.fingerprint || '';
+      syncAndroidButtons();
+    }
+    function fillAndroidForm(details) {
+      if (!details) return;
+      for (const [name, element] of Object.entries(androidDetailFields)) {
+        if (!element) continue;
+        const value = details[name];
+        if (value !== undefined && value !== null) element.value = String(value);
+      }
+    }
+    function androidDetailsPayload() {
+      const payload = {};
+      for (const [name, element] of Object.entries(androidDetailFields)) {
+        if (!element) continue;
+        const raw = String(element.value || '').trim();
+        if (name === 'keySize') payload[name] = Number(raw) || undefined;
+        else if (name === 'validityDays') payload[name] = raw === '' ? '' : Number(raw);
+        else payload[name] = raw;
+      }
+      return payload;
     }
     async function refreshAndroidKey() {
       if (!project) { showAndroidKey(null); return; }
@@ -112,6 +201,8 @@
         const data = await request('/api/native/android-key?project=' + encodeURIComponent(project) + (appId ? '&appId=' + encodeURIComponent(appId) : ''));
         if (!overlay.isConnected) return;
         showAndroidKey(data);
+        if (data.ready && data.details && !androidFormTouched) fillAndroidForm(data.details);
+        if (androidDetailFields.commonName) androidDetailFields.commonName.placeholder = appId ? 'TMR ' + appId : 'TMR Android';
         showAndroidResult(data.ready
           ? tr('projectSettings.androidKeyReady', 'Signing key exists and is ready for APK signing.')
           : tr('projectSettings.androidKeyMissing', 'No signing key yet for this App ID. Create one before exporting an APK.'));
@@ -121,21 +212,57 @@
     }
     androidBtn.onclick = async () => {
       if (!project) return showAndroidResult(tr('projectSettings.noProject', 'Open a project before editing project settings.'), true);
-      androidBtn.disabled = true;
+      androidBusy = true;
+      resetAndroidDelete();
+      syncAndroidButtons();
       showAndroidResult(tr('projectSettings.androidKeyCreating', 'Creating / checking signing key…'));
       try {
-        const data = await request('/api/native/android-key', { project, appId: fields.appId.value.trim() });
+        const data = await request('/api/native/android-key', { project, appId: fields.appId.value.trim(), details: androidDetailsPayload() });
         if (!overlay.isConnected) return;
         showAndroidKey(data);
         showAndroidResult(data.generated
           ? tr('projectSettings.androidKeyGenerated', 'Created a new signing key and certificate.')
-          : tr('projectSettings.androidKeyExisting', 'Signing key already exists — ready for APK signing.'));
+          : tr('projectSettings.androidKeyExisting', 'Signing key already exists — ready for APK signing. Delete it first to create a new key with different details.'));
       } catch (error) {
         if (overlay.isConnected) { showAndroidKey(null); showAndroidResult(error.message, true); }
       } finally {
-        if (overlay.isConnected) androidBtn.disabled = false;
+        androidBusy = false;
+        if (overlay.isConnected) syncAndroidButtons();
       }
     };
+    androidDeleteBtn.onclick = async () => {
+      if (!project || androidBusy || !androidReady) return;
+      if (!androidDeleteArmed) {
+        androidDeleteArmed = true;
+        androidDeleteBtn.textContent = tr('projectSettings.androidDeleteConfirm', 'Confirm delete (click again)');
+        showAndroidResult(tr('projectSettings.androidDeletePrompt', 'Click Delete again to remove the private key, certificate and DER files. This cannot be undone.'));
+        if (androidDeleteTimer) clearTimeout(androidDeleteTimer);
+        androidDeleteTimer = setTimeout(() => { if (overlay.isConnected) resetAndroidDelete(); }, 5000);
+        return;
+      }
+      resetAndroidDelete();
+      androidBusy = true;
+      syncAndroidButtons();
+      showAndroidResult(tr('projectSettings.androidDeleting', 'Deleting signing key…'));
+      try {
+        const data = await request('/api/native/android-key', { project, appId: fields.appId.value.trim() }, 'DELETE');
+        if (!overlay.isConnected) return;
+        showAndroidKey(data);
+        showAndroidResult(data.deleted
+          ? tr('projectSettings.androidDeleted', 'Deleted signing key, certificate and DER files. Set the details and click Create to generate a new key.')
+          : tr('projectSettings.androidDeleteMissing', 'No signing key files were found to delete.'));
+      } catch (error) {
+        if (overlay.isConnected) showAndroidResult(tr('projectSettings.androidDeleteFailed', 'Delete failed: {message}', { message: error.message }), true);
+      } finally {
+        androidBusy = false;
+        if (overlay.isConnected) syncAndroidButtons();
+      }
+    };
+    for (const element of Object.values(androidDetailFields)) {
+      if (!element) continue;
+      element.addEventListener('input', () => { androidFormTouched = true; });
+      element.addEventListener('change', () => { androidFormTouched = true; });
+    }
     function syncIconInput() {
       if (fields.disableIcon.checked) {
         fields.icon.value = '';

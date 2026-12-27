@@ -67,36 +67,173 @@ function derUtcTime(date) {
     pad(date.getUTCHours()) + pad(date.getUTCMinutes()) + pad(date.getUTCSeconds()) + 'Z';
   return derTlv(0x17, Buffer.from(s, 'ascii'));
 }
+function derGeneralizedTime(date) {
+  const pad = (n, width = 2) => String(n).padStart(width, '0');
+  const s = pad(date.getUTCFullYear(), 4) + pad(date.getUTCMonth() + 1) + pad(date.getUTCDate()) +
+    pad(date.getUTCHours()) + pad(date.getUTCMinutes()) + pad(date.getUTCSeconds()) + 'Z';
+  return derTlv(0x18, Buffer.from(s, 'ascii'));
+}
+function derTime(date) {
+  const year = date.getUTCFullYear();
+  return year >= 1950 && year <= 2049 ? derUtcTime(date) : derGeneralizedTime(date);
+}
 function derBitString(buf) { return derTlv(0x03, Buffer.concat([Buffer.from([0]), buf])); }
-function derName(commonName) {
-  return derSeq(derSet(derSeq(derOid('2.5.4.3'), derUtf8(commonName))));
+function derName(details) {
+  const rdns = [];
+  function add(oid, value, tag) {
+    if (!value) return;
+    const content = tag === 0x0c ? Buffer.from(value, 'utf8') : Buffer.from(value, 'ascii');
+    rdns.push(derSet(derSeq(derOid(oid), derTlv(tag, content))));
+  }
+  add('2.5.4.6', details.countryName, 0x13);            // C  PrintableString
+  add('2.5.4.8', details.stateOrProvinceName, 0x0c);    // ST UTF8String
+  add('2.5.4.7', details.localityName, 0x0c);           // L  UTF8String
+  add('2.5.4.10', details.organizationName, 0x0c);      // O  UTF8String
+  add('2.5.4.11', details.organizationalUnit, 0x0c);    // OU UTF8String
+  add('2.5.4.3', details.commonName, 0x0c);             // CN UTF8String
+  add('1.2.840.113549.1.9.1', details.emailAddress, 0x16); // emailAddress IA5String
+  return derSeq(...rdns);
 }
 function derAlgorithmSha256Rsa() {
   return derSeq(derOid('1.2.840.113549.1.1.11'), derNull());
 }
 
-function createSelfSignedCert(privateKey, commonName = 'TMR Android') {
+const RSA_KEY_SIZES = new Set([2048, 3072, 4096]);
+const DEFAULT_RSA_KEY_SIZE = 2048;
+const DEFAULT_VALIDITY_DAYS = 3650;
+
+function cleanCertificateText(value, label, maxLength) {
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string') throw new Error(label + ' must be text.');
+  const trimmed = value.trim();
+  if (trimmed.length > maxLength) throw new Error(label + ' must be at most ' + maxLength + ' characters.');
+  if (/[\x00-\x1f\x7f]/.test(trimmed)) throw new Error(label + ' must not contain control characters or newlines.');
+  return trimmed;
+}
+
+function normalizeCertificateDetails(input = {}, appId = '') {
+  const source = input && typeof input === 'object' ? input : {};
+  const commonName = cleanCertificateText(source.commonName, 'Common Name (CN)', 64);
+  const details = {
+    commonName: commonName || ('TMR ' + (appId || 'Android')),
+    organizationName: cleanCertificateText(source.organizationName, 'Organization (O)', 64),
+    organizationalUnit: cleanCertificateText(source.organizationalUnit, 'Organizational Unit (OU)', 64),
+    localityName: cleanCertificateText(source.localityName, 'Locality (L)', 128),
+    stateOrProvinceName: cleanCertificateText(source.stateOrProvinceName, 'State / Province (ST)', 128),
+    countryName: cleanCertificateText(source.countryName, 'Country code (C)', 2).toUpperCase(),
+    emailAddress: cleanCertificateText(source.emailAddress, 'Email', 128),
+    keySize: DEFAULT_RSA_KEY_SIZE,
+    validityDays: DEFAULT_VALIDITY_DAYS,
+    serial: '',
+  };
+  if (details.countryName && !/^[A-Z]{2}$/.test(details.countryName)) {
+    throw new Error('Country code (C) must be exactly two letters (for example TH or US).');
+  }
+  if (details.emailAddress && (!/^[\x21-\x7e]+$/.test(details.emailAddress) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.emailAddress))) {
+    throw new Error('Email must be a valid ASCII email address.');
+  }
+  if (source.keySize !== undefined && source.keySize !== null && source.keySize !== '') {
+    const size = Number(source.keySize);
+    if (!Number.isInteger(size) || !RSA_KEY_SIZES.has(size)) {
+      throw new Error('RSA key size must be 2048, 3072 or 4096 bits.');
+    }
+    details.keySize = size;
+  }
+  if (source.validityDays !== undefined && source.validityDays !== null && source.validityDays !== '') {
+    const days = Number(source.validityDays);
+    if (!Number.isInteger(days) || days < 1 || days > 36500) {
+      throw new Error('Validity must be a whole number of days between 1 and 36500.');
+    }
+    details.validityDays = days;
+  }
+  if (source.serial !== undefined && source.serial !== null) {
+    if (typeof source.serial !== 'string') throw new Error('Serial number must be hexadecimal text.');
+    const serial = source.serial.replace(/[\s:]/g, '');
+    if (serial) {
+      if (!/^[0-9a-fA-F]{1,40}$/.test(serial)) {
+        throw new Error('Serial number must be 1-40 hexadecimal characters (up to 20 bytes).');
+      }
+      const normalized = serial.replace(/^0+/, '') || '0';
+      if (normalized === '0') throw new Error('Serial number must be greater than zero.');
+      details.serial = normalized.toLowerCase();
+    }
+  }
+  return details;
+}
+
+function createSelfSignedCert(privateKey, options = {}, appId = '') {
+  const input = typeof options === 'string' ? { commonName: options } : (options || {});
+  const details = normalizeCertificateDetails(input, appId);
   const publicKey = crypto.createPublicKey(privateKey);
   const spki = publicKey.export({ type: 'spki', format: 'der' });
-  const serial = crypto.randomBytes(16);
-  serial[0] &= 0x7f;
-  if (serial[0] === 0) serial[0] = 1;
-  const now = new Date();
-  const notBefore = new Date(now.getTime() - 24 * 3600 * 1000);
-  const notAfter = new Date(Date.UTC(now.getUTCFullYear() + 10, now.getUTCMonth(), now.getUTCDate()));
+  let serial;
+  if (details.serial) {
+    serial = derInt(BigInt('0x' + details.serial));
+  } else {
+    const bytes = crypto.randomBytes(16);
+    bytes[0] &= 0x7f;
+    if (bytes[0] === 0) bytes[0] = 1;
+    serial = derInt(bytes);
+  }
+  const notBefore = new Date(Date.now() - 24 * 3600 * 1000);
+  const notAfter = new Date(notBefore.getTime() + details.validityDays * 86400 * 1000);
   const alg = derAlgorithmSha256Rsa();
-  const name = derName(commonName);
+  const name = derName(details);
   const tbs = derSeq(
     derTlv(0xa0, derInt(2)),
-    derInt(serial),
+    serial,
     alg,
     name,
-    derSeq(derUtcTime(notBefore), derUtcTime(notAfter)),
+    derSeq(derTime(notBefore), derTime(notAfter)),
     name,
     spki
   );
   const signature = crypto.sign('sha256', tbs, privateKey);
   return derSeq(tbs, alg, derBitString(signature));
+}
+
+function certificateDetailsFromDer(certDer) {
+  try {
+    const cert = new crypto.X509Certificate(certDer);
+    const subjectFields = {};
+    for (const rawLine of cert.subject.split('\n')) {
+      const line = rawLine.trim();
+      const eq = line.indexOf('=');
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim();
+      const value = line.slice(eq + 1).trim();
+      if (key === 'CN') subjectFields.commonName = value;
+      else if (key === 'O') subjectFields.organizationName = value;
+      else if (key === 'OU') subjectFields.organizationalUnit = value;
+      else if (key === 'L') subjectFields.localityName = value;
+      else if (key === 'ST') subjectFields.stateOrProvinceName = value;
+      else if (key === 'C') subjectFields.countryName = value;
+      else if (key === 'emailAddress' || key === 'E' || key === '1.2.840.113549.1.9.1') subjectFields.emailAddress = value;
+    }
+    const from = new Date(cert.validFrom);
+    const to = new Date(cert.validTo);
+    const validityDays = Number.isFinite(from.getTime()) && Number.isFinite(to.getTime())
+      ? Math.max(1, Math.round((to.getTime() - from.getTime()) / (86400 * 1000)))
+      : null;
+    return {
+      commonName: subjectFields.commonName || '',
+      organizationName: subjectFields.organizationName || '',
+      organizationalUnit: subjectFields.organizationalUnit || '',
+      localityName: subjectFields.localityName || '',
+      stateOrProvinceName: subjectFields.stateOrProvinceName || '',
+      countryName: subjectFields.countryName || '',
+      emailAddress: subjectFields.emailAddress || '',
+      keySize: cert.publicKey && cert.publicKey.asymmetricKeyDetails ? cert.publicKey.asymmetricKeyDetails.modulusLength || null : null,
+      validityDays,
+      serial: String(cert.serialNumber || '').toLowerCase(),
+      subject: cert.subject,
+      issuer: cert.issuer,
+      validFrom: cert.validFrom,
+      validTo: cert.validTo,
+    };
+  } catch {
+    return null;
+  }
 }
 
 function derToPem(der, label = 'CERTIFICATE') {
@@ -123,19 +260,26 @@ function fingerprintSha256(certDer) {
   return crypto.createHash('sha256').update(certDer).digest('hex');
 }
 
+function readCertificateDer(paths) {
+  if (fs.existsSync(paths.certDerPath)) {
+    try { return fs.readFileSync(paths.certDerPath); } catch {}
+  }
+  if (fs.existsSync(paths.certPath)) {
+    try {
+      const m = fs.readFileSync(paths.certPath, 'utf8').match(/-----BEGIN CERTIFICATE-----([\s\S]+?)-----END CERTIFICATE-----/);
+      if (m) return Buffer.from(m[1].replace(/\s+/g, ''), 'base64');
+    } catch {}
+  }
+  return null;
+}
+
 function signingKeyInfo(appId, options = {}) {
   const paths = signingKeyPaths(appId, options);
   const keyExists = fs.existsSync(paths.keyPath);
   const certExists = fs.existsSync(paths.certPath) || fs.existsSync(paths.certDerPath);
-  let fingerprint = null;
-  if (fs.existsSync(paths.certDerPath)) {
-    try { fingerprint = fingerprintSha256(fs.readFileSync(paths.certDerPath)); } catch {}
-  } else if (fs.existsSync(paths.certPath)) {
-    try {
-      const m = fs.readFileSync(paths.certPath, 'utf8').match(/-----BEGIN CERTIFICATE-----([\s\S]+?)-----END CERTIFICATE-----/);
-      if (m) fingerprint = fingerprintSha256(Buffer.from(m[1].replace(/\s+/g, ''), 'base64'));
-    } catch {}
-  }
+  const certDer = readCertificateDer(paths);
+  const fingerprint = certDer ? fingerprintSha256(certDer) : null;
+  const details = certDer ? certificateDetailsFromDer(certDer) : null;
   return {
     appId,
     keyDir: paths.keyDir,
@@ -146,16 +290,19 @@ function signingKeyInfo(appId, options = {}) {
     certExists,
     ready: keyExists && certExists,
     fingerprint,
+    details,
   };
 }
 
 function createSigningKey(appId, options = {}) {
-  const key = ensureSigningKey(appId, options);
+  const details = normalizeCertificateDetails(options.details || {}, appId);
+  const key = ensureSigningKey(appId, { ...options, details });
   return { ...signingKeyInfo(appId, options), generated: key.generated, fingerprint: fingerprintSha256(key.certDer) };
 }
 
 function ensureSigningKey(appId, options = {}) {
   const { keyDir, keyPath, certPath, certDerPath } = signingKeyPaths(appId, options);
+  const details = normalizeCertificateDetails(options.details || {}, appId);
   fs.mkdirSync(keyDir, { recursive: true });
   let privateKey, certDer, generated = false;
   if (fs.existsSync(keyPath)) {
@@ -167,15 +314,15 @@ function ensureSigningKey(appId, options = {}) {
       if (!m) throw new Error('Invalid Android certificate file: ' + certPath);
       certDer = Buffer.from(m[1].replace(/\s+/g, ''), 'base64');
     } else {
-      certDer = createSelfSignedCert(privateKey, 'TMR ' + appId);
+      certDer = createSelfSignedCert(privateKey, details, appId);
       fs.writeFileSync(certPath, derToPem(certDer));
       fs.writeFileSync(certDerPath, certDer);
       try { fs.chmodSync(certPath, 0o644); fs.chmodSync(certDerPath, 0o644); } catch {}
     }
   } else {
-    const pair = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const pair = crypto.generateKeyPairSync('rsa', { modulusLength: details.keySize });
     privateKey = pair.privateKey;
-    certDer = createSelfSignedCert(privateKey, 'TMR ' + appId);
+    certDer = createSelfSignedCert(privateKey, details, appId);
     fs.writeFileSync(keyPath, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
     fs.writeFileSync(certPath, derToPem(certDer));
     fs.writeFileSync(certDerPath, certDer);
@@ -187,6 +334,18 @@ function ensureSigningKey(appId, options = {}) {
     publicKeyDer: crypto.createPublicKey(privateKey).export({ type: 'spki', format: 'der' }),
     fingerprint: fingerprintSha256(certDer),
   };
+}
+
+function deleteSigningKey(appId, options = {}) {
+  const paths = signingKeyPaths(appId, options);
+  const removed = [];
+  for (const file of [paths.keyPath, paths.certPath, paths.certDerPath]) {
+    if (fs.existsSync(file)) {
+      fs.rmSync(file, { force: true });
+      removed.push(file);
+    }
+  }
+  return { ...signingKeyInfo(appId, options), deleted: removed.length > 0, removed };
 }
 
 function apkContentDigest(entriesBuf, centralBuf, eocdBuf) {
@@ -262,7 +421,8 @@ function verifyApkSections(apk, key) {
 }
 
 module.exports = {
-  V2_SCHEME_ID, ALG_RSA_PKCS1_SHA256,
-  createSelfSignedCert, signingKeyPaths, signingKeyInfo, createSigningKey, ensureSigningKey,
+  V2_SCHEME_ID, ALG_RSA_PKCS1_SHA256, RSA_KEY_SIZES, DEFAULT_RSA_KEY_SIZE, DEFAULT_VALIDITY_DAYS,
+  normalizeCertificateDetails, certificateDetailsFromDer, createSelfSignedCert,
+  signingKeyPaths, signingKeyInfo, createSigningKey, ensureSigningKey, deleteSigningKey,
   signApkSections, verifyApkSections, apkContentDigest, buildSigningBlock, buildV2SignerValue, derToPem,
 };

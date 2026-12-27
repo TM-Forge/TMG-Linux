@@ -58,6 +58,10 @@ test('TMG language files tmg.en/tmg.th, TMG Settings language switch and automat
     // Open TMG Settings and switch to Thai via the language dropdown.
     await page.evaluate(`handleMenuAction('app-settings')`);
     await page.waitFor(`document.querySelector('#app-settings #tmg-language-select') && document.querySelectorAll('#app-settings #tmg-language-select option').length >= 2`);
+    const settingsSection = await page.evaluate(`(()=>{const cs=getComputedStyle(document.querySelector('#app-settings .project-settings-section'));return {borderTop:cs.borderTopWidth,paddingTop:cs.paddingTop,marginTop:cs.marginTop};})()`);
+    assert.equal(settingsSection.borderTop, '0px', 'TMG Settings has no divider line above Display language');
+    assert.equal(settingsSection.paddingTop, '0px');
+    assert.equal(settingsSection.marginTop, '0px');
     const options = await page.evaluate(`Array.from(document.querySelectorAll('#app-settings #tmg-language-select option')).map(o=>o.value + ':' + o.textContent)`);
     assert.ok(options.some(o => o.startsWith('en:English')));
     assert.ok(options.some(o => o.startsWith('th:ไทย')));

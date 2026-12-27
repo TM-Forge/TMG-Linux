@@ -14,7 +14,7 @@ The piano roll is drawn with the **TME engine** (WebGPU in TMA with a WebGL fall
 | **Transport** | Play/Stop, Tempo (BPM), Loop and loop range, Metronome, Snap, playhead time |
 | **Left inspector** | Three tabs: **Instruments**, **Clips**, **Note Clip** |
 | **Track bar** | Track tabs (click to switch), `+ Track`, `− Track` |
-| **Piano Roll** | Click empty grid to add a note, drag notes to move, drag the right edge to resize, right-click to remove. Custom overlay scrollbars (vertical/horizontal) support thumb dragging, track clicks and wheel scrolling |
+| **Piano Roll** | Click empty grid to add a note, drag notes to move, drag the right edge to resize, right-click to remove. Custom overlay scrollbars (vertical/horizontal) sit flush with the roll edges/corner and support thumb dragging, track clicks and wheel scrolling |
 | **Mixer** | Track name, Volume, Pan, Reverb, Delay, Mute, Solo (collapsible) |
 | **Piano keyboard** | Full-width keyboard with fixed-width keys (~43–44px); width-dependent octaves; scroll the wheel over the keys to change octave |
 | **Status bar** | Status message and track/note/clip summary |

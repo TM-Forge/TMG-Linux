@@ -550,7 +550,19 @@ route('POST', '/api/native/android-key', async (req, res) => {
     const body = await readBody(req);
     const root = requireProject(body.project);
     const appId = resolveAndroidAppId(root, body.appId);
-    sendJson(res, 200, androidKeys.createSigningKey(appId));
+    sendJson(res, 200, androidKeys.createSigningKey(appId, { details: body.details }));
+  } catch (error) {
+    sendError(res, error.statusCode || 400, error.message);
+  }
+});
+
+route('DELETE', '/api/native/android-key', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const body = await readBody(req);
+    const root = requireProject(body.project);
+    const appId = resolveAndroidAppId(root, body.appId);
+    sendJson(res, 200, androidKeys.deleteSigningKey(appId));
   } catch (error) {
     sendError(res, error.statusCode || 400, error.message);
   }

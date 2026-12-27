@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
+const crypto = require('node:crypto');
 const { handleRequest } = require('../server/router');
 
 test('TMG Android signing key API generates key + certificate files without Java', async () => {
@@ -26,6 +27,7 @@ test('TMG Android signing key API generates key + certificate files without Java
   const origin = 'http://127.0.0.1:' + server.address().port;
   const get = (pathname) => fetch(origin + pathname);
   const post = (pathname, body) => fetch(origin + pathname, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const del = (pathname, body) => fetch(origin + pathname, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   try {
     let response = await get('/api/native/android-key?project=' + encodeURIComponent(project));
     assert.equal(response.status, 403, 'requires an open project');
@@ -84,6 +86,95 @@ test('TMG Android signing key API generates key + certificate files without Java
     // GET with an explicit App ID reports that key as ready.
     response = await get('/api/native/android-key?project=' + encodeURIComponent(project) + '&appId=com.example.second');
     assert.equal((await response.json()).ready, true);
+
+    // All certificate details are configurable: subject fields, key size,
+    // validity and serial number are validated and stored in the certificate.
+    const customAppId = 'com.example.custom';
+    for (const [details, pattern] of [
+      [{ countryName: 'THA' }, /Country code/],
+      [{ keySize: 1024 }, /RSA key size/],
+      [{ validityDays: 0 }, /Validity/],
+      [{ commonName: 'bad\nname' }, /control characters/],
+      [{ serial: 'zz' }, /Serial number/],
+      [{ emailAddress: 'not-an-email' }, /Email/],
+      [{ serial: '0' }, /greater than zero/],
+    ]) {
+      response = await post('/api/native/android-key', { project, appId: customAppId, details });
+      assert.equal(response.status, 400, 'rejects invalid signing details: ' + JSON.stringify(details));
+      assert.match((await response.json()).error, pattern);
+    }
+    const customDetails = {
+      commonName: 'My Signing Key',
+      organizationName: 'Time And Time Studio',
+      organizationalUnit: 'Games',
+      localityName: 'Bangkok',
+      stateOrProvinceName: 'Bangkok',
+      countryName: 'th',
+      emailAddress: 'dev@example.com',
+      keySize: 3072,
+      validityDays: 1234,
+      serial: '0A1B2C3D4E5F',
+    };
+    response = await post('/api/native/android-key', { project, appId: customAppId, details: customDetails });
+    assert.equal(response.status, 200);
+    const custom = await response.json();
+    assert.equal(custom.generated, true);
+    assert.equal(custom.ready, true);
+    assert.equal(custom.details.commonName, 'My Signing Key');
+    assert.equal(custom.details.organizationName, 'Time And Time Studio');
+    assert.equal(custom.details.organizationalUnit, 'Games');
+    assert.equal(custom.details.localityName, 'Bangkok');
+    assert.equal(custom.details.stateOrProvinceName, 'Bangkok');
+    assert.equal(custom.details.countryName, 'TH');
+    assert.equal(custom.details.emailAddress, 'dev@example.com');
+    assert.equal(custom.details.keySize, 3072);
+    assert.equal(custom.details.validityDays, 1234);
+    assert.equal(custom.details.serial, '0a1b2c3d4e5f');
+    const customCert = new crypto.X509Certificate(fs.readFileSync(custom.certDerPath));
+    assert.match(customCert.subject, /CN=My Signing Key/);
+    assert.match(customCert.subject, /O=Time And Time Studio/);
+    assert.match(customCert.subject, /OU=Games/);
+    assert.match(customCert.subject, /L=Bangkok/);
+    assert.match(customCert.subject, /ST=Bangkok/);
+    assert.match(customCert.subject, /C=TH/);
+    assert.match(customCert.subject, /emailAddress=dev@example\.com/);
+    assert.equal(customCert.publicKey.asymmetricKeyDetails.modulusLength, 3072);
+    assert.equal(customCert.serialNumber.toLowerCase(), '0a1b2c3d4e5f');
+    assert.ok(customCert.verify(customCert.publicKey), 'custom certificate is valid and self-signed');
+    const customValidDays = Math.round((new Date(customCert.validTo) - new Date(customCert.validFrom)) / 86400000);
+    assert.equal(customValidDays, 1234);
+
+    // Delete removes key/certificate/DER and allows recreating with new details.
+    response = await get('/api/native/android-key?project=' + encodeURIComponent(project) + '&appId=' + customAppId);
+    assert.equal((await response.json()).details.commonName, 'My Signing Key');
+    response = await del('/api/native/android-key', { project, appId: customAppId });
+    assert.equal(response.status, 200);
+    const deleted = await response.json();
+    assert.equal(deleted.deleted, true);
+    assert.equal(deleted.ready, false);
+    assert.equal(deleted.keyExists, false);
+    assert.equal(deleted.certExists, false);
+    assert.equal(deleted.fingerprint, null);
+    assert.equal(deleted.details, null);
+    assert.equal(deleted.removed.length, 3);
+    for (const file of [custom.keyPath, custom.certPath, custom.certDerPath]) assert.equal(fs.existsSync(file), false, 'deleted ' + file);
+    response = await del('/api/native/android-key', { project, appId: customAppId });
+    assert.equal((await response.json()).deleted, false, 'deleting a missing key is a safe no-op');
+    response = await post('/api/native/android-key', {
+      project,
+      appId: customAppId,
+      details: { commonName: 'Recreated Key', keySize: 2048, validityDays: 30, countryName: 'US' },
+    });
+    assert.equal(response.status, 200);
+    const recreated = await response.json();
+    assert.equal(recreated.generated, true);
+    assert.equal(recreated.ready, true);
+    assert.notEqual(recreated.fingerprint, custom.fingerprint);
+    assert.equal(recreated.details.commonName, 'Recreated Key');
+    assert.equal(recreated.details.keySize, 2048);
+    assert.equal(recreated.details.validityDays, 30);
+    assert.equal(recreated.details.countryName, 'US');
+    assert.equal(recreated.details.organizationName, '', 'fields omitted on recreate are not inherited from the old certificate');
   } finally {
     await new Promise(resolve => server.close(resolve));
     fs.rmSync(base, { recursive: true, force: true });

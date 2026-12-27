@@ -117,22 +117,35 @@ Android requires API 26+ and a Vulkan-capable device.
 
 ## Android signing
 
-Open **Project Settings → Android signing key (APK)** to check or create the
-signing key before exporting:
+Open **Project Settings → Android signing key (APK)** to configure, check,
+delete or recreate the signing key before exporting:
 
-- **Create / verify signing key** generates a 2048-bit RSA key and a
-  self-signed X.509 certificate (valid for 10 years) for the project's App ID
-  under `~/.tmg-studio/keys/` (override the folder with
-  `TMR_ANDROID_KEY_DIR`). The modal shows the key folder, all three key paths
-  and the certificate SHA-256 fingerprint.
+- **Configurable certificate/key details:** Common Name (CN), Organization (O),
+  Organizational Unit (OU), Locality/City (L), State/Province (ST), Country
+  code (C, 2 letters), Email, RSA key size (2048 / 3072 / 4096 bits), validity
+  in days (1–36500, default 3650) and optional 1–20 byte hex Serial (random
+  when empty). Leave Common Name empty to use `TMR <App ID>`. All values are
+  validated and written into the generated self-signed X.509 certificate; the
+  dialog displays the resulting subject, key size, validity, serial, dates and
+  SHA-256 fingerprint.
+- **Create / verify signing key** generates the key + certificate when missing
+  for the project's App ID under `~/.tmg-studio/keys/` (override the folder
+  with `TMR_ANDROID_KEY_DIR`) and reuses the existing key otherwise (delete it
+  first to regenerate with different details).
+- **Delete signing key** asks for a second confirming click, then removes the
+  private key, PEM certificate and DER certificate so **Create** can generate
+  a fresh key with the current form values.
 - Files: `<appId>.key.pem` (PKCS#8 private key, mode 0600),
   `<appId>.cert.pem` (X.509 PEM) and `<appId>.cert.der` (DER certificate).
-- Running it again reuses the existing key and reports the same fingerprint.
   To import an existing key, place those files there before exporting.
 - **Back up this folder**: losing the key prevents updating an installed app.
-- The same check/create operations are available as
-  `GET /api/native/android-key?project=…` and
-  `POST /api/native/android-key` (`{ "project": "…", "appId": "…" }`).
+- API: `GET /api/native/android-key?project=…[&appId=…]`,
+  `POST /api/native/android-key` with
+  `{ "project": "…", "appId": "…", "details": { "commonName": "…",
+  "organizationName": "…", "organizationalUnit": "…", "localityName": "…",
+  "stateOrProvinceName": "…", "countryName": "TH", "emailAddress": "…",
+  "keySize": 3072, "validityDays": 3650, "serial": "0A1B…" } }`, and
+  `DELETE /api/native/android-key` with `{ "project": "…", "appId": "…" }`.
 - APKs are aligned (16 KB for `.so`) and signed with APK Signature Scheme v2
   purely with Node.js `node:crypto` and a small DER writer.
 

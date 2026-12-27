@@ -346,8 +346,8 @@ function updateRollScrollbars() {
   const scrollableY = contentH > viewH + 1 && viewH > 0;
   sy.classList.toggle('active', scrollableY);
   sx.classList.toggle('active', scrollableX);
-  sy.style.bottom = scrollableX ? '11px' : '2px';
-  sx.style.right = scrollableY ? '11px' : '2px';
+  sy.style.bottom = scrollableX ? '9px' : '0px';
+  sx.style.right = scrollableY ? '9px' : '0px';
   if (corner) corner.hidden = !(scrollableX && scrollableY);
   if (scrollableY) {
     const trackH = Math.max(1, sy.clientHeight);
