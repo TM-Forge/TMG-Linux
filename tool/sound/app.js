@@ -81,6 +81,7 @@ const state = {
     ctx: null, master: null, worklet: null, ready: false,
     playbackSource: null, playbackStartCtx: 0, playTimer: null, metronomeTimer: null, nextClickBeat: 0, nextClickTime: 0,
     clipSource: null,
+    notePreviewSource: null,
     recording: { active: false, pending: false, chunks: [], countInTimer: null, previewTimer: null, pollTimer: null, inflight: null },
   },
   playing: false,
@@ -226,6 +227,7 @@ function panicAll() {
   for (const midi of [...state.activeKeys.keys()]) liveNoteOff(midi);
   if (state.audio.worklet) state.audio.worklet.port.postMessage({ type: 'allOff' });
   stopClipPreview();
+  stopNoteClipPreview();
   $('liveMeter').style.width = '0%';
 }
 
@@ -335,6 +337,8 @@ function paintPianoRollTme() {
   state.tmeFrames++;
   const canvas = $('game');
   if (!canvas || typeof window.rect !== 'function') return;
+  const clipMap = new Map(state.song.clips.map(c => [c.id, c]));
+  let waveformBars = 0;
   const size = rollLogicalSize();
   const W = size.width;
   const H = size.height;
@@ -389,11 +393,32 @@ function paintPianoRollTme() {
       const h = ROW_H - 2;
       const active = track === curTrack;
       rect(x, y, w, h, color, active ? 1 : 0.68);
-      if (n.clipId && w > 52) {
-        const bx = x + w - 17;
-        for (let k = 0; k < 3; k++) {
-          const bh = Math.max(3, h - 6 - (k === 1 ? 0 : 3));
-          rect(bx + k * 4, y + 3 + (k === 1 ? 0 : 1.5), 2, bh, '#ffffff', 0.85);
+      if (n.clipId) {
+        const clip = clipMap.get(n.clipId);
+        const peaksInfo = clip ? getClipPeaks(clip.id) : null;
+        if (clip && peaksInfo && w >= 16) {
+          const eff = noteClipEffective(n, clip);
+          if (eff.remaining > 0.001) {
+            const step = 3;
+            const bars = Math.max(1, Math.floor((w - 4) / step));
+            const maxH = h - 4;
+            for (let j = 0; j < bars; j++) {
+              const t = ((j + 0.5) / bars) * eff.remaining;
+              let amp = clipPeakAt(peaksInfo, eff.rawStartSec + t, eff.remaining / bars);
+              if (eff.fadeIn > 0 && t < eff.fadeIn) amp *= t / eff.fadeIn;
+              if (eff.fadeOut > 0 && t > eff.remaining - eff.fadeOut) amp *= Math.max(0, (eff.remaining - t) / eff.fadeOut);
+              const bh = Math.max(1, Math.min(maxH, Math.round(amp * maxH)));
+              rect(x + 2 + j * step, y + (h - bh) / 2, 1, bh, '#000000', active ? 0.34 : 0.24);
+              waveformBars++;
+            }
+          }
+        } else if (w > 52) {
+          // Fallback indicator when raw audio is unavailable (e.g. file missing).
+          const bx = x + w - 17;
+          for (let k = 0; k < 3; k++) {
+            const bh = Math.max(3, h - 6 - (k === 1 ? 0 : 3));
+            rect(bx + k * 4, y + 3 + (k === 1 ? 0 : 1.5), 2, bh, '#ffffff', 0.85);
+          }
         }
       }
       if (active && state.selectedNoteId === n.id) {
@@ -425,6 +450,7 @@ function paintPianoRollTme() {
     }
   }
   state.tmeRectCount = rectCount;
+  state.tmeWaveformBars = waveformBars;
   updateRollLabels();
 }
 
@@ -464,6 +490,7 @@ function onRollDown(event) {
   canvas.focus?.({ preventScroll: true });
   if (note) {
     state.selectedNoteId = note.id;
+    renderNoteClipEditor();
     const rightEdge = LABEL_W + (note.start + note.duration) * state.zoom;
     const mode = Math.abs(x - rightEdge) <= 6 ? 'resize' : 'move';
     pushUndo();
@@ -475,6 +502,7 @@ function onRollDown(event) {
     const start = Math.max(0, snapBeat(beat));
     const snap = Number($('snapSelect').value) || 0.5;
     const n = addNote(midi, start, Math.max(0.5, snap * 2));
+    renderNoteClipEditor();
     state.drag = { mode: 'move', note: n, startBeat: n.start, duration: n.duration, offsetBeat: 0, startX: x, startY: y };
     setStatus('Inserted note at beat ' + start);
   }
@@ -504,6 +532,7 @@ function onRollUp(event) {
   } catch {}
   markDirty();
   renderRollOnly();
+  renderNoteClipEditor();
 }
 
 function deleteNoteAtPoint(x, y) {
@@ -575,7 +604,6 @@ function renderTrackTabs() {
     };
     box.appendChild(tab);
   }
-  $('activeTrackLabel').textContent = 'Playing: ' + activeTrack().name;
 }
 
 function renderMixer() {
@@ -711,14 +739,14 @@ function renderSynthControls() {
 function renderPresetSelect() {
   const sel = $('presetSelect');
   sel.replaceChildren();
-  const gm = document.createElement('optgroup'); gm.label = 'Main General MIDI instruments';
+  const gm = document.createElement('optgroup'); gm.label = 'Western instruments (เครื่องดนตรีสากล)';
   for (const inst of Engines.GM_INSTRUMENTS) {
     const opt = document.createElement('option');
     opt.value = inst.id; opt.textContent = inst.name;
     gm.appendChild(opt);
   }
   sel.appendChild(gm);
-  const cn = document.createElement('optgroup'); cn.label = 'Chinese instruments';
+  const cn = document.createElement('optgroup'); cn.label = 'Chinese instruments (เครื่องดนตรีจีน)';
   for (const inst of Engines.CHINESE_INSTRUMENTS) {
     const opt = document.createElement('option'); opt.value = inst.id; opt.textContent = inst.name;
     cn.appendChild(opt);
@@ -744,6 +772,237 @@ function renderPresetSelect() {
 // ------------------------------ Clip UI -----------------------------------
 function escapeSvgText(value) {
   return String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[ch]));
+}
+
+function getClipPeaks(clipId) {
+  const raw = state.clipSamples.get(clipId);
+  if (!raw || !raw.samples || !raw.samples.length) return null;
+  if (raw._wavePeaks) return raw._wavePeaks;
+  const frames = Math.floor(raw.samples.length / raw.channels);
+  if (frames <= 0) return null;
+  const count = Math.min(512, Math.max(1, frames));
+  const peaks = new Float32Array(count);
+  const step = frames / count;
+  let maxPeak = 1e-6;
+  for (let b = 0; b < count; b++) {
+    const start = Math.floor(b * step);
+    const end = Math.max(start + 1, Math.min(frames, Math.floor((b + 1) * step)));
+    let peak = 0;
+    for (let i = start; i < end; i++) {
+      for (let ch = 0; ch < raw.channels; ch++) {
+        const v = Math.abs(raw.samples[i * raw.channels + ch] || 0);
+        if (v > peak) peak = v;
+      }
+    }
+    peaks[b] = peak;
+    if (peak > maxPeak) maxPeak = peak;
+  }
+  for (let b = 0; b < count; b++) peaks[b] = Math.min(1, peaks[b] / maxPeak);
+  const info = { peaks, durationSec: frames / raw.sampleRate };
+  raw._wavePeaks = info;
+  return info;
+}
+
+function clipPeakAt(info, centerSec, windowSec) {
+  if (!info || !info.peaks.length || !(info.durationSec > 0)) return 0;
+  const n = info.peaks.length;
+  const a = Math.max(0, Math.min(n - 1, Math.floor((centerSec - windowSec / 2) / info.durationSec * n)));
+  const b = Math.max(a, Math.min(n - 1, Math.floor((centerSec + windowSec / 2) / info.durationSec * n)));
+  let peak = 0;
+  for (let i = a; i <= b; i++) if (info.peaks[i] > peak) peak = info.peaks[i];
+  return peak;
+}
+
+function noteClipEffective(note, clip) {
+  const raw = state.clipSamples.get(clip.id);
+  const rawDuration = raw && raw.samples && raw.sampleRate
+    ? Math.floor(raw.samples.length / raw.channels) / raw.sampleRate
+    : (clip.offsetSec + clip.durationSec);
+  const baseDur = Math.max(0, Math.min(clip.durationSec, rawDuration - clip.offsetSec));
+  const trimStart = Math.max(0, Math.min(note.clipTrimStart || 0, baseDur));
+  const trimEnd = Math.max(0, Math.min(note.clipTrimEnd || 0, Math.max(0, baseDur - trimStart)));
+  const remaining = Math.max(0, baseDur - trimStart - trimEnd);
+  const fadeIn = Math.max(0, Math.min(note.clipFadeIn || 0, remaining));
+  const fadeOut = Math.max(0, Math.min(note.clipFadeOut || 0, remaining));
+  const rawStartSec = clip.offsetSec + trimStart;
+  return { rawDuration, baseDur, trimStart, trimEnd, remaining, fadeIn, fadeOut, rawStartSec, rawEndSec: rawStartSec + remaining };
+}
+
+function findNoteById(noteId) {
+  if (!noteId) return null;
+  for (const track of state.song.tracks) {
+    const note = track.notes.find(n => n.id === noteId);
+    if (note) return { track, note };
+  }
+  return null;
+}
+
+function selectedNoteWithClip() {
+  const found = findNoteById(state.selectedNoteId);
+  if (!found) return null;
+  const clip = found.note.clipId ? state.song.clips.find(c => c.id === found.note.clipId) : null;
+  return { ...found, clip };
+}
+
+function drawNoteClipWaveform(note, clip) {
+  const svg = $('noteClipWaveform');
+  if (!svg) return;
+  const W = 320, H = 96;
+  const parts = [`<rect x="0" y="0" width="${W}" height="${H}" fill="#111"/>`];
+  const addText = (text, x, y, size, fill) => {
+    parts.push(`<text x="${x}" y="${y}" font-family="JetBrains Mono, monospace" font-size="${size}" fill="${fill}">${escapeSvgText(text)}</text>`);
+  };
+  if (!note || !clip) {
+    addText('No note clip', 8, H / 2 + 4, 11, '#666');
+    svg.innerHTML = parts.join('');
+    return;
+  }
+  const eff = noteClipEffective(note, clip);
+  const raw = state.clipSamples.get(clip.id);
+  if (!raw || !raw.samples.length) {
+    addText('Raw clip file not loaded', 8, H / 2 + 4, 11, '#666');
+    svg.innerHTML = parts.join('');
+    return;
+  }
+  const frames = Math.floor(raw.samples.length / raw.channels);
+  const startFrame = Math.max(0, Math.min(frames, Math.floor(eff.rawStartSec * raw.sampleRate)));
+  const endFrame = Math.max(startFrame, Math.min(frames, Math.floor(eff.rawEndSec * raw.sampleRate)));
+  const span = Math.max(1, endFrame - startFrame);
+  const segments = [];
+  for (let x = 0; x < W; x++) {
+    const s0 = startFrame + Math.floor(x / W * span);
+    const s1 = Math.max(s0 + 1, startFrame + Math.floor((x + 1) / W * span));
+    let min = 1, max = -1;
+    for (let i = s0; i < Math.min(frames, s1); i++) {
+      let v = 0;
+      for (let ch = 0; ch < raw.channels; ch++) v += raw.samples[i * raw.channels + ch] || 0;
+      v /= raw.channels;
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    if (min > max) { min = 0; max = 0; }
+    const t = ((x + 0.5) / W) * eff.remaining;
+    let env = 1;
+    if (eff.fadeIn > 0 && t < eff.fadeIn) env *= t / eff.fadeIn;
+    if (eff.fadeOut > 0 && t > eff.remaining - eff.fadeOut) env *= Math.max(0, (eff.remaining - t) / eff.fadeOut);
+    const y0 = (1 - max * env) * (H - 22) / 2 + 11;
+    const y1 = (1 - min * env) * (H - 22) / 2 + 11;
+    segments.push(`M${(x + 0.5).toFixed(1)} ${y0.toFixed(2)}L${(x + 0.5).toFixed(1)} ${Math.max(y0 + 1, y1).toFixed(2)}`);
+  }
+  if (segments.length) parts.push(`<path d="${segments.join('')}" stroke="#7bd88f" stroke-width="1" fill="none"/>`);
+  // Fade envelope guides.
+  if (eff.fadeIn > 0 && eff.remaining > 0) {
+    const fx = Math.min(W / 2, (eff.fadeIn / eff.remaining) * W);
+    parts.push(`<path d="M0 ${(H - 11).toFixed(1)} L${fx.toFixed(1)} 11" stroke="#ff8c00" stroke-width="1" stroke-dasharray="3 2" fill="none" opacity="0.8"/>`);
+  }
+  if (eff.fadeOut > 0 && eff.remaining > 0) {
+    const fx = Math.min(W / 2, (eff.fadeOut / eff.remaining) * W);
+    parts.push(`<path d="M${(W - fx).toFixed(1)} 11 L${W} ${(H - 11).toFixed(1)}" stroke="#ff8c00" stroke-width="1" stroke-dasharray="3 2" fill="none" opacity="0.8"/>`);
+  }
+  parts.push(`<rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" fill="none" stroke="#ff8c00" stroke-width="1"/>`);
+  addText(`${clip.name} · ${eff.remaining.toFixed(2)}s / ${eff.baseDur.toFixed(2)}s`, 6, 12, 10, '#d4d4d4');
+  addText(`${eff.fadeIn.toFixed(2)}s`, 6, H - 5, 9, '#ffb03b');
+  addText(`${eff.fadeOut.toFixed(2)}s`, W - 40, H - 5, 9, '#ffb03b');
+  svg.innerHTML = parts.join('');
+}
+
+function renderNoteClipEditor() {
+  const empty = $('noteClipEmpty');
+  const editor = $('noteClipEditor');
+  if (!empty || !editor) return;
+  const found = selectedNoteWithClip();
+  if (!found || !found.clip) {
+    empty.hidden = false;
+    editor.hidden = true;
+    empty.textContent = found
+      ? 'This note has no attached clip. Drag a clip chip from Clips onto a note to attach recorded or uploaded audio.'
+      : 'Select a note with attached audio, or drag a clip chip from Clips onto a note in the piano roll.';
+    return;
+  }
+  const { note, clip } = found;
+  const eff = noteClipEffective(note, clip);
+  const duration = Math.max(0.01, eff.baseDur);
+  empty.hidden = true;
+  editor.hidden = false;
+  const ts = $('noteTrimStart'), te = $('noteTrimEnd'), fi = $('noteFadeIn'), fo = $('noteFadeOut');
+  ts.max = Math.max(0, duration - 0.01).toFixed(2);
+  te.max = Math.max(0, duration - 0.01).toFixed(2);
+  fi.max = Math.max(0, eff.remaining).toFixed(2);
+  fo.max = Math.max(0, eff.remaining).toFixed(2);
+  ts.value = eff.trimStart; te.value = eff.trimEnd;
+  fi.value = eff.fadeIn; fo.value = eff.fadeOut;
+  $('noteTrimStartValue').textContent = eff.trimStart.toFixed(2) + 's';
+  $('noteTrimEndValue').textContent = eff.trimEnd.toFixed(2) + 's';
+  $('noteFadeInValue').textContent = eff.fadeIn.toFixed(2) + 's';
+  $('noteFadeOutValue').textContent = eff.fadeOut.toFixed(2) + 's';
+  $('noteClipLength').textContent = eff.remaining.toFixed(2) + ' s';
+  $('noteClipInfo').textContent = `${clip.name} — note ${midiLabel(note.pitch)} · base ${duration.toFixed(2)}s · audible ${eff.remaining.toFixed(2)}s`;
+  drawNoteClipWaveform(note, clip);
+}
+
+function updateNoteClipField(kind, rawValue) {
+  const found = selectedNoteWithClip();
+  if (!found || !found.clip) return;
+  const { note, clip } = found;
+  const eff = noteClipEffective(note, clip);
+  const duration = Math.max(0.01, eff.baseDur);
+  const value = Math.max(0, Number(rawValue) || 0);
+  let trimStart = eff.trimStart, trimEnd = eff.trimEnd;
+  let fadeIn = eff.fadeIn, fadeOut = eff.fadeOut;
+  if (kind === 'trimStart') trimStart = Math.min(value, Math.max(0, duration - 0.01 - trimEnd));
+  else if (kind === 'trimEnd') trimEnd = Math.min(value, Math.max(0, duration - 0.01 - trimStart));
+  const remaining = Math.max(0, duration - trimStart - trimEnd);
+  if (kind === 'fadeIn') fadeIn = Math.min(value, remaining);
+  else if (kind === 'fadeOut') fadeOut = Math.min(value, remaining);
+  fadeIn = Math.min(fadeIn, remaining);
+  fadeOut = Math.min(fadeOut, remaining);
+  note.clipTrimStart = trimStart;
+  note.clipTrimEnd = trimEnd;
+  note.clipFadeIn = fadeIn;
+  note.clipFadeOut = fadeOut;
+  markDirty();
+  renderNoteClipEditor();
+  drawPianoRoll();
+}
+
+function stopNoteClipPreview() {
+  if (state.audio.notePreviewSource) {
+    try { state.audio.notePreviewSource.stop(); } catch {}
+    state.audio.notePreviewSource = null;
+  }
+}
+
+async function previewNoteClip() {
+  const found = selectedNoteWithClip();
+  if (!found || !found.clip) { setStatus('No note clip to preview'); return; }
+  const { track, note, clip } = found;
+  const ctx = await ensureAudio();
+  stopNoteClipPreview();
+  stopClipPreview();
+  const temp = {
+    format: 'tmsong', version: state.song.version || 1,
+    name: state.song.name, tempo: state.song.tempo,
+    timeSignature: state.song.timeSignature,
+    loop: { enabled: false, startBeat: 0, endBeat: 4 },
+    metronome: false, output: { mono: false }, customPresets: {},
+    tracks: [{
+      ...track, volume: 1, pan: 0, mute: false, solo: false, reverb: 0, delay: 0,
+      notes: [{ ...note, start: 0 }],
+    }],
+    clips: [clip],
+  };
+  const rendered = Core.renderSong(temp, { preparedClips: prepareClips(), VoiceDenoiser });
+  if (!rendered.samples.length) { setStatus('Note clip is empty'); return; }
+  const buffer = ctx.createBuffer(2, rendered.frames, 48000);
+  const L = buffer.getChannelData(0), R = buffer.getChannelData(1);
+  for (let i = 0; i < rendered.frames; i++) { L[i] = rendered.samples[i * 2]; R[i] = rendered.samples[i * 2 + 1]; }
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  src.connect(state.audio.master);
+  state.audio.notePreviewSource = src;
+  src.onended = () => { if (state.audio.notePreviewSource === src) state.audio.notePreviewSource = null; };
+  src.start();
+  setStatus('Previewing note clip ' + clip.name);
 }
 
 function drawClipWaveform() {
@@ -900,11 +1159,17 @@ function attachClipToNote(noteId, clipId, trackId) {
     if (!note) continue;
     pushUndo();
     note.clipId = clip.id;
+    const defaultFade = Math.min(0.05, Math.max(0, clip.durationSec / 4));
+    note.clipTrimStart = 0;
+    note.clipTrimEnd = 0;
+    note.clipFadeIn = defaultFade;
+    note.clipFadeOut = defaultFade;
     state.selectedNoteId = note.id;
     state.activeTrackId = track.id;
     markDirty();
     renderAll();
-    setStatus(`Attached "${clip.name}" to ${midiLabel(note.pitch)} note`);
+    showInspectorTab('noteClip');
+    setStatus(`Attached "${clip.name}" to ${midiLabel(note.pitch)} note — adjust trim and fades in Note Clip`);
     return true;
   }
   return false;
@@ -949,12 +1214,17 @@ function dropClipAtPoint(clipId, clientX, clientY) {
     duration: Math.max(snap * 2, clipBeats),
     velocity: 0.85,
     clipId: clip.id,
+    clipTrimStart: 0,
+    clipTrimEnd: 0,
+    clipFadeIn: Math.min(0.05, Math.max(0, clip.durationSec / 4)),
+    clipFadeOut: Math.min(0.05, Math.max(0, clip.durationSec / 4)),
   };
   targetTrack.notes.push(created);
   state.selectedNoteId = created.id;
   state.activeTrackId = targetTrack.id;
   markDirty();
   renderAll();
+  showInspectorTab('noteClip');
   setStatus(`Added "${clip.name}" as note ${midiLabel(midi)} at beat ${start}`);
   return true;
 }
@@ -1084,6 +1354,7 @@ function trimRawClip() {
   if (!trimmed.length) { setStatus('Nothing to trim'); return; }
   pushUndo();
   raw.samples = trimmed;
+  raw._wavePeaks = null;
   clip.offsetSec = 0;
   clip.durationSec = Math.max(0.01, trimmed.length / raw.channels / raw.sampleRate);
   uploadRawClip(clip, rawClipWav(clip)).catch(err => setStatus('Raw save warning: ' + err.message));
@@ -1098,6 +1369,7 @@ function normalizeRawClip() {
   if (!clip || !raw) return;
   pushUndo();
   raw.samples = Core.normalizeClip(raw.samples, 0.95);
+  raw._wavePeaks = null;
   uploadRawClip(clip, rawClipWav(clip)).catch(err => setStatus('Raw save warning: ' + err.message));
   markDirty();
   renderClipSelect();
@@ -1109,6 +1381,7 @@ function reverseRawClip() {
   if (!clip || !raw) return;
   pushUndo();
   raw.samples = Core.reverseClip(raw.samples, raw.channels);
+  raw._wavePeaks = null;
   uploadRawClip(clip, rawClipWav(clip)).catch(err => setStatus('Raw save warning: ' + err.message));
   markDirty();
   renderClipSelect();
@@ -1120,11 +1393,19 @@ function deleteSelectedClip() {
   pushUndo();
   state.song.clips = state.song.clips.filter(c => c.id !== clip.id);
   for (const track of state.song.tracks) {
-    for (const note of track.notes) if (note.clipId === clip.id) delete note.clipId;
+    for (const note of track.notes) {
+      if (note.clipId !== clip.id) continue;
+      delete note.clipId;
+      delete note.clipTrimStart;
+      delete note.clipTrimEnd;
+      delete note.clipFadeIn;
+      delete note.clipFadeOut;
+    }
   }
   state.selectedClipId = state.song.clips[0]?.id || null;
   markDirty();
   renderClipSelect();
+  renderNoteClipEditor();
   drawPianoRoll();
   setStatus('Clip deleted');
 }
@@ -1163,6 +1444,7 @@ async function previewClip() {
   if (!processed) { setStatus('No clip to preview'); return; }
   const ctx = await ensureAudio();
   stopClipPreview();
+  stopNoteClipPreview();
   const frames = Math.floor(processed.samples.length / processed.channels);
   const buffer = ctx.createBuffer(2, frames, 48000);
   const L = buffer.getChannelData(0), R = buffer.getChannelData(1);
@@ -1406,6 +1688,7 @@ async function playSong() {
   const ctx = await ensureAudio();
   stopPlayback(false);
   stopClipPreview();
+  stopNoteClipPreview();
   const preparedClips = prepareClips();
   const rendered = Core.renderSong(state.song, { preparedClips, VoiceDenoiser });
   if (!rendered.samples.length) { setStatus('Nothing to play'); return; }
@@ -1643,7 +1926,6 @@ function renderPianoKeys() {
   const whiteW = 100 / whites.length;
   const whiteIndex = new Map(whites.map((s, i) => [s, i]));
   lastKeyWidth = box.clientWidth;
-  $('octaveLabel').textContent = midiLabel(baseMidi) + '–' + midiLabel(baseMidi + semitones - 1);
   const addKey = (s, black) => {
     const midi = baseMidi + s;
     const el = document.createElement('div');
@@ -1870,11 +2152,13 @@ function showInspectorTab(tab) {
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', active ? 'true' : 'false');
   });
-  const showClips = tab === 'clips';
   const instrument = $('paneInstrument');
   const clips = $('paneClips');
-  if (instrument) instrument.hidden = showClips;
-  if (clips) clips.hidden = !showClips;
+  const noteClip = $('paneNoteClip');
+  if (instrument) instrument.hidden = tab !== 'instrument';
+  if (clips) clips.hidden = tab !== 'clips';
+  if (noteClip) noteClip.hidden = tab !== 'noteClip';
+  if (tab === 'noteClip') renderNoteClipEditor();
 }
 
 function syncDenoiseWarning() {
@@ -1896,6 +2180,7 @@ function renderAll() {
   renderSynthControls();
   renderMixer();
   renderClipSelect();
+  renderNoteClipEditor();
   renderPianoKeys();
   drawPianoRoll();
   saveStateLabel();
@@ -1999,7 +2284,7 @@ document.querySelectorAll('.inspector-tab').forEach(btn => {
 });
 
 $('playBtn').onclick = () => playSong().catch(err => setStatus('Playback failed: ' + err.message));
-$('stopBtn').onclick = () => { stopPlayback(false); stopClipPreview(); panicAll(); };
+$('stopBtn').onclick = () => { stopPlayback(false); stopClipPreview(); stopNoteClipPreview(); panicAll(); };
 $('tempoInput').onchange = () => { pushUndo(); state.song.tempo = Math.max(20, Math.min(300, Number($('tempoInput').value) || 120)); markDirty(); renderAll(); };
 $('loopToggle').onchange = () => { state.song.loop.enabled = $('loopToggle').checked; markDirty(); drawPianoRoll(); };
 $('loopStart').onchange = () => { state.song.loop.startBeat = Math.max(0, Number($('loopStart').value) || 0); if (state.song.loop.endBeat <= state.song.loop.startBeat) state.song.loop.endBeat = state.song.loop.startBeat + 1; markDirty(); renderAll(); };
@@ -2102,6 +2387,29 @@ for (const id of ['clipStartBeat', 'clipOffset', 'clipDuration', 'clipGain', 'cl
     syncClipRangeValues();
   };
 }
+
+for (const [id, kind] of [
+  ['noteTrimStart', 'trimStart'], ['noteTrimEnd', 'trimEnd'],
+  ['noteFadeIn', 'fadeIn'], ['noteFadeOut', 'fadeOut'],
+]) {
+  const el = $(id);
+  if (el) el.addEventListener('input', () => updateNoteClipField(kind, el.value));
+}
+$('noteClipPreviewBtn').onclick = () => previewNoteClip().catch(err => setStatus('Preview failed: ' + err.message));
+$('noteClipDetachBtn').onclick = () => {
+  const found = findNoteById(state.selectedNoteId);
+  if (!found || !found.note.clipId) return;
+  pushUndo();
+  const clip = state.song.clips.find(c => c.id === found.note.clipId);
+  delete found.note.clipId;
+  delete found.note.clipTrimStart;
+  delete found.note.clipTrimEnd;
+  delete found.note.clipFadeIn;
+  delete found.note.clipFadeOut;
+  markDirty();
+  renderAll();
+  setStatus('Detached clip' + (clip ? ' "' + clip.name + '"' : '') + ' — note plays the synth again');
+};
 
 let keyResizeTimer = 0;
 let lastKeyWidth = 0;
@@ -2251,7 +2559,7 @@ async function setupTmeEngine() {
     new ResizeObserver(() => drawPianoRoll()).observe($('roll-wrap'));
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) drawPianoRoll(); });
-  setStatus(`Sound Tool ready — presets: ${Engines.GM_INSTRUMENTS.length} main General MIDI + ${Engines.CHINESE_INSTRUMENTS.length} Chinese instruments; engines: Karplus-Strong, bowed waveguide, wind waveguide, modal, FM, additive, subtractive, drums`);
+  setStatus(`Sound Tool ready — presets: ${Engines.GM_INSTRUMENTS.length} Western + ${Engines.CHINESE_INSTRUMENTS.length} Chinese instruments; engines: Karplus-Strong, bowed waveguide, wind waveguide, modal, FM, additive, subtractive, drums`);
 })();
 
 // Expose a small API for tests and automation.
@@ -2262,6 +2570,7 @@ window.TmgSoundApp = {
   selectedClip, processedClipSamples, renderAll, drawPianoRoll, saveSong, loadSongText,
   liveNoteOn, liveNoteOff, panicAll, startRecording, stopRecording, applyClipControls, refreshMicSources,
   showInspectorTab, deleteNoteAtPoint, attachClipToNote, dropClipAtPoint, selectClipById,
+  renderNoteClipEditor, updateNoteClipField, previewNoteClip, selectedNoteWithClip, noteClipEffective,
   rollMetrics: () => { const range = rollRange(); return { labelW: LABEL_W, rowH: ROW_H, zoom: state.zoom, low: range.low, high: range.high }; },
   getSong: () => state.song, setActiveTrack: (id) => { state.activeTrackId = id; renderAll(); },
 };

@@ -153,8 +153,11 @@ test('GM 1-120 and 11 Chinese instruments cover all eight engines', () => {
   assert.equal(Engines.presetForProgram(120).name, '120. Reverse Cymbal');
   assert.equal(Engines.CHINESE_INSTRUMENTS.length, 11);
   assert.equal(Engines.GM_NAMES.length, 120);
-  assert.equal(Engines.GM_INSTRUMENTS[0].name, '1. Acoustic Grand Piano');
-  assert.equal(Engines.GM_INSTRUMENTS.find(i=>i.id==='gm-119').name, '119. Synth Drum');
+  assert.equal(Engines.GM_INSTRUMENTS[0].name, '1. Acoustic Grand Piano (เปียโนอะคูสติกแกรนด์)');
+  assert.equal(Engines.GM_INSTRUMENTS.find(i=>i.id==='gm-119').name, '119. Synth Drum (ซินธ์กลอง)');
+  for (const inst of Engines.GM_INSTRUMENTS) {
+    assert.match(inst.name, /\([^)]*[\u0E00-\u0E7F][^)]*\)$/, inst.id + ' has Thai + English name: ' + inst.name);
+  }
   assert.equal(Engines.GM_INSTRUMENTS.find(i=>i.id==='gm-119').engine, 'drum');
   assert.ok(!Engines.GM_INSTRUMENTS.some(i=>i.id==='gm-120'), 'main list is curated');
   const engines = new Set([...Engines.GM_INSTRUMENTS, ...Engines.CHINESE_INSTRUMENTS].map(i => i.engine));
@@ -283,6 +286,39 @@ test('notes play attached recorded/uploaded clips and keep clipId in .tmsong', (
   const serialized = Core.serializeSong(song);
   assert.equal(serialized.tracks[0].notes[0].clipId, 'clip-1');
   assert.equal(Core.normalizeSong(serialized).tracks[0].notes[0].clipId, 'clip-1');
+});
+
+test('note clip trim front/back and fade in/out shape playback and persist', () => {
+  const makeSong = (note) => {
+    const song = Core.defaultSong();
+    song.loop.endBeat = 1;
+    song.tracks = [song.tracks[0]];
+    song.tracks[0].presetId = 'gm-1';
+    song.tracks[0].volume = 1; song.tracks[0].pan = 0; song.tracks[0].reverb = 0; song.tracks[0].delay = 0;
+    song.tracks[0].notes = [Object.assign({ id: 'n1', pitch: 60, start: 0, duration: 0.5, velocity: 1, clipId: 'clip-1' }, note)];
+    song.clips = [{ id: 'clip-1', name: 'Voice', startBeat: 8, offsetSec: 0, durationSec: 0.4, gain: 1, fadeIn: 0, fadeOut: 0, pan: 0, denoise: false, sampleRate: 48000, channels: 1 }];
+    return song;
+  };
+  const clipSamples = new Map([['clip-1', makeSine(0.4, 330, 48000, 0.5)]]);
+  const trimmed = Core.renderSong(makeSong({ clipTrimStart: 0.1, clipTrimEnd: 0.1, clipFadeIn: 0.05, clipFadeOut: 0.05 }), { preparedClips: clipSamples });
+  const monoRms = (rendered, sec0, sec1) => {
+    const a = Math.floor(sec0 * 48000), b = Math.min(rendered.frames, Math.floor(sec1 * 48000));
+    let sum = 0;
+    for (let i = a; i < b; i++) { const v = rendered.samples[i * 2]; sum += v * v; }
+    return Math.sqrt(sum / Math.max(1, b - a));
+  };
+  assert.ok(monoRms(trimmed, 0.0, 0.012) < monoRms(trimmed, 0.10, 0.15) * 0.35, 'fade in ramps up softly');
+  assert.ok(monoRms(trimmed, 0.19, 0.20) < monoRms(trimmed, 0.10, 0.15) * 0.35, 'fade out ramps down softly');
+  const afterEnd = monoRms(trimmed, 0.26, 0.35);
+  assert.ok(afterEnd < 1e-4, 'trimmed note ends after remaining length: ' + afterEnd);
+  const full = Core.renderSong(makeSong({ clipTrimStart: 0, clipTrimEnd: 0, clipFadeIn: 0, clipFadeOut: 0 }), { preparedClips: clipSamples });
+  assert.ok(monoRms(full, 0.30, 0.35) > 0.05, 'untrimmed clip still plays late section');
+  const json = JSON.stringify(Core.serializeSong(makeSong({ clipTrimStart: 0.1, clipTrimEnd: 0.05, clipFadeIn: 0.03, clipFadeOut: 0.04 })));
+  const back = Core.normalizeSong(JSON.parse(json)).tracks[0].notes[0];
+  assert.equal(back.clipTrimStart, 0.1);
+  assert.equal(back.clipTrimEnd, 0.05);
+  assert.equal(back.clipFadeIn, 0.03);
+  assert.equal(back.clipFadeOut, 0.04);
 });
 
 test('song render is deterministic, mixes tracks/clips, respects mute/solo and never clips', () => {

@@ -59,6 +59,12 @@ workflow ของ GitHub Actions จะติดตั้ง Node.js ดึง 
 | `TMG_PORT` | `8652` | พอร์ต HTTP ของเซิร์ฟเวอร์ TMG |
 | `TMG_HOME` | `~/.tmg-studio` | ตำแหน่งเก็บข้อมูล TMG |
 
+## เอกสารเพิ่มเติม
+
+- [Sound Tool](docs/SOUND_TOOL.md) — คู่มือการใช้งาน โครงหน้าจอ การแนบเสียงกับโน้ต trim/fade และสถาปัตยกรรม
+- [แผนระบบ Hit-Test และ Collision](docs/plans/INPUT_AND_COLLISION_PLAN.md) — แผน API ตรวจตำแหน่งเมาส์/นิ้วและเช็คการชนแบบคืนค่า true/false
+- [Native Export](docs/NATIVE_EXPORT.md)
+
 ## repo ที่เกี่ยวข้อง
 
 - [TMA-Linux](https://github.com/TM-Forge/TMA-Linux)

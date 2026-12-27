@@ -40,24 +40,24 @@
     <div id="workspace">
       <aside id="inspector" aria-label="Sound Tool inspector">
         <div class="inspector-tabs" role="tablist">
-          <button type="button" class="inspector-tab active" role="tab" aria-selected="true" data-tab="instrument">Instrument</button>
-          <button type="button" class="inspector-tab" role="tab" aria-selected="false" data-tab="clips">Clips &amp; Recording</button>
+          <button type="button" class="inspector-tab active" role="tab" aria-selected="true" data-tab="instrument">Instruments</button>
+          <button type="button" class="inspector-tab" role="tab" aria-selected="false" data-tab="clips">Clips</button>
+          <button type="button" class="inspector-tab" role="tab" aria-selected="false" data-tab="noteClip">Note Clip</button>
         </div>
         <div class="inspector-pane" id="paneInstrument" role="tabpanel">
           <section class="panel">
-            <h2>Instrument / Preset</h2>
+            <h2>Instrument</h2>
             <label for="presetSelect">Preset</label>
             <select id="presetSelect" aria-label="Instrument preset"></select>
+            <div id="instrumentInfo" class="instrument-info"></div>
             <div class="row">
               <input id="customPresetName" type="text" placeholder="Custom preset name" spellcheck="false" aria-label="Custom preset name">
               <button id="savePresetBtn" type="button">Save Preset</button>
             </div>
-            <div id="instrumentInfo" class="instrument-info"></div>
-            <div id="synthControls" class="controls"></div>
           </section>
 
           <section class="panel">
-            <h2>Synth / Instrument Live</h2>
+            <h2>Live Audition</h2>
             <div class="row">
               <button id="auditionBtn" type="button">Audition C4</button>
               <button id="panicBtn" type="button" title="Stop all live synth notes">Stop Notes</button>
@@ -65,11 +65,16 @@
             <div class="meter"><div id="liveMeter" class="meter-fill"></div></div>
             <div class="hint">Piano keys below play through the AudioWorklet synth. Computer keys: A W S E D F T G Y H U J K O L P. Scroll the piano keys to change octave.</div>
           </section>
+
+          <section class="panel">
+            <h2>Sound Parameters</h2>
+            <div id="synthControls" class="controls"></div>
+          </section>
         </div>
 
         <div class="inspector-pane" id="paneClips" role="tabpanel" hidden>
           <section class="panel" id="clipPanel">
-            <h2>Audio Clips &amp; Recording</h2>
+            <h2>Record &amp; Import</h2>
             <div class="row wrap">
               <button id="importWavBtn" type="button">Import WAV</button>
               <button id="recordBtn" type="button">● Record</button>
@@ -89,10 +94,19 @@
             <div id="recordState" class="hint">Microphone idle (native 48 kHz mono capture). Raw audio is always kept.</div>
             <label class="check"><input id="denoiseToggle" type="checkbox"> Noise reduction (voice only — off by default)</label>
             <div id="denoiseWarning" class="warning" hidden>The denoiser is tuned for speech and silences non-speech sounds; do not use it on musical instruments or effects. Latency is compensated by 2,048 samples (≈43 ms) on playback/export.</div>
+          </section>
+
+          <section class="panel">
+            <h2>Clip Library</h2>
             <label for="clipSelect">Selected clip</label>
             <select id="clipSelect" aria-label="Selected clip"></select>
             <div id="clipLibrary" class="clip-library" aria-label="Audio clips — drag onto a note"></div>
-            <div class="hint">Drag a clip chip onto a note (or an empty grid cell) to play that recorded/uploaded sound from the note.</div>
+            <div class="hint">Drag a clip chip onto a note (or an empty grid cell) to play that recorded/uploaded sound from the note. Drop onto a note opens the Note Clip tab for trim and fades.</div>
+            <svg id="clipWaveform" viewBox="0 0 320 84" preserveAspectRatio="none" role="img" aria-label="Clip waveform"></svg>
+          </section>
+
+          <section class="panel">
+            <h2>Clip Settings</h2>
             <div class="clip-controls">
               <label>Start beat <input id="clipStartBeat" type="number" min="0" step="0.25" value="0"></label>
               <label>Offset sec <input id="clipOffset" type="number" min="0" step="0.01" value="0"></label>
@@ -114,25 +128,56 @@
               <button id="exportClipBtn" type="button">Export Clip WAV</button>
               <button id="clipDeleteBtn" type="button">Delete clip</button>
             </div>
-            <svg id="clipWaveform" viewBox="0 0 320 84" preserveAspectRatio="none" role="img" aria-label="Clip waveform"></svg>
+          </section>
+        </div>
+
+        <div class="inspector-pane" id="paneNoteClip" role="tabpanel" hidden>
+          <section class="panel">
+            <h2>Note Clip</h2>
+            <div id="noteClipEmpty" class="empty-state hint">Select a note with attached audio, or drag a clip chip from <b>Clips</b> onto a note in the piano roll.</div>
+            <div id="noteClipEditor" hidden>
+              <div id="noteClipInfo" class="instrument-info"></div>
+              <svg id="noteClipWaveform" viewBox="0 0 320 96" preserveAspectRatio="none" role="img" aria-label="Note clip waveform"></svg>
+              <div class="note-clip-controls">
+                <label class="range-field">Trim start <input id="noteTrimStart" type="range" min="0" max="1" step="0.01" value="0"><output id="noteTrimStartValue">0.00s</output></label>
+                <label class="range-field">Trim end <input id="noteTrimEnd" type="range" min="0" max="1" step="0.01" value="0"><output id="noteTrimEndValue">0.00s</output></label>
+                <label class="range-field">Fade in <input id="noteFadeIn" type="range" min="0" max="1" step="0.01" value="0.05"><output id="noteFadeInValue">0.05s</output></label>
+                <label class="range-field">Fade out <input id="noteFadeOut" type="range" min="0" max="1" step="0.01" value="0.05"><output id="noteFadeOutValue">0.05s</output></label>
+              </div>
+              <div class="note-clip-summary">
+                <span>Audible length <b id="noteClipLength" class="mono">0.00 s</b></span>
+                <span class="hint">Trim cuts audio from the start or end of the clip. Fade in/out softly ramp the sound edges.</span>
+              </div>
+              <div class="row wrap">
+                <button id="noteClipPreviewBtn" type="button">▶ Preview</button>
+                <button id="noteClipDetachBtn" type="button">Detach clip</button>
+              </div>
+            </div>
           </section>
         </div>
       </aside>
 
       <main id="center">
         <div id="transport">
-          <button id="playBtn" type="button">▶ Play</button>
-          <button id="stopBtn" type="button">■ Stop</button>
-          <label class="inline"><span class="transport-label">Tempo</span><input id="tempoInput" type="number" min="20" max="300" step="1" value="120" aria-label="Tempo BPM"><span class="transport-unit">BPM</span></label>
-          <label class="inline check"><input id="loopToggle" type="checkbox"><span>Loop</span></label>
-          <label class="inline" title="Loop start beat"><span class="long-label">Loop start</span><span class="short-label">Start</span><input id="loopStart" type="number" min="0" step="0.25" value="0" aria-label="Loop start beat"></label>
-          <label class="inline" title="Loop end beat"><span class="long-label">Loop end</span><span class="short-label">End</span><input id="loopEnd" type="number" min="1" step="0.25" value="16" aria-label="Loop end beat"></label>
-          <label class="inline check"><input id="metronomeToggle" type="checkbox" checked><span>Metronome</span></label>
-          <label class="inline"><span class="transport-label">Snap</span><select id="snapSelect" aria-label="Snap"><option value="0.25">1/16</option><option value="0.5" selected>1/8</option><option value="1">1/4</option><option value="2">1/2</option><option value="4">1 bar</option></select></label>
+          <div class="transport-group">
+            <button id="playBtn" type="button">▶ Play</button>
+            <button id="stopBtn" type="button">■ Stop</button>
+          </div>
+          <div class="transport-group">
+            <label class="inline"><span class="transport-label">Tempo</span><input id="tempoInput" type="number" min="20" max="300" step="1" value="120" aria-label="Tempo BPM"><span class="transport-unit">BPM</span></label>
+            <label class="inline check"><input id="loopToggle" type="checkbox"><span>Loop</span></label>
+            <label class="inline" title="Loop start beat"><span class="long-label">Loop start</span><span class="short-label">Start</span><input id="loopStart" type="number" min="0" step="0.25" value="0" aria-label="Loop start beat"></label>
+            <label class="inline" title="Loop end beat"><span class="long-label">Loop end</span><span class="short-label">End</span><input id="loopEnd" type="number" min="1" step="0.25" value="16" aria-label="Loop end beat"></label>
+          </div>
+          <div class="transport-group">
+            <label class="inline check"><input id="metronomeToggle" type="checkbox" checked><span>Metronome</span></label>
+            <label class="inline"><span class="transport-label">Snap</span><select id="snapSelect" aria-label="Snap"><option value="0.25">1/16</option><option value="0.5" selected>1/8</option><option value="1">1/4</option><option value="2">1/2</option><option value="4">1 bar</option></select></label>
+          </div>
           <span id="timeDisplay" class="mono">0.00 s</span>
         </div>
 
         <div id="track-bar">
+          <span class="bar-label">Tracks</span>
           <div id="trackTabs"></div>
           <button id="addTrackBtn" type="button">+ Track</button>
           <button id="removeTrackBtn" type="button">− Track</button>
@@ -141,7 +186,7 @@
         <div id="roll-wrap">
           <canvas id="game" width="960" height="671" tabindex="0" aria-label="Piano roll"></canvas>
         </div>
-        <div id="roll-hint" class="hint">Click empty grid to add a note · drag notes to move · drag right edge to resize · click a note and press Delete or right-click to remove.</div>
+        <div id="roll-hint" class="hint">Click empty grid to add a note · drag notes to move · drag right edge to resize · right-click to remove · drop a clip chip onto a note to attach recorded audio.</div>
 
         <section id="mixer-section">
           <button id="mixerToggle" type="button" class="section-toggle" aria-expanded="true">Mixer<span class="section-caret">▾</span></button>
@@ -151,10 +196,6 @@
     </div>
 
     <footer id="keyboard-bar">
-      <div id="keyboard-controls">
-        <span id="octaveLabel" class="mono">C3–C5</span>
-        <span id="activeTrackLabel" class="hint"></span>
-      </div>
       <div id="pianoKeys" title="Scroll to change octave" aria-label="Piano keyboard — scroll to change octave"></div>
     </footer>
 

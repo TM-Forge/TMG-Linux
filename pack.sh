@@ -9,7 +9,7 @@
 #
 # Bundle layout (flat — the app binary sits next to run-tmg.sh):
 #   run-tmg.sh  tma  content_shell.pak  ...   (shared TMA runtime, no packaged page)
-#   server/  public/  tool/  TME/  TSL/  APP_VERSION  api.json  tsl-api.json
+#   server/  public/  tool/  TME/  TSL/  docs/  APP_VERSION  api.json  tsl-api.json
 #   TMG.desktop  favicon.svg
 #
 # Requirements on the target machine: node, curl, a Wayland session,
@@ -78,6 +78,7 @@ python3 "$ROOT/tools/bake_font.py" || die "font atlas baking failed (see tools/r
 cp -a "$ROOT/server"        "$OUT/server"
 cp -a "$ROOT/public"        "$OUT/public"
 cp -a "$ROOT/tool"          "$OUT/tool"
+cp -a "$ROOT/docs"          "$OUT/docs"
 if [[ -d "$ROOT/runtimes" ]]; then cp -a "$ROOT/runtimes" "$OUT/runtimes"; fi
 if [[ -f "$ROOT/RUNTIME_VERSION" ]]; then cp "$ROOT/RUNTIME_VERSION" "$OUT/RUNTIME_VERSION"; fi
 cp -a "$ROOT/TME"           "$OUT/TME"

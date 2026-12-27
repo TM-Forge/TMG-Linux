@@ -570,6 +570,47 @@
     'Tinkle Bell', 'Agogo', 'Steel Drums', 'Woodblock', 'Taiko Drum', 'Melodic Tom', 'Synth Drum', 'Reverse Cymbal',
   ];
 
+  // Curated Western instruments are shown with Thai + English names in the
+  // same style as the Chinese instruments (English (ไทย)). Programs outside
+  // this map keep their legacy English GM name so old .tmsong files still
+  // display sensibly.
+  const GM_DISPLAY_NAMES = {
+    1: ['Acoustic Grand Piano', 'เปียโนอะคูสติกแกรนด์'],
+    5: ['Electric Piano 1', 'เปียโนไฟฟ้า 1'],
+    7: ['Harpsichord', 'ฮาร์ปซิคอร์ด'],
+    12: ['Vibraphone', 'ไวบราโฟน'],
+    17: ['Drawbar Organ', 'ออร์แกนดรอว์บาร์'],
+    25: ['Acoustic Guitar - Nylon', 'กีตาร์อะคูสติกสายไนลอน'],
+    26: ['Acoustic Guitar - Steel', 'กีตาร์อะคูสติกสายเหล็ก'],
+    33: ['Acoustic Bass', 'เบสอะคูสติก'],
+    34: ['Electric Bass - Finger', 'เบสไฟฟ้าแบบเล่นนิ้ว'],
+    41: ['Violin', 'ไวโอลิน'],
+    42: ['Viola', 'วิโอลา'],
+    43: ['Cello', 'เชลโล'],
+    44: ['Contrabass', 'ดับเบิลเบส'],
+    46: ['Orchestral Harp', 'ฮาร์ปออร์เคสตรา'],
+    47: ['Timpani', 'ทิมปานี'],
+    49: ['String Ensemble 1', 'วงเครื่องสาย 1'],
+    53: ['Choir Aahs', 'คอรัสเสียงอา'],
+    57: ['Trumpet', 'ทรัมเป็ต'],
+    58: ['Trombone', 'ทรอมโบน'],
+    61: ['French Horn', 'ฮอร์นฝรั่งเศส'],
+    62: ['Brass Section', 'กลุ่มเครื่องทองเหลือง'],
+    66: ['Tenor Sax', 'แซกโซโฟนเทเนอร์'],
+    69: ['Oboe', 'โอโบ'],
+    72: ['Clarinet', 'คลาริเนต'],
+    74: ['Flute', 'ฟลูต'],
+    76: ['Pan Flute', 'แพนฟลูต'],
+    81: ['Lead 1 - Square', 'ลีด 1 คลื่นสี่เหลี่ยม'],
+    82: ['Lead 2 - Sawtooth', 'ลีด 2 คลื่นฟันเลื่อย'],
+    89: ['Pad 1 - New Age', 'แพด 1 นิวเอจ'],
+    91: ['Pad 3 - Polysynth', 'แพด 3 โพลีซินธ์'],
+    93: ['Pad 5 - Bowed', 'แพด 5 คันชัก'],
+    101: ['FX 3 - Crystal', 'เอฟเฟกต์ 3 คริสตัล'],
+    109: ['Kalimba', 'คาลิมบา'],
+    119: ['Synth Drum', 'ซินธ์กลอง'],
+  };
+
   // Loudness calibration measured at C4 (60), velocity 0.8, 48 kHz, 1 s.
   // Targets per engine family keep quiet presets audible and stop reed/brass
   // patches from clipping the master bus without changing their timbre.
@@ -661,10 +702,12 @@
     }
     const normalized = Object.assign({}, ENGINE_DEFAULTS[engine], params);
     if (GAIN_TRIM['gm-' + index]) normalized.gain = num(normalized.gain, 1) * GAIN_TRIM['gm-' + index];
+    const localized = GM_DISPLAY_NAMES[index];
+    const displayName = localized ? `${localized[0]} (${localized[1]})` : name;
     return {
       id: 'gm-' + index,
       program: index,
-      name: index + '. ' + name,
+      name: index + '. ' + displayName,
       engine,
       params: normalized,
     };
@@ -716,7 +759,7 @@
   }
 
   return {
-    SAMPLE_RATE, TAU, TUNING_REFERENCE, GM_NAMES, MAIN_GM_PROGRAMS, GM_INSTRUMENTS, CHINESE_INSTRUMENTS, ENGINE_DEFAULTS, DRUM_MAP,
+    SAMPLE_RATE, TAU, TUNING_REFERENCE, GM_NAMES, GM_DISPLAY_NAMES, MAIN_GM_PROGRAMS, GM_INSTRUMENTS, CHINESE_INSTRUMENTS, ENGINE_DEFAULTS, DRUM_MAP,
     midiToFreq, presetForProgram, createVoice, normalizeParams,
   };
 });

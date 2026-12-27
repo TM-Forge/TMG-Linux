@@ -299,7 +299,15 @@
           duration: Math.max(0.01, finite(n.duration, 0.5)),
           velocity: clamp(finite(n.velocity, 0.8), 0.05, 1),
         };
-        if (typeof n.clipId === 'string' && n.clipId) note.clipId = n.clipId;
+        if (typeof n.clipId === 'string' && n.clipId) {
+          note.clipId = n.clipId;
+          // Per-note trim (seconds cut from start/end of the clip's effective
+          // segment) and note-level fade in/out, non-destructive on the clip.
+          note.clipTrimStart = Math.max(0, finite(n.clipTrimStart, 0));
+          note.clipTrimEnd = Math.max(0, finite(n.clipTrimEnd, 0));
+          note.clipFadeIn = Math.max(0, finite(n.clipFadeIn, 0));
+          note.clipFadeOut = Math.max(0, finite(n.clipFadeOut, 0));
+        }
         return note;
       });
       return nt;
@@ -440,7 +448,12 @@
         if (n.clipId) {
           attachedClipIds.add(n.clipId);
           const c = clipById.get(n.clipId);
-          if (c) maxBeat = Math.max(maxBeat, n.start + c.durationSec / beatSec);
+          if (c) {
+            const ts = Math.max(0, finite(n.clipTrimStart, 0));
+            const te = Math.max(0, finite(n.clipTrimEnd, 0));
+            const eff = Math.max(0, c.durationSec - ts - te);
+            maxBeat = Math.max(maxBeat, n.start + eff / beatSec);
+          }
         }
       }
     }
@@ -455,12 +468,38 @@
     const readyClips = options.preparedClips || new Map();
     const VoiceDenoiserClass = options.VoiceDenoiser || null;
     const clipStereoCache = new Map();
-    function noteClipStereo(clipId) {
+    const noteStereoCache = new Map();
+    function baseClipStereo(clipId) {
       if (!clipId) return null;
       if (clipStereoCache.has(clipId)) return clipStereoCache.get(clipId);
       const c = clipById.get(clipId);
       const stereo = c ? buildClipStereo(c, readyClips, VoiceDenoiserClass) : null;
       clipStereoCache.set(clipId, stereo);
+      return stereo;
+    }
+    function noteClipStereo(note) {
+      if (!note || !note.clipId) return null;
+      const base = baseClipStereo(note.clipId);
+      if (!base) return null;
+      const baseFrames = Math.floor(base.length / 2);
+      const baseDur = baseFrames / RECORD_RATE;
+      const trimStart = clamp(finite(note.clipTrimStart, 0), 0, baseDur);
+      const trimEnd = clamp(finite(note.clipTrimEnd, 0), 0, Math.max(0, baseDur - trimStart));
+      const remaining = Math.max(0, baseDur - trimStart - trimEnd);
+      const fadeIn = clamp(finite(note.clipFadeIn, 0), 0, remaining);
+      const fadeOut = clamp(finite(note.clipFadeOut, 0), 0, remaining);
+      const key = [note.clipId, trimStart, trimEnd, fadeIn, fadeOut].join('|');
+      if (noteStereoCache.has(key)) return noteStereoCache.get(key);
+      const startFrame = Math.floor(trimStart * RECORD_RATE);
+      const endFrame = Math.min(baseFrames, baseFrames - Math.ceil(trimEnd * RECORD_RATE));
+      let stereo;
+      if (endFrame <= startFrame) {
+        stereo = new Float32Array(0);
+      } else {
+        stereo = base.slice(startFrame * 2, endFrame * 2);
+        if (fadeIn > 0 || fadeOut > 0) stereo = fadeClip(stereo, 2, RECORD_RATE, fadeIn, fadeOut);
+      }
+      noteStereoCache.set(key, stereo);
       return stereo;
     }
 
@@ -487,7 +526,7 @@
       const trackBuf = new Float32Array(totalFrames * 2);
       const synthNotes = [];
       for (const note of track.notes) {
-        const stereo = noteClipStereo(note.clipId);
+        const stereo = noteClipStereo(note);
         if (stereo) {
           // Recorded / imported sample attached to a note: play the clip as a
           // one-shot layer on this track, scaled by the note velocity.
