@@ -42,6 +42,15 @@
           <label class="project-settings-check"><input id="native-disable-icon" type="checkbox"> ${tr('projectSettings.disableIcon', 'Disable automatic project-root icon.png')}</label>
           <div class="project-settings-hint">${tr('projectSettings.hint', 'Studio Name sets the install folder for exported games: Linux <code>~/&lt;Studio Name&gt;/&lt;name&gt;</code> and Windows <code>%USERPROFILE%\\&lt;Studio Name&gt;\\&lt;name&gt;</code>. Android icons are converted to mipmap sizes 48/72/96/144/192 px, Windows to 16/32/48/256 px, and Linux to Wayland ARGB sizes 16–256 px. Enter a project-relative PNG path to override the root icon.')}</div>
         </section>
+        <section class="project-settings-section" id="android-signing-section">
+          <h3>${tr('projectSettings.androidSigning', 'Android signing key (APK)')}</h3>
+          <div class="project-settings-hint">${tr('projectSettings.androidSigningHint', 'Create the RSA 2048 key and self-signed certificate used to sign APK exports (APK Signature Scheme v2). Uses Node.js crypto only — no Java, keytool or apksigner is required, so no Java runtime is bundled. Back up the key folder: losing it prevents updating installed apps.')}</div>
+          <div class="android-signing-actions">
+            <button type="button" class="modal-btn" id="android-create-key">${tr('projectSettings.androidCreateKey', 'Create / verify signing key')}</button>
+          </div>
+          <div id="android-key-paths" class="android-key-paths" hidden></div>
+          <div id="android-key-result" class="project-settings-hint" role="status"></div>
+        </section>
         <div class="project-settings-status" role="status">${tr('projectSettings.loading', 'Loading…')}</div>
       </div>
       <footer class="modal-footer"><button class="modal-btn" data-action="cancel">${tr('projectSettings.cancel', 'Cancel')}</button><button class="modal-btn primary" data-action="save" disabled>${tr('projectSettings.save', 'Save Settings')}</button></footer>
@@ -50,6 +59,9 @@
     const $ = (selector) => overlay.querySelector(selector);
     const input = $('#build-excludes');
     const status = $('.project-settings-status'), save = $('[data-action="save"]');
+    const androidBtn = $('#android-create-key');
+    const androidPaths = $('#android-key-paths');
+    const androidResult = $('#android-key-result');
     const fields = {
       studioName: $('#native-studio-name'),
       title: $('#native-title'),
@@ -66,6 +78,64 @@
     $('.project-settings-path').textContent = project || 'No project open';
     function close() { overlay.remove(); before?.focus(); }
     function show(message, error = false) { status.textContent = message; status.classList.toggle('error', error); }
+    function showAndroidResult(message, error = false) {
+      androidResult.textContent = message || '';
+      androidResult.classList.toggle('error', !!error);
+    }
+    function showAndroidKey(data) {
+      if (!data) { androidPaths.hidden = true; androidPaths.textContent = ''; return; }
+      const lines = [
+        ['App ID', data.appId],
+        ['Key folder', data.keyDir],
+        ['Private key', data.keyPath],
+        ['Certificate', data.certPath],
+        ['Certificate DER', data.certDerPath],
+        ['SHA-256', data.fingerprint || '—'],
+      ];
+      androidPaths.replaceChildren();
+      for (const [label, value] of lines) {
+        const row = document.createElement('div');
+        const key = document.createElement('span');
+        key.className = 'key-label';
+        key.textContent = label + ': ';
+        row.append(key, document.createTextNode(String(value || '')));
+        androidPaths.appendChild(row);
+      }
+      androidPaths.hidden = false;
+      androidPaths.dataset.ready = data.ready ? '1' : '0';
+      androidPaths.dataset.fingerprint = data.fingerprint || '';
+    }
+    async function refreshAndroidKey() {
+      if (!project) { showAndroidKey(null); return; }
+      try {
+        const appId = fields.appId.value.trim();
+        const data = await request('/api/native/android-key?project=' + encodeURIComponent(project) + (appId ? '&appId=' + encodeURIComponent(appId) : ''));
+        if (!overlay.isConnected) return;
+        showAndroidKey(data);
+        showAndroidResult(data.ready
+          ? tr('projectSettings.androidKeyReady', 'Signing key exists and is ready for APK signing.')
+          : tr('projectSettings.androidKeyMissing', 'No signing key yet for this App ID. Create one before exporting an APK.'));
+      } catch (error) {
+        if (overlay.isConnected) { showAndroidKey(null); showAndroidResult(error.message, true); }
+      }
+    }
+    androidBtn.onclick = async () => {
+      if (!project) return showAndroidResult(tr('projectSettings.noProject', 'Open a project before editing project settings.'), true);
+      androidBtn.disabled = true;
+      showAndroidResult(tr('projectSettings.androidKeyCreating', 'Creating / checking signing key…'));
+      try {
+        const data = await request('/api/native/android-key', { project, appId: fields.appId.value.trim() });
+        if (!overlay.isConnected) return;
+        showAndroidKey(data);
+        showAndroidResult(data.generated
+          ? tr('projectSettings.androidKeyGenerated', 'Created a new signing key and certificate.')
+          : tr('projectSettings.androidKeyExisting', 'Signing key already exists — ready for APK signing.'));
+      } catch (error) {
+        if (overlay.isConnected) { showAndroidKey(null); showAndroidResult(error.message, true); }
+      } finally {
+        if (overlay.isConnected) androidBtn.disabled = false;
+      }
+    };
     function syncIconInput() {
       if (fields.disableIcon.checked) {
         fields.icon.value = '';
@@ -127,6 +197,7 @@
         input.value = data.config.exclude.join('\n');
         applyNative(data.config.native);
         save.disabled = false;
+        refreshAndroidKey();
         show(data.warning || 'Stored in .tmeconfig.', !!data.warning);
         input.focus();
       } catch (error) { if (overlay.isConnected) show(error.message, true); }

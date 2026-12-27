@@ -108,13 +108,55 @@ function safeKeyName(appId) {
   return String(appId || 'game').replace(/[^A-Za-z0-9._-]+/g, '_');
 }
 
-function ensureSigningKey(appId, options = {}) {
+function signingKeyPaths(appId, options = {}) {
   const keyDir = options.keyDir || process.env.TMR_ANDROID_KEY_DIR || path.join(os.homedir(), '.tmg-studio', 'keys');
-  fs.mkdirSync(keyDir, { recursive: true });
   const base = safeKeyName(appId);
-  const keyPath = path.join(keyDir, base + '.key.pem');
-  const certPath = path.join(keyDir, base + '.cert.pem');
-  const certDerPath = path.join(keyDir, base + '.cert.der');
+  return {
+    keyDir,
+    keyPath: path.join(keyDir, base + '.key.pem'),
+    certPath: path.join(keyDir, base + '.cert.pem'),
+    certDerPath: path.join(keyDir, base + '.cert.der'),
+  };
+}
+
+function fingerprintSha256(certDer) {
+  return crypto.createHash('sha256').update(certDer).digest('hex');
+}
+
+function signingKeyInfo(appId, options = {}) {
+  const paths = signingKeyPaths(appId, options);
+  const keyExists = fs.existsSync(paths.keyPath);
+  const certExists = fs.existsSync(paths.certPath) || fs.existsSync(paths.certDerPath);
+  let fingerprint = null;
+  if (fs.existsSync(paths.certDerPath)) {
+    try { fingerprint = fingerprintSha256(fs.readFileSync(paths.certDerPath)); } catch {}
+  } else if (fs.existsSync(paths.certPath)) {
+    try {
+      const m = fs.readFileSync(paths.certPath, 'utf8').match(/-----BEGIN CERTIFICATE-----([\s\S]+?)-----END CERTIFICATE-----/);
+      if (m) fingerprint = fingerprintSha256(Buffer.from(m[1].replace(/\s+/g, ''), 'base64'));
+    } catch {}
+  }
+  return {
+    appId,
+    keyDir: paths.keyDir,
+    keyPath: paths.keyPath,
+    certPath: paths.certPath,
+    certDerPath: paths.certDerPath,
+    keyExists,
+    certExists,
+    ready: keyExists && certExists,
+    fingerprint,
+  };
+}
+
+function createSigningKey(appId, options = {}) {
+  const key = ensureSigningKey(appId, options);
+  return { ...signingKeyInfo(appId, options), generated: key.generated, fingerprint: fingerprintSha256(key.certDer) };
+}
+
+function ensureSigningKey(appId, options = {}) {
+  const { keyDir, keyPath, certPath, certDerPath } = signingKeyPaths(appId, options);
+  fs.mkdirSync(keyDir, { recursive: true });
   let privateKey, certDer, generated = false;
   if (fs.existsSync(keyPath)) {
     const keyPem = fs.readFileSync(keyPath, 'utf8');
@@ -143,6 +185,7 @@ function ensureSigningKey(appId, options = {}) {
   return {
     keyDir, keyPath, certPath, certDerPath, privateKey, certDer, generated,
     publicKeyDer: crypto.createPublicKey(privateKey).export({ type: 'spki', format: 'der' }),
+    fingerprint: fingerprintSha256(certDer),
   };
 }
 
@@ -220,6 +263,6 @@ function verifyApkSections(apk, key) {
 
 module.exports = {
   V2_SCHEME_ID, ALG_RSA_PKCS1_SHA256,
-  createSelfSignedCert, ensureSigningKey, signApkSections, verifyApkSections,
-  apkContentDigest, buildSigningBlock, buildV2SignerValue, derToPem,
+  createSelfSignedCert, signingKeyPaths, signingKeyInfo, createSigningKey, ensureSigningKey,
+  signApkSections, verifyApkSections, apkContentDigest, buildSigningBlock, buildV2SignerValue, derToPem,
 };

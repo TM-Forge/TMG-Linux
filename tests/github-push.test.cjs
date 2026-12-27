@@ -34,6 +34,9 @@ test('GitHub push commits the project, pushes to the repo and never stores the k
 
     const open = await post('/api/project/open', { path: project });
     assert.ok(open.ok);
+    response = await post('/api/github/revert', { project });
+    assert.equal(response.status, 400, 'revert requires an existing git repository');
+    assert.match((await response.json()).error, /not a git repository/i);
 
     response = await post('/api/github/push', { project, url: 'https://github.com/example/repo', key: '', message: 'Init' });
     assert.equal(response.status, 400);
@@ -56,6 +59,10 @@ test('GitHub push commits the project, pushes to the repo and never stores the k
     assert.match(first.commit, /^[0-9a-f]{7}$/);
     assert.equal(first.url, repoUrl);
     assert.ok(!JSON.stringify(first).includes('local-test-key'));
+
+    response = await post('/api/github/revert', { project });
+    assert.equal(response.status, 400, 'cannot revert the very first commit');
+    assert.match((await response.json()).error, /No previous commit/i);
 
     const tree = execFileSync('git', ['--git-dir', bare, 'ls-tree', '-r', '--name-only', 'main'], { encoding: 'utf8' });
     assert.ok(tree.includes('game.tsl'));
@@ -88,6 +95,28 @@ test('GitHub push commits the project, pushes to the repo and never stores the k
     assert.equal(third.success, true);
     assert.equal(third.committed, false);
     assert.equal(third.commit, second.commit);
+
+    // Revert the latest commit: dirty trees are rejected, a clean tree gets a
+    // safe inverse commit restoring the previous files (remote stays unchanged
+    // until the next Push).
+    fs.writeFileSync(path.join(project, 'game.tsl'), 'fps(15)\n');
+    response = await post('/api/github/revert', { project });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /uncommitted changes/i);
+    fs.writeFileSync(path.join(project, 'game.tsl'), 'fps(30)\n');
+    response = await post('/api/github/revert', { project });
+    assert.equal(response.status, 200);
+    const reverted = await response.json();
+    assert.equal(reverted.success, true);
+    assert.equal(reverted.reverted, second.commit);
+    assert.match(reverted.commit, /^[0-9a-f]{7}$/);
+    assert.match(reverted.message, /Revert "Second commit"/);
+    assert.equal(fs.readFileSync(path.join(project, 'game.tsl'), 'utf8'), 'fps(60)\n');
+    const localLog = execFileSync('git', ['-C', project, 'log', '--format=%s'], { encoding: 'utf8' }).trim().split('\n');
+    assert.equal(localLog[0], 'Revert "Second commit"');
+    assert.deepEqual(localLog, ['Revert "Second commit"', 'Second commit', 'Initial commit from TMG']);
+    const remoteLogHead = execFileSync('git', ['--git-dir', bare, 'log', '-1', '--format=%s', 'main'], { encoding: 'utf8' }).trim();
+    assert.equal(remoteLogHead, 'Second commit', 'revert is local until pushed');
 
     // A failing push must never echo the access key back in its error.
     const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();

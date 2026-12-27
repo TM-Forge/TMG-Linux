@@ -14,6 +14,7 @@ test('Build Settings saves files and folders; Explorer hides TSL; right-click an
   fs.writeFileSync(path.join(project,'game.tsl'),'fps(60)');
   fs.writeFileSync(path.join(project,'.tmeconfig'),JSON.stringify({exclude:[],custom:{keep:true}}));
   const previousHome=process.env.TMG_HOME;process.env.TMG_HOME=path.join(base,'state');
+  const keyDir=path.join(base,'keys'),previousKeyDir=process.env.TMR_ANDROID_KEY_DIR;process.env.TMR_ANDROID_KEY_DIR=keyDir;
   const server=http.createServer(handleRequest);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin='http://127.0.0.1:'+server.address().port;
   let browser,page;
@@ -50,6 +51,19 @@ test('Build Settings saves files and folders; Explorer hides TSL; right-click an
     assert.equal(await page.evaluate(`document.getElementById('native-title').value`),'Native Settings Game');
     assert.equal(await page.evaluate(`document.getElementById('native-studio-name').value`),'Studio Name');
     assert.equal(await page.evaluate(`document.getElementById('native-disable-icon').checked`),true);
+    // Project Settings can create the APK signing key/certificate files (Node crypto, no Java).
+    await page.evaluate(`document.getElementById('android-create-key').click()`);
+    await page.waitFor(`document.getElementById('android-key-paths').dataset.ready==='1'`);
+    const keyInfo=await page.evaluate(`(()=>{const p=document.getElementById('android-key-paths');return {text:p.textContent,fingerprint:p.dataset.fingerprint,result:document.getElementById('android-key-result').textContent};})()`);
+    assert.match(keyInfo.text,/com\.example\.settingsgame\.key\.pem/);
+    assert.match(keyInfo.text,/com\.example\.settingsgame\.cert\.pem/);
+    assert.match(keyInfo.text,/com\.example\.settingsgame\.cert\.der/);
+    assert.match(keyInfo.fingerprint,/^[0-9a-f]{64}$/);
+    assert.match(keyInfo.result,/Created a new signing key/i);
+    for(const file of ['com.example.settingsgame.key.pem','com.example.settingsgame.cert.pem','com.example.settingsgame.cert.der'])assert.ok(fs.existsSync(path.join(keyDir,file)),'Android signing file created: '+file);
+    await page.evaluate(`document.getElementById('android-create-key').click()`);
+    await page.waitFor(`document.getElementById('android-key-result').textContent.includes('already exists')`);
+    assert.equal(await page.evaluate(`document.getElementById('android-key-paths').dataset.fingerprint`),keyInfo.fingerprint,'existing signing key is reused');
     await page.evaluate(`document.getElementById('build-excludes').value='../outside';document.querySelector('#project-settings [data-action="save"]').click()`);
     await page.waitFor(`document.querySelector('.project-settings-status.error')?.textContent.includes('project-relative')`);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(project,'.tmeconfig'),'utf8')).exclude,['art/source','tools','notes.txt']);
@@ -70,5 +84,6 @@ test('Build Settings saves files and folders; Explorer hides TSL; right-click an
   }catch(error){console.error(error);throw error;}finally{
     try { await page?.close();await browser?.close(); } finally { await new Promise(resolve=>server.close(resolve)); }
     fs.rmSync(base,{recursive:true,force:true});if(previousHome===undefined)delete process.env.TMG_HOME;else process.env.TMG_HOME=previousHome;
+    if(previousKeyDir===undefined)delete process.env.TMR_ANDROID_KEY_DIR;else process.env.TMR_ANDROID_KEY_DIR=previousKeyDir;
   }
 });

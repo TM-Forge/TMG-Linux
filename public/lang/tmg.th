@@ -148,6 +148,19 @@
     "settings.close": "ปิด",
     "settings.loadFailed": "โหลดรายการภาษาไม่สำเร็จ",
     "settings.noLanguages": "ไม่พบไฟล์ภาษา",
-    "explorer.open": "เปิด"
+    "explorer.open": "เปิด",
+    "github.revert": "ย้อนกลับ commit ล่าสุด",
+    "github.reverting": "กำลังย้อนกลับ…",
+    "github.revertingStatus": "กำลังย้อนกลับ commit ล่าสุด…",
+    "github.reverted": "ย้อนกลับ {old} เป็น commit ใหม่ {commit} แล้ว กด Push เพื่อเผยแพร่",
+    "github.revertFailed": "ย้อนกลับไม่สำเร็จ: {message}",
+    "projectSettings.androidSigning": "คีย์เซ็น APK (Android)",
+    "projectSettings.androidSigningHint": "สร้างคีย์ RSA 2048 และใบรับรอง self-signed สำหรับเซ็น APK (APK Signature Scheme v2) ใช้ Node.js crypto เท่านั้น ไม่ต้องใช้ Java, keytool หรือ apksigner และไม่มีการฝัง Java runtime โปรดสำรองโฟลเดอร์คีย์ เพราะถ้าคีย์หายจะอัปเดตแอปที่ติดตั้งไว้ไม่ได้",
+    "projectSettings.androidCreateKey": "สร้าง / ตรวจสอบคีย์เซ็น",
+    "projectSettings.androidKeyReady": "มีคีย์เซ็นพร้อมใช้สำหรับ APK แล้ว",
+    "projectSettings.androidKeyMissing": "ยังไม่มีคีย์เซ็นสำหรับ App ID นี้ สร้างก่อน export APK",
+    "projectSettings.androidKeyCreating": "กำลังสร้าง / ตรวจสอบคีย์เซ็น…",
+    "projectSettings.androidKeyGenerated": "สร้างคีย์เซ็นและใบรับรองใหม่แล้ว",
+    "projectSettings.androidKeyExisting": "มีคีย์เซ็นอยู่แล้ว — พร้อมเซ็น APK"
   }
 }

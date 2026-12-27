@@ -1913,14 +1913,32 @@ textarea:-moz-autofill:focus {
 }
 
 .github-header {
+  display: flex;
+  align-items: center;
   justify-content: flex-start;
   gap: 12px;
 }
 
 .github-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
   height: 28px;
   padding: 0 10px;
   font-size: 12px;
+  line-height: 1;
+  margin: 0;
+}
+
+.github-header .modal-title {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.2;
+}
+
+#github-revert {
+  margin-right: auto;
 }
 
 .github-field {

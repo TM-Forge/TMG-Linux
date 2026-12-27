@@ -23,6 +23,7 @@ const tmeBuild = require('./build');
 const gameRunner = require('./game-runner');
 const gameExport = require('./game-export');
 const nativeExport = require('./native/export');
+const androidKeys = require('./native/apksign');
 const githubPush = require('./github-push');
 const assetManager = require('./asset-manager');
 const { createAudioCapture } = require('./audio-capture');
@@ -518,6 +519,43 @@ route('POST', '/api/project/build-config', async (req, res) => {
   } catch (error) { sendError(res, error.statusCode || 400, error.message); }
 });
 
+function resolveAndroidAppId(root, requested) {
+  const value = typeof requested === 'string' ? requested.trim() : '';
+  if (value) {
+    if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(value)) {
+      const error = new Error('native.appId must be a valid reverse-domain package name (for example com.example.mygame)');
+      error.statusCode = 400;
+      throw error;
+    }
+    return value;
+  }
+  return nativeExport.loadNativeConfig(root).appId;
+}
+
+route('GET', '/api/native/android-key', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const query = url.parse(req.url, true).query;
+    const root = requireProject(query.project);
+    const appId = resolveAndroidAppId(root, query.appId);
+    sendJson(res, 200, androidKeys.signingKeyInfo(appId));
+  } catch (error) {
+    sendError(res, error.statusCode || 400, error.message);
+  }
+});
+
+route('POST', '/api/native/android-key', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const body = await readBody(req);
+    const root = requireProject(body.project);
+    const appId = resolveAndroidAppId(root, body.appId);
+    sendJson(res, 200, androidKeys.createSigningKey(appId));
+  } catch (error) {
+    sendError(res, error.statusCode || 400, error.message);
+  }
+});
+
 route('GET', '/api/github/info', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
@@ -535,6 +573,18 @@ route('POST', '/api/github/push', async (req, res) => {
     const body = await readBody(req);
     const root = requireProject(body.project);
     const result = await githubPush.push(root, { url: body.url, key: body.key, message: body.message });
+    sendJson(res, 200, result);
+  } catch (error) {
+    sendError(res, error.statusCode || 400, error.message);
+  }
+});
+
+route('POST', '/api/github/revert', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const body = await readBody(req);
+    const root = requireProject(body.project);
+    const result = await githubPush.revert(root);
     sendJson(res, 200, result);
   } catch (error) {
     sendError(res, error.statusCode || 400, error.message);

@@ -43,13 +43,15 @@ test('GitHub dialog pushes a project, stores no key and returns via Back', async
     assert.equal(await page.evaluate(`!!document.querySelector('#dropdown-file [data-action="github-push"]')`), true, 'File menu exposes Push to GitHub');
     await page.evaluate(`handleMenuAction('github-push')`);
     await page.waitFor(`document.getElementById('github-overlay') && document.getElementById('github-url')`);
-    const ui = await page.evaluate(`(()=>{const o=document.getElementById('github-overlay');return {title:o.querySelector('.modal-title').textContent,urlType:document.getElementById('github-url').type,keyType:document.getElementById('github-key').type,hasCommit:!!document.getElementById('github-commit'),push:document.getElementById('github-push').textContent.trim(),back:document.getElementById('github-back').textContent.trim()};})()`);
+    const ui = await page.evaluate(`(()=>{const o=document.getElementById('github-overlay'),b=document.getElementById('github-back'),h=o.querySelector('.github-header');const br=b.getBoundingClientRect(),hr=h.getBoundingClientRect();return {title:o.querySelector('.modal-title').textContent,urlType:document.getElementById('github-url').type,keyType:document.getElementById('github-key').type,hasCommit:!!document.getElementById('github-commit'),push:document.getElementById('github-push').textContent.trim(),back:document.getElementById('github-back').textContent.trim(),hasRevert:!!document.getElementById('github-revert'),backCenter:br.top+br.height/2,headerCenter:hr.top+hr.height/2};})()`);
     assert.match(ui.title, /GitHub/);
     assert.equal(ui.urlType, 'text');
     assert.equal(ui.keyType, 'password');
     assert.equal(ui.hasCommit, true);
     assert.equal(ui.push, 'Push');
     assert.match(ui.back, /Back/i, 'dialog has a Back button');
+    assert.equal(ui.hasRevert, true, 'dialog has a Revert Last Commit button');
+    assert.ok(Math.abs(ui.backCenter - ui.headerCenter) <= 1, 'Back button is vertically centered in the header: ' + JSON.stringify(ui));
     await page.evaluate(`document.getElementById('github-back').click()`);
     await page.waitFor(`!document.getElementById('github-overlay')`);
 
@@ -78,6 +80,20 @@ test('GitHub dialog pushes a project, stores no key and returns via Back', async
     assert.equal(await page.evaluate(`document.getElementById('github-url').value`), repoUrl);
     assert.equal(await page.evaluate(`document.getElementById('github-commit').value`), 'Browser push from TMG');
     assert.equal(await page.evaluate(`document.getElementById('github-key').value`), '');
+
+    // Second commit, then Revert Last Commit restores the file and creates an
+    // inverse commit locally (publishable with the next Push).
+    fs.writeFileSync(path.join(project, 'game.tsl'), 'fps(30)\n');
+    await page.evaluate(`document.getElementById('github-commit').value='Second browser commit'`);
+    await page.evaluate(`document.getElementById('github-push').click()`);
+    await page.waitFor(`document.getElementById('github-push').textContent.trim()==='Push' && !document.getElementById('github-push').disabled && document.querySelector('.github-status').classList.contains('success') && document.querySelector('.github-status').textContent.startsWith('Pushed to')`);
+    const log2 = execFileSync('git', ['--git-dir', bare, 'log', '--format=%s', 'main'], { encoding: 'utf8' }).trim().split('\n');
+    assert.deepEqual(log2, ['Second browser commit', 'Browser push from TMG']);
+    await page.evaluate(`document.getElementById('github-revert').click()`);
+    await page.waitFor(`document.querySelector('.github-status.success')?.textContent.includes('Reverted')`);
+    assert.equal(fs.readFileSync(path.join(project, 'game.tsl'), 'utf8'), 'fps(60)\n', 'revert restores the previous file content');
+    const localAfterRevert = execFileSync('git', ['-C', project, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim();
+    assert.equal(localAfterRevert, 'Revert "Second browser commit"');
     await page.evaluate(`document.getElementById('github-back').click()`);
     await page.waitFor(`!document.getElementById('github-overlay')`);
     assert.deepEqual(page.errors, []);

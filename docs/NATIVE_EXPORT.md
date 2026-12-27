@@ -117,12 +117,46 @@ Android requires API 26+ and a Vulkan-capable device.
 
 ## Android signing
 
-APK signing keys are created once per app under `~/.tmg-studio/keys/`
-(`<appId>.key.pem`, `.cert.pem`, `.cert.der`; override with
-`TMR_ANDROID_KEY_DIR`). To import an existing key, place its PKCS#8 private key
-and X.509 certificate there before exporting. **Back up this folder**: losing
-the key prevents updating an installed app. APKs are aligned (16 KB for
-`.so`) and signed with APK Signature Scheme v2 using `node:crypto`.
+Open **Project Settings → Android signing key (APK)** to check or create the
+signing key before exporting:
+
+- **Create / verify signing key** generates a 2048-bit RSA key and a
+  self-signed X.509 certificate (valid for 10 years) for the project's App ID
+  under `~/.tmg-studio/keys/` (override the folder with
+  `TMR_ANDROID_KEY_DIR`). The modal shows the key folder, all three key paths
+  and the certificate SHA-256 fingerprint.
+- Files: `<appId>.key.pem` (PKCS#8 private key, mode 0600),
+  `<appId>.cert.pem` (X.509 PEM) and `<appId>.cert.der` (DER certificate).
+- Running it again reuses the existing key and reports the same fingerprint.
+  To import an existing key, place those files there before exporting.
+- **Back up this folder**: losing the key prevents updating an installed app.
+- The same check/create operations are available as
+  `GET /api/native/android-key?project=…` and
+  `POST /api/native/android-key` (`{ "project": "…", "appId": "…" }`).
+- APKs are aligned (16 KB for `.so`) and signed with APK Signature Scheme v2
+  purely with Node.js `node:crypto` and a small DER writer.
+
+### Why no Java runtime is bundled
+
+Android's usual tooling (`keytool` + `apksigner`) needs a JVM, so the options
+were:
+
+1. **Pure Node.js `node:crypto` (chosen).** Key generation, self-signed X.509
+   certificate encoding and APK v2 signing are implemented directly in
+   `server/native/apksign.js` (with `server/native/zip.js` alignment). No Java,
+   `keytool` or `apksigner` is required on the developer or user machine, and
+   the bundle does not grow by a JRE.
+2. Bundle a trimmed JRE via `jlink` and shell out to `keytool`/`apksigner` —
+   rejected: adds roughly 40–60 MB per platform, needs a Java toolchain in CI
+   and per-architecture runtime images, and ties APK signing to external
+   processes.
+3. Require system-installed `keytool`/`apksigner` (or `apksigner.jar`) —
+   rejected: not installed by default on most Linux systems, version behaviour
+   varies, and export would fail on machines without a JDK.
+4. Use an existing keystore tool such as `openssl`/PKCS#12 import — still an
+   external binary; the current import path (drop PEM key + certificate into
+   the key folder) covers migrating an existing key without a runtime
+   dependency.
 
 ## Runtime features
 

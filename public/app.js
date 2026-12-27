@@ -614,7 +614,7 @@ function showGithubDialog() {
           '<input id="github-commit" class="find-input" type="text" spellcheck="false" autocomplete="off" placeholder="Update from TMG"></div>' +
         '<div id="github-status" class="github-status" role="status"></div>' +
       '</div>' +
-      '<div class="modal-footer"><button type="button" class="modal-btn primary" id="github-push">' + tr('github.push', 'Push') + '</button></div>' +
+      '<div class="modal-footer"><button type="button" class="modal-btn" id="github-revert">' + tr('github.revert', 'Revert Last Commit') + '</button><button type="button" class="modal-btn primary" id="github-push">' + tr('github.push', 'Push') + '</button></div>' +
     '</div>';
   document.body.appendChild(overlay);
 
@@ -623,26 +623,30 @@ function showGithubDialog() {
   const commitInput = overlay.querySelector('#github-commit');
   const statusEl = overlay.querySelector('#github-status');
   const pushBtn = overlay.querySelector('#github-push');
+  const revertBtn = overlay.querySelector('#github-revert');
   const backBtn = overlay.querySelector('#github-back');
   const saved = readGithubSettings(project);
   urlInput.value = saved.url || '';
   commitInput.value = saved.message || 'Update from TMG';
   let pushing = false;
+  let reverting = false;
 
   function setStatus(text, cls) {
     statusEl.textContent = text || '';
     statusEl.className = 'github-status' + (cls ? ' ' + cls : '');
   }
   function syncControls() {
-    const disabled = pushing || !project;
+    const busy = pushing || reverting;
+    const disabled = busy || !project;
     urlInput.disabled = disabled;
     keyInput.disabled = disabled;
     commitInput.disabled = disabled;
     pushBtn.disabled = disabled;
-    backBtn.disabled = pushing;
+    revertBtn.disabled = disabled;
+    backBtn.disabled = busy;
   }
   function closeDialog() {
-    if (pushing) return;
+    if (pushing || reverting) return;
     if (project) saveGithubSettings(project, urlInput.value.trim(), commitInput.value.trim());
     document.removeEventListener('keydown', onKey);
     overlay.remove();
@@ -702,6 +706,31 @@ function showGithubDialog() {
     } finally {
       pushing = false;
       pushBtn.textContent = tr('github.push', 'Push');
+      syncControls();
+    }
+  });
+
+  revertBtn.addEventListener('click', async () => {
+    if (!project || pushing || reverting) return;
+    reverting = true;
+    syncControls();
+    revertBtn.textContent = tr('github.reverting', 'Reverting…');
+    setStatus(tr('github.revertingStatus', 'Reverting last commit…'));
+    try {
+      const response = await fetch('/api/github/revert', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.error || ('Revert failed (' + response.status + ')'));
+      setStatus(tr('github.reverted', 'Reverted {old} as new commit {commit}. Press Push to publish.', { old: data.reverted, commit: data.commit }), 'success');
+      if (typeof addOutput === 'function') addOutput('GitHub revert: ' + data.reverted + ' -> ' + data.commit, 'info');
+    } catch (error) {
+      setStatus(tr('github.revertFailed', 'Revert failed: {message}', { message: error.message }), 'error');
+    } finally {
+      reverting = false;
+      revertBtn.textContent = tr('github.revert', 'Revert Last Commit');
       syncControls();
     }
   });

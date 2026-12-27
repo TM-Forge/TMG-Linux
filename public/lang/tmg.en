@@ -148,6 +148,19 @@
     "settings.close": "Close",
     "settings.loadFailed": "Could not load language settings.",
     "settings.noLanguages": "No language files found.",
-    "explorer.open": "Open"
+    "explorer.open": "Open",
+    "github.revert": "Revert Last Commit",
+    "github.reverting": "Reverting…",
+    "github.revertingStatus": "Reverting last commit…",
+    "github.reverted": "Reverted {old} as new commit {commit}. Press Push to publish.",
+    "github.revertFailed": "Revert failed: {message}",
+    "projectSettings.androidSigning": "Android signing key (APK)",
+    "projectSettings.androidSigningHint": "Create the RSA 2048 key and self-signed certificate used to sign APK exports (APK Signature Scheme v2). Uses Node.js crypto only — no Java, keytool or apksigner is required, so no Java runtime is bundled. Back up the key folder: losing it prevents updating installed apps.",
+    "projectSettings.androidCreateKey": "Create / verify signing key",
+    "projectSettings.androidKeyReady": "Signing key exists and is ready for APK signing.",
+    "projectSettings.androidKeyMissing": "No signing key yet for this App ID. Create one before exporting an APK.",
+    "projectSettings.androidKeyCreating": "Creating / checking signing key…",
+    "projectSettings.androidKeyGenerated": "Created a new signing key and certificate.",
+    "projectSettings.androidKeyExisting": "Signing key already exists — ready for APK signing."
   }
 }

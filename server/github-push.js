@@ -278,4 +278,48 @@ async function push(projectRoot, options = {}) {
   }
 }
 
-module.exports = { push, info, parseRepoUrl, sanitizeText };
+async function revert(projectRoot) {
+  const env = {
+    GIT_TERMINAL_PROMPT: '0',
+    GCM_INTERACTIVE: 'never',
+  };
+  if (!fs.existsSync(path.join(projectRoot, '.git'))) {
+    throw httpError(400, 'This project is not a git repository yet. Push to GitHub first.');
+  }
+  const head = await runGit(projectRoot, ['rev-parse', '--verify', 'HEAD'], { env, timeout: 10000 });
+  if (head.code !== 0) throw httpError(400, 'There is no commit to revert.');
+  const parent = await runGit(projectRoot, ['rev-parse', '--verify', 'HEAD~1'], { env, timeout: 10000 });
+  if (parent.code !== 0) throw httpError(400, 'No previous commit to revert.');
+  const status = await runGit(projectRoot, ['status', '--porcelain'], { env, timeout: 10000 });
+  if (status.code !== 0) throw gitFailure(status, 'Could not read git status.');
+  if (status.stdout.trim()) {
+    throw httpError(400, 'Commit or discard uncommitted changes before reverting.');
+  }
+  const nameResult = await runGit(projectRoot, ['config', 'user.name'], { env, timeout: 10000 });
+  const emailResult = await runGit(projectRoot, ['config', 'user.email'], { env, timeout: 10000 });
+  if (!nameResult.stdout.trim()) {
+    env.GIT_AUTHOR_NAME = 'TimeAndTimeStudio';
+    env.GIT_COMMITTER_NAME = 'TimeAndTimeStudio';
+  }
+  if (!emailResult.stdout.trim()) {
+    env.GIT_AUTHOR_EMAIL = 'nok.craft.studio@gmail.com';
+    env.GIT_COMMITTER_EMAIL = 'nok.craft.studio@gmail.com';
+  }
+  const oldHash = head.stdout.trim();
+  const result = await runGit(projectRoot, ['revert', '--no-edit', 'HEAD'], { env, timeout: 30000 });
+  if (result.code !== 0) {
+    await runGit(projectRoot, ['revert', '--abort'], { env, timeout: 10000 });
+    throw gitFailure(result, 'Git revert failed.');
+  }
+  const newHead = await gitOk(projectRoot, ['rev-parse', 'HEAD'], { env, timeout: 10000 }, 'Could not read the revert commit.');
+  const subject = await gitOk(projectRoot, ['log', '-1', '--format=%s'], { env, timeout: 10000 }, 'Could not read the revert message.');
+  return {
+    success: true,
+    reverted: oldHash.slice(0, 7),
+    commit: newHead.stdout.trim().slice(0, 7),
+    message: subject.stdout.trim(),
+    output: sanitizeText((result.stdout || result.stderr || '').trim()),
+  };
+}
+
+module.exports = { push, revert, info, parseRepoUrl, sanitizeText };
