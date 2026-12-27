@@ -27,9 +27,24 @@ test('project file APIs and build settings enforce the active root and symbolic-
     for (const [root,filename] of [[outside,'secret.txt'],[project,'../outside/secret.txt'],[project,'external/secret.txt'],[project,'external-file.txt'],[project,'broken/file'],[project,path.join(outside,'secret.txt')]]) {
       for (const endpoint of ['/api/files/read','/api/files/raw']) assert.equal((await api(query(endpoint,root,filename))).status,403,endpoint+' '+filename);
     }
+    fs.mkdirSync(path.join(project,'exports','game-linux'),{recursive:true});
     const names=(await api(query('/api/files/list',project,''))).data.entries.map(e=>e.name);
     assert.ok(!names.includes('external')&&!names.includes('external-file.txt')&&!names.includes('broken'));
+    assert.ok(!names.includes('exports'),'exports folder is hidden from the TMG explorer');
     assert.ok(names.includes('safe-link.txt'));
+    assert.equal((await api('/api/reveal',{project,path:outside})).status,403);
+    assert.equal((await api('/api/reveal',{project,path:path.join(project,'missing-folder')})).status,404);
+    if (process.platform === 'linux') {
+      const bin=path.join(base,'bin'); fs.mkdirSync(bin); const marker=path.join(base,'reveal-opened');
+      fs.writeFileSync(path.join(bin,'xdg-open'),'#!/bin/sh\nprintf "%s" "$1" > "'+marker+'"\n',{mode:0o755});
+      const oldPath=process.env.PATH; process.env.PATH=bin+path.delimiter+oldPath;
+      try {
+        const revealed=await api('/api/reveal',{project,path:path.join(project,'exports')});
+        assert.equal(revealed.status,200); assert.equal(revealed.data.ok,true);
+        await new Promise(r=>setTimeout(r,100));
+        assert.equal(fs.readFileSync(marker,'utf8'),path.join(project,'exports'));
+      } finally { process.env.PATH=oldPath; }
+    }
     assert.equal((await api('/api/file/read',{path:path.join(outside,'secret.txt')})).status,403);
     assert.equal((await api('/api/files',{path:outside})).status,403);
     for (const [endpoint,body] of [

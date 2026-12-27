@@ -54,6 +54,13 @@ cp "$ROOT/run-tmg.sh"        "$OUT/run-tmg.sh"
 cp "$ROOT/TMG.desktop"       "$OUT/TMG.desktop"
 cp "$ROOT/public/favicon.svg" "$OUT/favicon.svg"
 
+TMR_FOR_SETUP="$ROOT/runtimes/$RUNTIME_VERSION/tmr-linux-setup"
+[[ -x "$TMR_FOR_SETUP" ]] || die "missing TMR Linux setup template: $TMR_FOR_SETUP"
+node "$ROOT/scripts/build-bundle-setup.cjs" --template "$TMR_FOR_SETUP" --out "$OUT/setup" \
+  --name TMG --title TMG --version "$VER" --app-id tmg --launcher run-tmg.sh \
+  --desktop-file TMG.desktop --icon-file favicon.svg --icon-rgba "$ROOT/packaging/setup-icon.rgba"
+chmod +x "$OUT/setup"
+
 chmod +x "$OUT/run-tmg.sh"
 
 node "$TMOS_SCRIPTS/prepare_app_bundle.cjs" "$OUT" tmg "$VER"

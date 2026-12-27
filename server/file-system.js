@@ -82,8 +82,11 @@ function listDirectory(projectPath, relativePath, includeHidden) {
   const entries = [];
   const items = fs.readdirSync(fullPath, { withFileTypes: true });
 
+  const isProjectRoot = !relativePath || relativePath === '.' || relativePath === '';
   for (const item of items) {
     if (!includeHidden && item.name.startsWith('.')) continue;
+    // Export output is an internal build artifact; keep it out of the TMG explorer.
+    if (isProjectRoot && item.isDirectory() && item.name === 'exports') continue;
     
     const itemPath = relativePath ? relativePath + '/' + item.name : item.name;
     

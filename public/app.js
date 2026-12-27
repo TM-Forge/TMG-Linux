@@ -29,6 +29,105 @@ function showConfirm(message) {
 
 window.showConfirm = showConfirm;
 
+function showExportDoneDialog(result) {
+  if (!result || !result.directory) return;
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.id = 'export-done-overlay';
+
+  const modal = document.createElement('div');
+  modal.className = 'modal export-done-modal';
+  modal.style.maxWidth = '640px';
+
+  const header = document.createElement('div');
+  header.className = 'modal-header';
+  const title = document.createElement('span');
+  title.className = 'modal-title';
+  title.textContent = tr('exportDone.title', 'Export complete');
+  const closeX = document.createElement('button');
+  closeX.className = 'modal-close';
+  closeX.setAttribute('aria-label', tr('exportDone.close', 'Close'));
+  closeX.innerHTML = '&times;';
+  header.appendChild(title);
+  header.appendChild(closeX);
+
+  const body = document.createElement('div');
+  body.className = 'modal-body';
+  const addRow = (labelKey, labelFallback, value, mono) => {
+    if (!value) return;
+    const row = document.createElement('div');
+    row.style.cssText = 'margin-bottom:10px;';
+    const label = document.createElement('div');
+    label.style.cssText = 'color:var(--text-secondary);font-size:11px;margin-bottom:3px;';
+    label.textContent = tr(labelKey, labelFallback);
+    const val = document.createElement('div');
+    val.style.cssText = 'color:var(--text-primary);font-size:12px;word-break:break-all;' + (mono ? 'font-family:monospace;' : '');
+    val.textContent = value;
+    row.appendChild(label);
+    row.appendChild(val);
+    body.appendChild(row);
+  };
+  addRow('exportDone.location', 'Exported to', result.directory, true);
+  addRow('exportDone.archive', 'Archive', result.archive, true);
+  addRow('exportDone.executable', 'File', result.executable, true);
+  const hint = document.createElement('div');
+  hint.style.cssText = 'color:var(--text-secondary);font-size:12px;margin-top:4px;';
+  hint.textContent = tr('exportDone.hint', 'Click Open Folder to show the exported files in your file manager.');
+  body.appendChild(hint);
+  const status = document.createElement('div');
+  status.style.cssText = 'color:var(--text-muted);font-size:11px;margin-top:6px;min-height:16px;';
+  body.appendChild(status);
+
+  const footer = document.createElement('div');
+  footer.className = 'modal-footer';
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'modal-btn modal-close-btn';
+  closeBtn.id = 'export-done-close';
+  closeBtn.textContent = tr('exportDone.close', 'Close');
+  const openBtn = document.createElement('button');
+  openBtn.className = 'modal-btn primary';
+  openBtn.id = 'export-open-folder';
+  openBtn.textContent = tr('exportDone.openFolder', 'Open Folder');
+  footer.appendChild(closeBtn);
+  footer.appendChild(openBtn);
+
+  modal.appendChild(header);
+  modal.appendChild(body);
+  modal.appendChild(footer);
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+
+  const close = () => overlay.remove();
+  closeX.addEventListener('click', close);
+  closeBtn.addEventListener('click', close);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  openBtn.addEventListener('click', () => {
+    if (!window.currentProjectPath) return;
+    openBtn.disabled = true;
+    status.textContent = tr('exportDone.opening', 'Opening folder…');
+    fetch('/api/reveal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project: window.currentProjectPath, path: result.directory })
+    })
+      .then(r => r.json().then(data => ({ ok: r.ok, data })))
+      .then(({ ok, data }) => {
+        openBtn.disabled = false;
+        if (!ok || data.error) {
+          status.textContent = tr('exportDone.openFailed', 'Could not open folder: {message}', { message: (data && data.error) || 'error' });
+        } else {
+          status.textContent = tr('exportDone.opened', 'Opened in file manager');
+        }
+      })
+      .catch(error => {
+        openBtn.disabled = false;
+        status.textContent = tr('exportDone.openFailed', 'Could not open folder: {message}', { message: error.message });
+      });
+  });
+  openBtn.focus();
+}
+
+
 document.addEventListener('DOMContentLoaded', async () => {
   try { await window.TmgJsonState.ready; }
   catch (error) { showErrorOverlay('App State', 'Could not load app settings: ' + error.message); return; }
@@ -1466,6 +1565,7 @@ function doExportGame(platform) {
       if (result.success) {
         addOutput('Export successful: ' + result.directory, 'stdout');
         if (result.archive) addOutput('Archive: ' + result.archive, 'stdout');
+        showExportDoneDialog(result);
       } else {
         addOutput('Export failed.', 'stderr');
       }
@@ -1505,6 +1605,7 @@ function doExportNativeGame(platform) {
       if (result.success) {
         addOutput('Export successful: ' + result.directory, 'stdout');
         if (result.executable) addOutput('File: ' + result.executable, 'stdout');
+        showExportDoneDialog(result);
       } else addOutput('Export failed.', 'stderr');
     }
   }, () => {}, (err) => {

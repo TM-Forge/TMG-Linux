@@ -6,6 +6,7 @@ const path = require('path');
 const url = require('url');
 const os = require('os');
 const crypto = require('crypto');
+const { spawn } = require('child_process');
 const processManager = require('./process');
 const perfMonitor = require('./perf-monitor');
 const projectManager = require('./project');
@@ -65,6 +66,39 @@ const MIME_TYPES = {
   '.ttf': 'font/ttf',
   '.txt': 'text/plain; charset=utf-8',
 };
+
+function openInFileManager(target) {
+  const isWindows = process.platform === 'win32';
+  const commands = isWindows
+    ? [['explorer.exe', [target]]]
+    : [['xdg-open', [target]], ['gio', ['open', target]]];
+  return new Promise((resolve, reject) => {
+    let index = 0;
+    const tryNext = () => {
+      if (index >= commands.length) return reject(new Error('Could not find a file manager opener (xdg-open/gio)'));
+      const [command, args] = commands[index++];
+      let settled = false;
+      let child;
+      try {
+        child = spawn(command, args, { detached: !isWindows, stdio: 'ignore', windowsHide: false });
+      } catch (error) {
+        return tryNext();
+      }
+      child.once('error', () => {
+        if (settled) return;
+        settled = true;
+        tryNext();
+      });
+      child.once('spawn', () => {
+        if (settled) return;
+        settled = true;
+        if (!isWindows) child.unref();
+        resolve();
+      });
+    };
+    tryNext();
+  });
+}
 
 const PROJECT_FILE_EXTS = new Set(['.tsl', '.png', '.wav']);
 const PROJECT_EDITABLE_EXTS = new Set(['.tsl']);
@@ -766,6 +800,26 @@ route('GET', '/api/files/list', (req, res) => {
     sendJson(res, 200, { entries });
   } catch (e) {
     sendError(res, e.statusCode || 400, e.message);
+  }
+});
+
+route('POST', '/api/reveal', async (req, res) => {
+  try {
+    const body = await readBody(req);
+    const projectPath = requireProject(body.project);
+    if (!body.path || typeof body.path !== 'string') return sendError(res, 400, 'Folder path is required');
+    const target = fileSystem.resolveSafe(projectPath, body.path);
+    if (!fs.existsSync(target)) return sendError(res, 404, 'Export folder not found');
+    let realTarget = fs.realpathSync(target);
+    if (fs.statSync(realTarget).isFile()) realTarget = path.dirname(realTarget);
+    const realProject = fs.realpathSync(projectPath);
+    if (realTarget !== realProject && !realTarget.startsWith(realProject + path.sep)) {
+      return sendError(res, 403, 'Only folders inside the open project can be opened.');
+    }
+    await openInFileManager(realTarget);
+    sendJson(res, 200, { ok: true, path: realTarget });
+  } catch (e) {
+    sendError(res, e.statusCode || 500, e.message);
   }
 });
 
