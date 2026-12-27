@@ -10,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 const projectState = await openProjectState('.sound-session.json', { discard: ['tmg-sound-workspace'] });
 
 const TRACK_COLORS = ['#ff8c00', '#4fc1ff', '#7bd88f', '#d38bff', '#ff6b9d', '#e8c84a', '#56d4c8'];
-const ROW_H = 11;
+const ROW_H = 16;
 const LABEL_W = 46;
 const LOW_MIDI = 36;
 const HIGH_MIDI = 96;
@@ -279,14 +279,27 @@ function midiLabel(midi) {
 }
 function isBlackKey(midi) { return [1, 3, 6, 8, 10].includes(((midi % 12) + 12) % 12); }
 
+function rollRange() {
+  let low = LOW_MIDI;
+  let high = HIGH_MIDI;
+  for (const track of state.song.tracks) {
+    for (const note of track.notes) {
+      low = Math.min(low, note.pitch - 1);
+      high = Math.max(high, note.pitch + 1);
+    }
+  }
+  return { low: Math.max(0, low), high: Math.min(127, high) };
+}
+
 // The piano roll is painted by the TME engine (WebGPU, WebGL fallback), not
 // by a 2D canvas. TME renders to the #game canvas in device pixels, so the
 // logical roll coordinates are scaled by backing / logical size.
 function rollLogicalSize() {
   const beats = totalBeats();
+  const range = rollRange();
   return {
     width: Math.max(720, LABEL_W + beats * state.zoom),
-    height: (HIGH_MIDI - LOW_MIDI + 1) * ROW_H,
+    height: (range.high - range.low + 1) * ROW_H,
   };
 }
 
@@ -334,22 +347,23 @@ function paintPianoRollTme() {
   const labels = [];
   const text = (value, x, y, sizePx, color) => { labels.push([value, x, y, sizePx, color]); };
   const beats = totalBeats();
+  const range = rollRange();
   rect(0, 0, W, H, '#171717');
-  // Pitch rows
-  for (let midi = LOW_MIDI; midi <= HIGH_MIDI; midi++) {
-    const y = (HIGH_MIDI - midi) * ROW_H;
+  // Pitch rows: every pitch up to the full note range is drawn.
+  for (let midi = range.low; midi <= range.high; midi++) {
+    const y = (range.high - midi) * ROW_H;
     rect(LABEL_W, y, W - LABEL_W, ROW_H,
       isBlackKey(midi) ? '#1d1d20' : (((midi % 12) === 0) ? '#242428' : '#1a1a1d'));
     if (midi % 12 === 0) {
       rect(LABEL_W, y, W - LABEL_W, 1, '#33333a');
-      text(midiLabel(midi), 4, y + ROW_H - 11, 10, '#b8b8b8');
+      text(midiLabel(midi), 4, y + ROW_H - 12, 11, '#c8c8c8');
     }
   }
   // Beat grid
   for (let b = 0; b <= beats; b++) {
     const x = LABEL_W + b * state.zoom;
     rect(x, 0, 1, H, b % 4 === 0 ? '#3c3c46' : (Number.isInteger(b) ? '#2a2a31' : '#222228'));
-    if (b % 4 === 0 && b < beats) text(String(b + 1), x + 3, 0, 10, '#6f6f78');
+    if (b % 4 === 0 && b < beats) text(String(b + 1), x + 3, 1, 11, '#8a8a94');
   }
   // Loop region
   if (state.song.loop.enabled) {
@@ -364,20 +378,20 @@ function paintPianoRollTme() {
   for (const track of state.song.tracks) {
     const color = trackColor(track);
     for (const n of track.notes) {
-      if (n.pitch < LOW_MIDI || n.pitch > HIGH_MIDI) continue;
+      if (n.pitch < range.low || n.pitch > range.high) continue;
       const x = LABEL_W + n.start * state.zoom;
-      const y = (HIGH_MIDI - n.pitch) * ROW_H + 1;
-      const w = Math.max(3, n.duration * state.zoom - 1);
+      const y = (range.high - n.pitch) * ROW_H + 1;
+      const w = Math.max(4, n.duration * state.zoom - 1);
       const h = ROW_H - 2;
       const active = track === curTrack;
-      rect(x, y, w, h, color, active ? 1 : 0.38);
+      rect(x, y, w, h, color, active ? 1 : 0.68);
       if (active && state.selectedNoteId === n.id) {
-        rect(x, y, w, 1.5, '#ffffff');
-        rect(x, y + h - 1.5, w, 1.5, '#ffffff');
-        rect(x, y, 1.5, h, '#ffffff');
-        rect(x + w - 1.5, y, 1.5, h, '#ffffff');
+        rect(x, y, w, 2, '#ffffff');
+        rect(x, y + h - 2, w, 2, '#ffffff');
+        rect(x, y, 2, h, '#ffffff');
+        rect(x + w - 2, y, 2, h, '#ffffff');
       }
-      if (active && w > 34) text(midiLabel(n.pitch), x + 4, y + h - 10, 9, '#000000');
+      if (active && w > 40) text(midiLabel(n.pitch), x + 5, y + h - 12, 10, '#000000');
     }
   }
   // Playhead
@@ -408,7 +422,8 @@ function canvasPoint(event) {
 }
 function hitNote(track, x, y) {
   const beat = (x - LABEL_W) / state.zoom;
-  const midi = HIGH_MIDI - Math.floor(y / ROW_H);
+  const range = rollRange();
+  const midi = range.high - Math.floor(y / ROW_H);
   let best = null;
   for (const n of track.notes) {
     if (n.pitch !== midi) continue;
@@ -437,8 +452,9 @@ function onRollDown(event) {
     pushUndo();
     state.drag = { mode, note, startBeat: note.start, duration: note.duration, offsetBeat: beat - note.start, startX: x, startY: y };
   } else {
-    const midi = HIGH_MIDI - Math.floor(y / ROW_H);
-    if (midi < LOW_MIDI || midi > HIGH_MIDI) return;
+    const range = rollRange();
+    const midi = range.high - Math.floor(y / ROW_H);
+    if (midi < range.low || midi > range.high) return;
     const start = Math.max(0, snapBeat(beat));
     const snap = Number($('snapSelect').value) || 0.5;
     const n = addNote(midi, start, Math.max(0.5, snap * 2));
@@ -456,8 +472,9 @@ function onRollMove(event) {
     note.duration = Math.max(0.125, snapBeat(Math.max(0.125, beat - note.start)));
   } else {
     note.start = Math.max(0, snapBeat(beat - offsetBeat));
-    const midi = HIGH_MIDI - Math.floor(y / ROW_H);
-    if (midi >= LOW_MIDI && midi <= HIGH_MIDI && midi !== note.pitch) note.pitch = midi;
+    const range = rollRange();
+    const midi = range.high - Math.floor(y / ROW_H);
+    if (midi >= range.low && midi <= range.high && midi !== note.pitch) note.pitch = midi;
   }
   void startBeat; void duration;
   renderRollOnly();
@@ -470,6 +487,29 @@ function onRollUp(event) {
   } catch {}
   markDirty();
   renderRollOnly();
+}
+
+function deleteNoteAtPoint(x, y) {
+  if (x < LABEL_W) return false;
+  const active = activeTrack();
+  let targetTrack = active;
+  let note = hitNote(active, x, y);
+  if (!note) {
+    for (const track of state.song.tracks) {
+      if (track === active) continue;
+      const candidate = hitNote(track, x, y);
+      if (candidate) { targetTrack = track; note = candidate; break; }
+    }
+  }
+  if (!note) return false;
+  pushUndo();
+  targetTrack.notes = targetTrack.notes.filter(n => n.id !== note.id);
+  if (state.selectedNoteId === note.id) state.selectedNoteId = null;
+  state.activeTrackId = targetTrack.id;
+  markDirty();
+  renderAll();
+  setStatus(`Deleted ${midiLabel(note.pitch)} note on ${targetTrack.name}`);
+  return true;
 }
 
 function renderRollOnly() {
@@ -1790,6 +1830,11 @@ $('game').addEventListener('pointerdown', onRollDown);
 $('game').addEventListener('pointermove', onRollMove);
 $('game').addEventListener('pointerup', onRollUp);
 $('game').addEventListener('pointercancel', onRollUp);
+$('game').addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const point = canvasPoint(e);
+  deleteNoteAtPoint(point.x, point.y);
+});
 $('game').addEventListener('wheel', (e) => {
   const wrap = $('roll-wrap');
   if (!wrap) return;
@@ -1953,9 +1998,10 @@ for (const id of ['presetSelect', 'micSourceSelect', 'clipSelect', 'snapSelect']
 function centerRollOnActiveNotes() {
   const wrap = $('roll-wrap');
   if (!wrap) return;
-  const notes = activeTrack().notes;
+  const notes = state.song.tracks.flatMap(t => t.notes);
   const midi = notes.length ? notes.reduce((sum, n) => sum + n.pitch, 0) / notes.length : 60;
-  const y = (HIGH_MIDI - midi) * ROW_H;
+  const range = rollRange();
+  const y = (range.high - midi) * ROW_H;
   wrap.scrollTop = Math.max(0, Math.min(wrap.scrollHeight - wrap.clientHeight, Math.round(y - wrap.clientHeight / 2)));
 }
 
@@ -2019,6 +2065,7 @@ window.TmgSoundApp = {
   playSong, stopPlayback, exportSongWav, exportClipWav, importWavArrayBuffer, createClipFromRaw,
   selectedClip, processedClipSamples, renderAll, drawPianoRoll, saveSong, loadSongText,
   liveNoteOn, liveNoteOff, panicAll, startRecording, stopRecording, applyClipControls, refreshMicSources,
-  showInspectorTab,
+  showInspectorTab, deleteNoteAtPoint,
+  rollMetrics: () => { const range = rollRange(); return { labelW: LABEL_W, rowH: ROW_H, zoom: state.zoom, low: range.low, high: range.high }; },
   getSong: () => state.song, setActiveTrack: (id) => { state.activeTrackId = id; renderAll(); },
 };

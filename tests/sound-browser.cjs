@@ -125,6 +125,17 @@ writeBlock();
     assert.equal(await page.evaluate(`window.TmgSoundApp.getActiveTrack().notes[0].pitch`), 60);
     await page.evaluate(`document.querySelector('.menu-item[data-act="delete-note"]').click()`);
     await page.waitFor(`window.TmgSoundApp.getActiveTrack().notes.length===0`);
+    // Right-click a note removes it (and the roll expands to show out-of-range pitches).
+    assert.ok(await page.evaluate(`window.TmgSoundApp.rollMetrics().rowH >= 15`), 'note rows are enlarged for readability');
+    const tmeFont = await page.evaluate(`(async()=>{const r=await fetch('/tme/_font/kanit.js');return {status:r.status,text:typeof window.text==='function',width:typeof window.textWidth==='function'};})()`);
+    assert.equal(tmeFont.status, 200, 'TME baked font atlas is served');
+    assert.equal(tmeFont.text && tmeFont.width, true, 'TME new font/text drawing API is available');
+    await page.evaluate(`window.TmgSoundApp.addNote(110, 0, 1, 0.85); window.TmgSoundApp.renderAll();`);
+    await page.waitFor(`window.TmgSoundApp.rollMetrics().high>=111 && window.TmgSoundApp.state.tmeFrames>1`);
+    const right = await page.evaluate(`(()=>{const n=window.TmgSoundApp.getActiveTrack().notes[0];const m=window.TmgSoundApp.rollMetrics();const c=document.getElementById('game');const r=c.getBoundingClientRect();const lw=parseFloat(c.style.width)||1000;const lh=parseFloat(c.style.height)||1000;const x=r.left+(m.labelW+(n.start+n.duration/2)*m.zoom)*(r.width/lw);const y=r.top+((m.high-n.pitch)*m.rowH+m.rowH/2)*(r.height/lh);const ev=new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y});const notCancelled=c.dispatchEvent(ev);return {prevented:!notCancelled,notes:window.TmgSoundApp.getActiveTrack().notes.length,status:document.getElementById('statusText').textContent};})()`);
+    assert.equal(right.prevented, true, 'right-click on the roll is handled in-app');
+    assert.equal(right.notes, 0, 'right-click deletes the note under the cursor');
+    assert.match(right.status, /Deleted/);
     // Mixer header collapses/expands cleanly.
     assert.equal(await page.evaluate(`document.getElementById('mixer-section').classList.contains('collapsed')`), false, 'mixer is open on a tall viewport');
     await page.evaluate(`document.getElementById('mixerToggle').click()`);
