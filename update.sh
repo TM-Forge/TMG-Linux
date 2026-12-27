@@ -34,6 +34,8 @@ DIST="$APP_OUTPUT_DIR"
 OUT="$DIST/tmg-$VER"
 
 [[ -d "$OUT" ]] || die "dist/tmg-$VER does not exist — run ./pack.sh first"
+RUNTIME_VERSION="$(tr -d '[:space:]' < "$OUT/RUNTIME_VERSION")"
+[[ -n "$RUNTIME_VERSION" ]] || die "RUNTIME_VERSION is missing in existing bundle"
 
 printf 'Updating the node app in %s …\n' "$OUT"
 
@@ -47,14 +49,14 @@ rm -rf "$OUT/TME/.git" "$OUT/TME/website" "$OUT/TSL/.git" "$OUT/TSL/website"
 rm -rf "$OUT/TME/TSL" "$OUT/TME/node_modules"
 printf '%s\n' "$VER" > "$OUT/APP_VERSION"
 printf '%s\n' "$RUNTIME_VERSION" > "$OUT/RUNTIME_VERSION"
-cp "$ROOT/build-settings.conf" "$OUT/build-settings.conf"
+sed -E "s/^[[:space:]]*RUNTIME_VERSION[[:space:]]*=.*/RUNTIME_VERSION=$RUNTIME_VERSION/" "$ROOT/build-settings.conf" > "$OUT/build-settings.conf"
 cp "$ROOT/api.json"          "$OUT/api.json"
 cp "$ROOT/tsl-api.json"      "$OUT/tsl-api.json"
 cp "$ROOT/run-tmg.sh"        "$OUT/run-tmg.sh"
 cp "$ROOT/TMG.desktop"       "$OUT/TMG.desktop"
 cp "$ROOT/public/favicon.svg" "$OUT/favicon.svg"
 
-TMR_FOR_SETUP="$ROOT/runtimes/$RUNTIME_VERSION/tmr-linux-setup"
+TMR_FOR_SETUP="$OUT/runtimes/$RUNTIME_VERSION/tmr-linux-setup"
 [[ -x "$TMR_FOR_SETUP" ]] || die "missing TMR Linux setup template: $TMR_FOR_SETUP"
 node "$ROOT/scripts/build-bundle-setup.cjs" --template "$TMR_FOR_SETUP" --out "$OUT/setup" \
   --name TMG --title TMG --version "$VER" --app-id tmg --launcher run-tmg.sh \

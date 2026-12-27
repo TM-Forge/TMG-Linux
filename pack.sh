@@ -61,11 +61,12 @@ rm -rf "$OUT/tma-windows"
 cp -a "$TMA_WINDOWS_STAGE" "$OUT/tma-windows"
 rm -f "$OUT/tma-windows/install.bat"
 
-# --- native runtime templates (TMG-Runtime release) -------------------------
-# Fetch the pinned TMR release; if it cannot be downloaded warn and keep
-# packing the HTML/TMA editor as before (native export will require templates).
+# --- native runtime templates (TMG-Runtime release, latest at build time) ---
+# RUNTIME_VERSION=latest resolves the newest TMG-Runtime release on every build;
+# a numeric value pins that release. Templates are cached outside the repo root.
 [[ -x "$ROOT/scripts/fetch_tmr.sh" ]] || die "scripts/fetch_tmr.sh is missing"
-"$ROOT/scripts/fetch_tmr.sh" || die "could not fetch TMR native runtime templates"
+RUNTIME_VERSION="$("$ROOT/scripts/fetch_tmr.sh")" || die "could not fetch TMR native runtime templates"
+RUNTIME_CACHE="$ROOT/.tmos-cache/tmr/$RUNTIME_VERSION"
 
 # --- baked font atlas -------------------------------------------------------
 # tools/bake_font.py requires Python 3, uharfbuzz and freetype-py from
@@ -86,14 +87,15 @@ cp -a "$ROOT/server"        "$OUT/server"
 cp -a "$ROOT/public"        "$OUT/public"
 cp -a "$ROOT/tool"          "$OUT/tool"
 cp -a "$ROOT/docs"          "$OUT/docs"
-if [[ -d "$ROOT/runtimes" ]]; then cp -a "$ROOT/runtimes" "$OUT/runtimes"; fi
+mkdir -p "$OUT/runtimes"
+cp -a "$RUNTIME_CACHE" "$OUT/runtimes/$RUNTIME_VERSION"
 printf '%s\n' "$RUNTIME_VERSION" > "$OUT/RUNTIME_VERSION"
 cp -a "$ROOT/TME"           "$OUT/TME"
 cp -a "$ROOT/TSL"           "$OUT/TSL"
 rm -rf "$OUT/TME/.git" "$OUT/TME/website" "$OUT/TSL/.git" "$OUT/TSL/website"
 rm -rf "$OUT/TME/TSL" "$OUT/TME/node_modules"
 printf '%s\n' "$VER" > "$OUT/APP_VERSION"
-cp "$ROOT/build-settings.conf" "$OUT/build-settings.conf"
+sed -E "s/^[[:space:]]*RUNTIME_VERSION[[:space:]]*=.*/RUNTIME_VERSION=$RUNTIME_VERSION/" "$ROOT/build-settings.conf" > "$OUT/build-settings.conf"
 cp "$ROOT/api.json"         "$OUT/api.json"
 cp "$ROOT/tsl-api.json"     "$OUT/tsl-api.json"
 cp "$ROOT/run-tmg.sh"       "$OUT/run-tmg.sh"
@@ -107,7 +109,7 @@ chmod +x "$OUT/run-tmg.sh" "$OUT/tma" "$OUT/node"
 
 cp "$ROOT/install.sh" "$OUT/install.sh"
 chmod +x "$OUT/install.sh"
-TMR_FOR_SETUP="$ROOT/runtimes/$RUNTIME_VERSION/tmr-linux-setup"
+TMR_FOR_SETUP="$OUT/runtimes/$RUNTIME_VERSION/tmr-linux-setup"
 [[ -x "$TMR_FOR_SETUP" ]] || die "missing TMR Linux setup template: $TMR_FOR_SETUP"
 node "$ROOT/scripts/build-bundle-setup.cjs" --template "$TMR_FOR_SETUP" --out "$OUT/setup" \
   --name TMG --title TMG --version "$VER" --app-id tmg --launcher run-tmg.sh \

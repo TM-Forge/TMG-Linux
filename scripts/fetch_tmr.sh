@@ -1,22 +1,29 @@
 #!/usr/bin/env bash
 # Owner: Time And Time Studio
-# Fetch pinned TMG-Runtime release templates for native export.
+# Fetch TMG-Runtime native runtime templates for native export at build time.
+# RUNTIME_VERSION=latest resolves the latest GitHub release; a numeric value pins it.
+# Returns the resolved version on stdout; templates live in .tmos-cache/tmr/<version>.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck disable=SC1091
 source "$ROOT/scripts/build-settings.sh"
-if [[ -z "${RUNTIME_VERSION:-}" && -f "$ROOT/RUNTIME_VERSION" ]]; then
-  RUNTIME_VERSION="$(tr -d '[:space:]' < "$ROOT/RUNTIME_VERSION")"
+VERSION="${1:-${RUNTIME_VERSION:-latest}}"
+if [[ "$VERSION" == "latest" ]]; then
+  API_BASE="${TMR_API_BASE:-https://api.github.com/repos/TM-Forge/TMG-Runtime}"
+  headers=(-H 'Accept: application/vnd.github+json' -H 'User-Agent: TMG-release-fetch')
+  if [[ -n "${GITHUB_TOKEN:-}" ]]; then headers+=(-H "Authorization: Bearer $GITHUB_TOKEN"); fi
+  release_json="$(curl -fsSL --retry 3 --retry-delay 2 "${headers[@]}" "$API_BASE/releases/latest")" ||
+    { echo "error: cannot resolve latest TMG-Runtime release" >&2; exit 1; }
+  VERSION="$(printf '%s' "$release_json" | sed -nE 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v?([^"]+)".*/\1/p' | head -n1)"
+  [[ -n "$VERSION" ]] || { echo "error: could not read tag_name from latest TMG-Runtime release" >&2; exit 1; }
 fi
-VERSION="${1:-${RUNTIME_VERSION:-}}"
+VERSION="${VERSION#v}"
 [[ -n "$VERSION" ]] || { echo "error: RUNTIME_VERSION is empty in build-settings.conf" >&2; exit 1; }
-DEST="$ROOT/runtimes/$VERSION"
+DEST="$ROOT/.tmos-cache/tmr/$VERSION"
 BASE="${TMR_RELEASE_BASE:-https://github.com/TM-Forge/TMG-Runtime/releases/download/v$VERSION}"
 mkdir -p "$DEST"
 
 ASSETS=(tmr-linux tmr-linux-setup tmr-windows.exe tmr-windows-setup.exe tmr-android-template.apk tmr-manifest.json)
-# Manifest and all templates must exist for a complete native export; allow
-# callers to opt out of the manifest check if needed.
 for asset in "${ASSETS[@]}"; do
   target="$DEST/$asset"
   if [[ "$asset" == *.json ]]; then
@@ -57,4 +64,6 @@ for asset in "${ASSETS[@]}"; do
   mv -f "$tmp" "$target"
   printf '%s  %s\n' "$got" "$asset" > "$target.sha256"
 done
-echo "TMR $VERSION templates ready in $DEST"
+chmod 755 "$DEST/tmr-linux" "$DEST/tmr-linux-setup"
+echo "TMR $VERSION (latest requested: $([[ "${1:-${RUNTIME_VERSION:-latest}}" == "latest" ]] && echo yes || echo no)) templates ready in $DEST" >&2
+printf '%s\n' "$VERSION"
