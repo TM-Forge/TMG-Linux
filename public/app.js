@@ -37,7 +37,7 @@ function showExportDoneDialog(result) {
 
   const modal = document.createElement('div');
   modal.className = 'modal export-done-modal';
-  modal.style.maxWidth = '640px';
+  modal.style.maxWidth = '780px';
 
   const header = document.createElement('div');
   header.className = 'modal-header';
