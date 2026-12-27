@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Finish app metadata before packaging, ready for /opt/tmos/apps/<app>.
+// Finish app metadata before packaging, ready for /opt/tmforge/apps/<app>.
 const fs = require('node:fs');
 const path = require('node:path');
 const {inlineAppBranding} = require('./inline_app_branding.cjs');
@@ -24,11 +24,11 @@ function transformTree(directory, app, relative = '') {
         ((app === 'tms' || app === 'tml') && rel === 'src/package.json');
       if (entry.name === 'package.json' && !keepPackageJson) {
         fs.rmSync(file);
-      } else if (rel.endsWith('APP_VERSION') || rel.endsWith('TMOS-APP-VERSION')) {
+      } else if (rel.endsWith('APP_VERSION') || rel.endsWith('TMFORGE-APP-VERSION')) {
         fs.writeFileSync(file, VERSION + '\n');
       } else if (rel === app.toUpperCase() + '.desktop') {
         fs.writeFileSync(file, fs.readFileSync(file, 'utf8')
-          .replace(/^X-TMOS-Version=.*$/m, `X-TMOS-Version=${VERSION}`));
+          .replace(/^X-TMFORGE-Version=.*$/m, `X-TMFORGE-Version=${VERSION}`));
       } else if (rel.endsWith('tma.conf')) {
         fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^version\s*=\s*.*$/gm, `version = ${VERSION}`));
       }
@@ -65,5 +65,5 @@ if (['tmg','tml','tms'].includes(app)) {
   fs.copyFileSync(path.join(scriptDir, 'managed_app_lifecycle.sh'), path.join(directory, 'managed_app_lifecycle.sh'));
   fs.copyFileSync(path.join(scriptDir, 'app_server_systemd.sh'), path.join(directory, 'app_server_systemd.sh'));
 }
-fs.writeFileSync(path.join(directory, 'TMOS-APP-VERSION'), version + '\n');
+fs.writeFileSync(path.join(directory, 'TMFORGE-APP-VERSION'), version + '\n');
 normalizeBundlePermissions(directory);

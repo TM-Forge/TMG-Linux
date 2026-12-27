@@ -9,7 +9,7 @@ REPO_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 source "$SCRIPT_DIR/build-settings.sh"
 die() { printf 'fetch_tma_windows: %s\n' "$*" >&2; exit 1; }
 
-DEST="${1:-${TMOS_APP_WORK_ROOT:-$REPO_ROOT/.tma-windows-release}/TMA-Windows/stage}"
+DEST="${1:-${TMFORGE_APP_WORK_ROOT:-$REPO_ROOT/.tma-windows-release}/TMA-Windows/stage}"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/tma-windows-release.XXXXXX")"
 cleanup() { rm -rf -- "$work"; }

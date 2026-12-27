@@ -14,12 +14,12 @@ if [[ -z "${TMR_RUNTIME_DIR:-}" ]]; then
   if [[ -z "$_TMR_VER" && -f "$ROOT/RUNTIME_VERSION" ]]; then _TMR_VER="$(tr -d '[:space:]' < "$ROOT/RUNTIME_VERSION" 2>/dev/null || true)"; fi
   if [[ "$_TMR_VER" == "latest" ]]; then
     if [[ -f "$HOME/TM-Forge/TMG/RUNTIME_VERSION" ]]; then _TMR_VER="$(tr -d '[:space:]' < "$HOME/TM-Forge/TMG/RUNTIME_VERSION" 2>/dev/null || true)"; fi
-    if [[ -z "$_TMR_VER" || "$_TMR_VER" == "latest" ]]; then _TMR_VER="$(ls -1 "$ROOT/.tmos-cache/tmr" 2>/dev/null | sort -V | tail -1 || true)"; fi
+    if [[ -z "$_TMR_VER" || "$_TMR_VER" == "latest" ]]; then _TMR_VER="$(ls -1 "$ROOT/.tmforge-cache/tmr" 2>/dev/null | sort -V | tail -1 || true)"; fi
   fi
   if [[ -n "$_TMR_VER" && -d "/home/timeandtimestudio/TM-Forge/TMG/runtimes/$_TMR_VER" ]]; then
     export TMR_RUNTIME_DIR="/home/timeandtimestudio/TM-Forge/TMG/runtimes/$_TMR_VER"
-  elif [[ -n "$_TMR_VER" && -d "$ROOT/.tmos-cache/tmr/$_TMR_VER" ]]; then
-    export TMR_RUNTIME_DIR="$ROOT/.tmos-cache/tmr/$_TMR_VER"
+  elif [[ -n "$_TMR_VER" && -d "$ROOT/.tmforge-cache/tmr/$_TMR_VER" ]]; then
+    export TMR_RUNTIME_DIR="$ROOT/.tmforge-cache/tmr/$_TMR_VER"
   fi
 fi
 # Optional dev-only tmr-vm runner (built from ../TMG-Runtime via `./build.sh vm`).

@@ -71,7 +71,7 @@ input:focus-visible,select:focus-visible{
   font-family:var(--font);font-weight:normal;color:var(--text-primary);
   font-size:13px;letter-spacing:.5px;white-space:nowrap;
 }
-.menubar-brand .tmos-brand-icon{width:20px;height:20px;flex-shrink:0;}
+.menubar-brand .tmforge-brand-icon{width:20px;height:20px;flex-shrink:0;}
 
 /* ---------- Menubar (File / Edit / View) - the studio's menubar,
    .dropdown-menu and .dropdown-item restyled 1:1 ------------------------ */

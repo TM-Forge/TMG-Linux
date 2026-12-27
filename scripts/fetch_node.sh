@@ -13,7 +13,7 @@ if [[ -n "${TMG_NODE_BIN:-}" ]]; then
   exit 0
 fi
 
-CACHE="${TMG_NODE_CACHE:-$ROOT/.tmos-cache/node}"
+CACHE="${TMG_NODE_CACHE:-$ROOT/.tmforge-cache/node}"
 BASE="${NODE_DIST_BASE:-https://nodejs.org/dist}"
 ARCH="linux-x64"
 TARBALL="node-v${VERSION}-${ARCH}.tar.xz"

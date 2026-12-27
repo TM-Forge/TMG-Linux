@@ -18,10 +18,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$ROOT/scripts/build-settings.sh"
 REPO_ROOT="$(cd -- "$ROOT/../.." && pwd)"
 [[ -d "$REPO_ROOT/App/TMA" ]] || REPO_ROOT="$ROOT"
-TMOS_SCRIPTS="$ROOT/scripts"
-[[ -f "$TMOS_SCRIPTS/tma_ui.sh" ]] || TMOS_SCRIPTS="$REPO_ROOT/App/TMA/scripts"
-source "$TMOS_SCRIPTS/tma_ui.sh"
-APP_OUTPUT_DIR="$(tmos_app_output_dir "$ROOT")"
+TMFORGE_SCRIPTS="$ROOT/scripts"
+[[ -f "$TMFORGE_SCRIPTS/tma_ui.sh" ]] || TMFORGE_SCRIPTS="$REPO_ROOT/App/TMA/scripts"
+source "$TMFORGE_SCRIPTS/tma_ui.sh"
+APP_OUTPUT_DIR="$(tmforge_app_output_dir "$ROOT")"
 tma_ui_bootstrap 'TMG UPDATE' "$REPO_ROOT" "$ROOT/update.log" "$0" "$@"
 tma_ui_begin 'TMG UPDATE'
 tma_plan_singleton "action-${BASHPID}-update" 'TMG UPDATE'
@@ -65,7 +65,7 @@ chmod +x "$OUT/setup"
 
 chmod +x "$OUT/run-tmg.sh"
 
-node "$TMOS_SCRIPTS/prepare_app_bundle.cjs" "$OUT" tmg "$VER"
+node "$TMFORGE_SCRIPTS/prepare_app_bundle.cjs" "$OUT" tmg "$VER"
 command -v desktop-file-validate >/dev/null && desktop-file-validate "$OUT/TMG.desktop"
 
 tar -C "$DIST" -czf "$DIST/tmg-$VER.tar.gz" "tmg-$VER"

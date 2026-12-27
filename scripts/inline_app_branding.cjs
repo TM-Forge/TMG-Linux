@@ -2,8 +2,8 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const START = '<!-- TMOS_BRAND_BEGIN -->';
-const END = '<!-- TMOS_BRAND_END -->';
+const START = '<!-- TMFORGE_BRAND_BEGIN -->';
+const END = '<!-- TMFORGE_BRAND_END -->';
 function normalizeSvg(svg) {
   return svg.replace(/<svg\b(?![^>]*\sxmlns\s*=)/,
     '<svg xmlns="http://www.w3.org/2000/svg"');
@@ -16,13 +16,13 @@ function picture(svg, old = '', fallback = 24) {
   const height = old.match(/\bheight="([^"]+)"/)?.[1] || width;
   const attrs = root[1].replace(/\s+(?:width|height|class|aria-hidden|focusable)="[^"]*"/g, '');
   // Preserve the namespace in both standalone assets and inline branding.
-  const body = root[2].replace(/\bid="([^"]+)"/g, 'id="tmos-brand-$1"')
-    .replace(/url\(#([^)]*)\)/g, 'url(#tmos-brand-$1)')
-    .replace(/\bhref="#([^"]+)"/g, 'href="#tmos-brand-$1"');
-  return START + '<svg class="tmos-brand-icon" width="' + width + '" height="' + height + '" aria-hidden="true" focusable="false"' + attrs + '>' + body + '</svg>' + END;
+  const body = root[2].replace(/\bid="([^"]+)"/g, 'id="tmforge-brand-$1"')
+    .replace(/url\(#([^)]*)\)/g, 'url(#tmforge-brand-$1)')
+    .replace(/\bhref="#([^"]+)"/g, 'href="#tmforge-brand-$1"');
+  return START + '<svg class="tmforge-brand-icon" width="' + width + '" height="' + height + '" aria-hidden="true" focusable="false"' + attrs + '>' + body + '</svg>' + END;
 }
 function replacePictures(html, svg, fallback) {
-  return html.replace(/<!-- TMOS_BRAND_BEGIN -->[\s\S]*?<!-- TMOS_BRAND_END -->/g, old => picture(svg, old, fallback))
+  return html.replace(/<!-- TMFORGE_BRAND_BEGIN -->[\s\S]*?<!-- TMFORGE_BRAND_END -->/g, old => picture(svg, old, fallback))
     .replace(/<img\b[^>]*\bsrc="(?:\/(?:favicon|logo)\.svg|tmb:\/\/resources\/images\/chrome_logo(?:_dark)?\.svg)"[^>]*>/g, old => picture(svg, old, fallback))
     .replace(/<svg\b[^>]*\bclass="tmg-brand-icon"[^>]*>[\s\S]*?<\/svg>/g, old => picture(svg, old, fallback));
 }
@@ -48,7 +48,7 @@ function inlineAppBranding(directory, app, tmaRoot) {
       const file = path.join(directory,relative); if (!fs.existsSync(file)) continue;
       let html = replacePictures(fs.readFileSync(file,'utf8'),svg,20);
       html = html.replace(/<cr-icon\s+icon="(?:cr|settings):chrome-product"><\/cr-icon>/g, old => picture(svg,old,20));
-      html = html.replace(/#about-menu > (?:img|cr-icon)\b/g,'#about-menu > .tmos-brand-icon');
+      html = html.replace(/#about-menu > (?:img|cr-icon)\b/g,'#about-menu > .tmforge-brand-icon');
       save(file,html,changed);
     }
     return changed;
@@ -67,7 +67,7 @@ function inlineAppBranding(directory, app, tmaRoot) {
       html = html.replace(/<link\b[^>]*>/g, tag => /\brel="icon"/.test(tag) && /\bhref="\/favicon\.svg"/.test(tag) ? '<!-- App branding is rendered inline. -->' : tag);
       save(file,html,changed);
     } else if (/\.css$/.test(file)) {
-      const css = fs.readFileSync(file,'utf8').replace(/\.(brand|brand-mark|guide-mark) img\b/g,'.$1 .tmos-brand-icon').replace(/\.menubar-brand \.tmg-brand-icon/g,'.menubar-brand .tmos-brand-icon');
+      const css = fs.readFileSync(file,'utf8').replace(/\.(brand|brand-mark|guide-mark) img\b/g,'.$1 .tmforge-brand-icon').replace(/\.menubar-brand \.tmg-brand-icon/g,'.menubar-brand .tmforge-brand-icon');
       save(file,css,changed);
     }
   });

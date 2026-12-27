@@ -5,7 +5,7 @@ node_modules/
 .DS_Store
 
 # release/cache staging
-.tmos-cache/
+.tmforge-cache/
 runtimes/
 
 

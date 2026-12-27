@@ -19,12 +19,12 @@ _tma_release_fetcher() {
 
 tma_shared_release_dir() {
   local repo_root=${1:-}
-  if [[ -n ${TMOS_APP_WORK_ROOT:-} ]]; then
-    printf '%s\n' "${TMOS_APP_WORK_ROOT%/}/TMA/stage"
+  if [[ -n ${TMFORGE_APP_WORK_ROOT:-} ]]; then
+    printf '%s\n' "${TMFORGE_APP_WORK_ROOT%/}/TMA/stage"
   elif [[ -n $repo_root ]]; then
     printf '%s\n' "$repo_root/.tma-release"
   else
-    printf '%s\n' "${TMPDIR:-/tmp}/tmos-tma-stage"
+    printf '%s\n' "${TMPDIR:-/tmp}/tmforge-tma-stage"
   fi
 }
 

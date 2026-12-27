@@ -41,7 +41,7 @@ TMP=""
 chmod +x "$DEST/$LAUNCHER" 2>/dev/null || true
 
 # Install the desktop entry where the application menu looks for it and point
-# Exec/Icon at this installation instead of the /opt/tmos/apps default.
+# Exec/Icon at this installation instead of the /opt/tmforge/apps default.
 DESKTOP_SRC="$DEST/$DESKTOP_NAME"
 if [[ -f "$DESKTOP_SRC" ]]; then
   mkdir -p -- "$APPS_DIR"
@@ -61,9 +61,9 @@ if [[ -f "$DESKTOP_SRC" ]]; then
     case "$line" in
       Exec=*) printf 'Exec="%s"\n' "$DEST/$LAUNCHER" ;;
       Icon=*) printf 'Icon=%s\n' "$ICON_VALUE" ;;
-      X-TMOS-Version=*)
+      X-TMFORGE-Version=*)
         if [[ -n "$VERSION" ]]; then
-          printf 'X-TMOS-Version=%s\n' "$VERSION"
+          printf 'X-TMFORGE-Version=%s\n' "$VERSION"
         else
           printf '%s\n' "$line"
         fi

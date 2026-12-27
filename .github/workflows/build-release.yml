@@ -23,7 +23,7 @@ jobs:
         shell: bash
         run: |
           TMR_VER="$(./scripts/fetch_tmr.sh)"
-          echo "TMR_RUNTIME_DIR=$PWD/.tmos-cache/tmr/$TMR_VER" >> "$GITHUB_ENV"
+          echo "TMR_RUNTIME_DIR=$PWD/.tmforge-cache/tmr/$TMR_VER" >> "$GITHUB_ENV"
           echo "Resolved TMR runtime: $TMR_VER"
 
       - name: Bake Kanit PNG font atlas
@@ -96,11 +96,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      TMOS_CLI_SESSION: '1'
-      TMOS_SOURCE_ROOT: ${{ github.workspace }}
-      TMOS_DATA_ROOT: ${{ github.workspace }}/.tmos-ci/TMOS-data
-      TMOS_APP_WORK_ROOT: ${{ github.workspace }}/.tmos-ci/TMOS-data/work/apps
-      TMOS_APP_OUTPUT_ROOT: ${{ github.workspace }}/.tmos-ci/TMOS-data/output/apps
+      TMFORGE_CLI_SESSION: '1'
+      TMFORGE_SOURCE_ROOT: ${{ github.workspace }}
+      TMFORGE_DATA_ROOT: ${{ github.workspace }}/.tmforge-ci/tmforge-data
+      TMFORGE_APP_WORK_ROOT: ${{ github.workspace }}/.tmforge-ci/tmforge-data/work/apps
+      TMFORGE_APP_OUTPUT_ROOT: ${{ github.workspace }}/.tmforge-ci/tmforge-data/output/apps
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout TMG-Linux
@@ -141,7 +141,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(bash -c 'source scripts/build-settings.sh; printf "%s" "$APP_VERSION"' )"
-          SRC="$TMOS_APP_OUTPUT_ROOT/TMG/tmg-$VERSION.tar.gz"
+          SRC="$TMFORGE_APP_OUTPUT_ROOT/TMG/tmg-$VERSION.tar.gz"
           [[ -s "$SRC" ]] || { echo "TMG package missing: $SRC" >&2; exit 1; }
           cp "$SRC" "tmg-linux-$VERSION.tar.gz"
           sha256sum "tmg-linux-$VERSION.tar.gz" > "tmg-linux-$VERSION.tar.gz.sha256"

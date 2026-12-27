@@ -2,7 +2,7 @@
 # Owner: Time And Time Studio
 # Fetch TMG-Runtime native runtime templates for native export at build time.
 # RUNTIME_VERSION=latest resolves the latest GitHub release; a numeric value pins it.
-# Returns the resolved version on stdout; templates live in .tmos-cache/tmr/<version>.
+# Returns the resolved version on stdout; templates live in .tmforge-cache/tmr/<version>.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck disable=SC1091
@@ -19,7 +19,7 @@ if [[ "$VERSION" == "latest" ]]; then
 fi
 VERSION="${VERSION#v}"
 [[ -n "$VERSION" ]] || { echo "error: RUNTIME_VERSION is empty in build-settings.conf" >&2; exit 1; }
-DEST="$ROOT/.tmos-cache/tmr/$VERSION"
+DEST="$ROOT/.tmforge-cache/tmr/$VERSION"
 BASE="${TMR_RELEASE_BASE:-https://github.com/TM-Forge/TMG-Runtime/releases/download/v$VERSION}"
 mkdir -p "$DEST"
 
