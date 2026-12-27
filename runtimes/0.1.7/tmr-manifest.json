@@ -6,20 +6,20 @@
   "license": "GPL-3.0-or-later",
   "assets": {
     "tmr-linux": {
-      "sha256": "169d65bf11e4c09642fa95162cca8ed2245206d06a9795cbcd853f89882d9084",
+      "sha256": "bd1713f088e668fb709d3bc124f9e35aa65c921c8247fe09033d5df0d4fc8393",
       "size": 159432
     },
     "tmr-linux-setup": {
-      "sha256": "60f164fc0b294afb443a0b0a4880c51d761a33963c8b0b878ccda32997f766df",
-      "size": 539696
+      "sha256": "1e0ac4351713fdd6d7ba4fcf0f0eb4b74f75cc6efe9cb7627e12abe4757f35fe",
+      "size": 539968
     },
     "tmr-windows.exe": {
-      "sha256": "f1f96518516eed35d66942aaa9f4b5a4e2e11e6cb6ec19e105b9e3f5f4b4cb92",
+      "sha256": "9ea4bba282f90d2481f9b15113894272e51fdd4892c4e846ee95c15f56c1dde2",
       "size": 370176
     },
     "tmr-windows-setup.exe": {
-      "sha256": "0ea664d9565aa6637785ebc09cf4284993980193cbf54ca35002d8fad314ed85",
-      "size": 755848
+      "sha256": "8a5734572cfce7a33c6d1bc5fb929461e1fef6f667cea83a6cbc2010357c1beb",
+      "size": 756632
     },
     "tmr-android-template.apk": {
       "sha256": "6abfeda732b6f50d868e204cca711148e4af069333c0f49b39ff45f1bb2f91c5",
