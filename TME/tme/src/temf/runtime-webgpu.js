@@ -148,12 +148,14 @@ async function _loadImage(path) {
   });
 }
 
-async function _createTexture(device, img) {
+async function _createTexture(device, img, linear) {
   const width = img.width;
   const height = img.height;
+  const mipLevelCount = linear ? 1 + Math.floor(Math.log2(Math.max(width, height))) : 1;
 
   const texture = device.createTexture({
     size: [width, height, 1],
+    mipLevelCount,
     format: 'rgba8unorm',
     usage:
       GPUTextureUsage.TEXTURE_BINDING |
@@ -163,15 +165,26 @@ async function _createTexture(device, img) {
 
   // createImageBitmap + copyExternalImageToTexture: decodes and uploads via
   // the GPU/compositor path, avoiding a 2D canvas + getImageData CPU readback.
-  const bitmap = await createImageBitmap(img, { imageOrientation: 'none' });
-  try {
-    device.queue.copyExternalImageToTexture(
-      { source: bitmap },
-      { texture: texture },
-      [width, height]
-    );
-  } finally {
-    bitmap.close();
+  // For the font atlas, fill the mip chain with high-quality bitmap resizes
+  // so small UI text stays smooth rather than pixelated.
+  for (let level = 0; level < mipLevelCount; level++) {
+    const lw = Math.max(1, width >> level);
+    const lh = Math.max(1, height >> level);
+    const bitmap = await createImageBitmap(img, {
+      imageOrientation: 'none',
+      resizeWidth: lw,
+      resizeHeight: lh,
+      resizeQuality: 'high',
+    });
+    try {
+      device.queue.copyExternalImageToTexture(
+        { source: bitmap },
+        { texture: texture, mipLevel: level },
+        [lw, lh]
+      );
+    } finally {
+      bitmap.close();
+    }
   }
 
   return texture;
@@ -223,7 +236,7 @@ function _getOrCreateTexture(path) {
     .then((img) => {
       loadedWidth = img.width;
       loadedHeight = img.height;
-      return _createTexture(TEMF._device, img);
+      return _createTexture(TEMF._device, img, !!path && path.endsWith('_font/kanit.png'));
     })
     .then((texture) => {
       entry.status = 'loaded';
@@ -512,6 +525,7 @@ function _createRenderer() {
   const fontSampler = device.createSampler({
     magFilter: 'linear',
     minFilter: 'linear',
+    mipmapFilter: 'linear',
   });
 
   TEMF._imagePipeline = imagePipeline;
@@ -1576,7 +1590,7 @@ function preload(resources) {
             const img = await _loadImage(path);
 
             if (img && TEMF._device) {
-              const texture = await _createTexture(TEMF._device, img);
+              const texture = await _createTexture(TEMF._device, img, !!path && path.endsWith('_font/kanit.png'));
 
               if (texture) {
                 TEMF._textureCache.set(path, {

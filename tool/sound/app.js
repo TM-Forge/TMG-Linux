@@ -389,7 +389,7 @@ function paintPianoRollTme() {
       const h = ROW_H - 2;
       const active = track === curTrack;
       rect(x, y, w, h, color, active ? 1 : 0.68);
-      if (n.clipId && w > 26) {
+      if (n.clipId && w > 52) {
         const bx = x + w - 17;
         for (let k = 0; k < 3; k++) {
           const bh = Math.max(3, h - 6 - (k === 1 ? 0 : 3));
@@ -402,7 +402,12 @@ function paintPianoRollTme() {
         rect(x, y, 2, h, '#ffffff');
         rect(x + w - 2, y, 2, h, '#ffffff');
       }
-      if (active && w > 40) text(midiLabel(n.pitch), x + 5, y + h - 12, 10, '#000000');
+      if (w > 24) {
+        const noteFontSize = 10;
+        // Center the visible glyphs (Kanit cap-height centre ~0.79em below the
+        // text origin) vertically inside the note bar, anchored at the left.
+        text(midiLabel(n.pitch), x + 4, y + h / 2 - noteFontSize * 0.79, noteFontSize, '#000000');
+      }
     }
   }
   // Playhead
@@ -438,7 +443,8 @@ function hitNote(track, x, y) {
   let best = null;
   for (const n of track.notes) {
     if (n.pitch !== midi) continue;
-    if (beat >= n.start && beat <= n.start + n.duration) {
+    // Half-open bounds keep touching notes unambiguous at their shared edge.
+    if (beat >= n.start && beat < n.start + n.duration) {
       if (!best || n.start > best.start) best = n;
     }
   }
@@ -502,14 +508,34 @@ function onRollUp(event) {
 
 function deleteNoteAtPoint(x, y) {
   if (x < LABEL_W) return false;
-  const active = activeTrack();
-  let targetTrack = active;
-  let note = hitNote(active, x, y);
-  if (!note) {
+  const beat = (x - LABEL_W) / state.zoom;
+  const range = rollRange();
+  const midi = range.high - Math.floor(y / ROW_H);
+  const edge = 6 / state.zoom;
+  let targetTrack = null;
+  let note = null;
+  // Prefer the selected note when the right-click lands on/near it, so two
+  // touching notes are easy to delete individually.
+  if (state.selectedNoteId) {
     for (const track of state.song.tracks) {
-      if (track === active) continue;
-      const candidate = hitNote(track, x, y);
-      if (candidate) { targetTrack = track; note = candidate; break; }
+      const selected = track.notes.find(n => n.id === state.selectedNoteId);
+      if (selected && selected.pitch === midi && beat >= selected.start - edge && beat <= selected.start + selected.duration + edge) {
+        targetTrack = track;
+        note = selected;
+        break;
+      }
+    }
+  }
+  if (!note) {
+    const active = activeTrack();
+    targetTrack = active;
+    note = hitNote(active, x, y);
+    if (!note) {
+      for (const track of state.song.tracks) {
+        if (track === active) continue;
+        const candidate = hitNote(track, x, y);
+        if (candidate) { targetTrack = track; note = candidate; break; }
+      }
     }
   }
   if (!note) return false;
@@ -1602,14 +1628,22 @@ async function newSong() {
 // ------------------------------- Keyboard UI ------------------------------
 function renderPianoKeys() {
   const box = $('pianoKeys');
+  const avail = box.clientWidth || 640;
   box.replaceChildren();
+  // Keep each white key at its previous width (~43px) while the keyboard
+  // itself spans the full bottom bar; wider windows show more octaves.
+  const octaves = Math.max(2, Math.min(6, Math.round((avail / 43 - 1) / 7)));
+  const semitones = octaves * 12 + 1;
+  const maxBaseOctave = Math.max(0, Math.floor((127 - semitones) / 12) - 1);
+  state.keyboardMaxOctave = maxBaseOctave;
+  if (state.octave > maxBaseOctave) state.octave = maxBaseOctave;
   const baseMidi = 12 * (state.octave + 1);
-  const semitones = 25;
   const whites = [];
   for (let s = 0; s < semitones; s++) if (!isBlackKey(baseMidi + s)) whites.push(s);
   const whiteW = 100 / whites.length;
   const whiteIndex = new Map(whites.map((s, i) => [s, i]));
-  $('octaveLabel').textContent = midiLabel(baseMidi) + '–' + midiLabel(baseMidi + 24);
+  lastKeyWidth = box.clientWidth;
+  $('octaveLabel').textContent = midiLabel(baseMidi) + '–' + midiLabel(baseMidi + semitones - 1);
   const addKey = (s, black) => {
     const midi = baseMidi + s;
     const el = document.createElement('div');
@@ -1919,17 +1953,6 @@ function duplicateActiveTrack() {
   renderAll();
 }
 
-$('addNoteBtn').onclick = () => {
-  const snap = Number($('snapSelect').value) || 0.5;
-  const start = Math.max(0, snapBeat(state.playheadBeat || 0));
-  const selected = activeTrack().notes.find(n => n.id === state.selectedNoteId);
-  const pitch = selected ? selected.pitch : 60;
-  const note = addNote(pitch, start, Math.max(0.5, snap * 2));
-  renderAll();
-  requestAnimationFrame(centerRollOnActiveNotes);
-  setStatus(`Inserted note at beat ${start} (pitch ${midiLabel(note.pitch)})`);
-};
-
 $('addTrackBtn').onclick = () => {
   pushUndo();
   const id = 'track-' + Date.now().toString(36);
@@ -2080,6 +2103,22 @@ for (const id of ['clipStartBeat', 'clipOffset', 'clipDuration', 'clipGain', 'cl
   };
 }
 
+let keyResizeTimer = 0;
+let lastKeyWidth = 0;
+function scheduleKeyLayout() {
+  clearTimeout(keyResizeTimer);
+  keyResizeTimer = setTimeout(() => {
+    const box = $('pianoKeys');
+    if (!box) return;
+    const w = box.clientWidth;
+    if (w && w !== lastKeyWidth) { lastKeyWidth = w; renderPianoKeys(); }
+  }, 60);
+}
+window.addEventListener('resize', scheduleKeyLayout);
+if (window.ResizeObserver) {
+  new ResizeObserver(scheduleKeyLayout).observe($('keyboard-bar'));
+}
+
 let keyWheelAccum = 0;
 let keyWheelTimer = 0;
 $('pianoKeys').addEventListener('wheel', (e) => {
@@ -2091,7 +2130,7 @@ $('pianoKeys').addEventListener('wheel', (e) => {
   if (Math.abs(keyWheelAccum) < threshold) return;
   const dir = keyWheelAccum < 0 ? 1 : -1;
   keyWheelAccum = 0;
-  const next = Math.max(0, Math.min(7, state.octave + dir));
+  const next = Math.max(0, Math.min(state.keyboardMaxOctave ?? 7, state.octave + dir));
   if (next !== state.octave) {
     state.octave = next;
     renderPianoKeys();

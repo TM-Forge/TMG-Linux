@@ -158,8 +158,17 @@ function _createTexture(gl, img, linear) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const filter = linear ? gl.LINEAR : gl.NEAREST;
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  const pot = img.width > 0 && (img.width & (img.width - 1)) === 0 &&
+              img.height > 0 && (img.height & (img.height - 1)) === 0;
+  if (linear && pot) {
+    // The baked glyph atlas is much larger than UI text sizes; mipmaps keep
+    // downscaled Kanit text smooth instead of aliased/pixelated.
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  } else {
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  }
   return texture;
 }
 
@@ -206,7 +215,7 @@ function _getOrCreateTexture(path) {
     .then((img) => {
       loadedWidth = img.width;
       loadedHeight = img.height;
-      return _createTexture(TEMF._gl, img, path === '_font/kanit.png');
+      return _createTexture(TEMF._gl, img, !!path && path.endsWith('_font/kanit.png'));
     })
     .then((texture) => {
       entry.status = 'loaded';
@@ -1390,7 +1399,7 @@ function preload(resources) {
             const img = await _loadImage(path);
 
             if (img && TEMF._gl) {
-              const texture = _createTexture(TEMF._gl, img);
+              const texture = _createTexture(TEMF._gl, img, !!path && path.endsWith('_font/kanit.png'));
 
               TEMF._textureCache.set(path, {
                 status: 'loaded',

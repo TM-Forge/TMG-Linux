@@ -176,7 +176,9 @@ def main():
         if places is None:
             raise SystemExit("font atlas does not fit in 1024x1024")
 
-    pixels = bytearray(atlas_w * atlas_h * 4)
+    # Keep RGB white everywhere so linear/mipmap filtering never blends glyph
+    # edges toward black through transparent texels.
+    pixels = bytearray(b"\xff\xff\xff\x00") * (atlas_w * atlas_h)
     glyph_table = {}
     for gid, (mask, w, h, left, top) in glyph_data.items():
         ax, ay = places[gid]
@@ -185,8 +187,7 @@ def main():
                 alpha = mask[row * w + col]
                 if alpha:
                     idx = ((ay + row) * atlas_w + ax + col) * 4
-                    pixels[idx] = 255; pixels[idx + 1] = 255
-                    pixels[idx + 2] = 255; pixels[idx + 3] = alpha
+                    pixels[idx + 3] = alpha
         glyph_table[str(gid)] = [ax, ay, w, h, left, top]
 
     out_dir.mkdir(parents=True, exist_ok=True)

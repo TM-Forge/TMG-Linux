@@ -81,6 +81,12 @@ writeBlock();
     const fill = await page.evaluate(`(()=>{const w=document.getElementById('roll-wrap');const c=document.getElementById('game');return {canvasW:parseFloat(c.style.width),wrapW:w.clientWidth,canvasH:parseFloat(c.style.height),wrapH:w.clientHeight,rectW:c.getBoundingClientRect().width,rectH:c.getBoundingClientRect().height};})()`);
     assert.ok(fill.canvasW >= fill.wrapW && fill.canvasH >= fill.wrapH, 'TME canvas fills the visible roll area even with few/no notes: ' + JSON.stringify(fill));
     assert.ok(fill.rectW >= fill.wrapW - 12 && fill.rectH >= fill.wrapH - 1, 'canvas covers the roll viewport');
+    const canvasChrome = await page.evaluate(`(()=>{const c=document.getElementById('game'),w=document.getElementById('roll-wrap');const cs=getComputedStyle(c),ws=getComputedStyle(w);return {border:[cs.borderTopWidth,cs.borderRightWidth,cs.borderBottomWidth,cs.borderLeftWidth],outline:cs.outlineStyle,shadow:cs.boxShadow,wrapBg:ws.backgroundColor,scrollbar:ws.scrollbarColor};})()`);
+    assert.deepEqual(canvasChrome.border, ['0px','0px','0px','0px'], 'canvas has no border/outline that could show as a white frame');
+    assert.equal(canvasChrome.outline, 'none');
+    assert.equal(canvasChrome.shadow, 'none');
+    assert.equal(canvasChrome.wrapBg, 'rgb(30, 30, 30)');
+    assert.notEqual(canvasChrome.scrollbar, 'auto', 'roll scrollbars use dark styling instead of light default bars');
     // Open the custom preset dropdown and choose an option by clicking it.
     await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="presetSelect"]').click()`);
     await page.waitFor(`document.querySelector('.cselect-list') && document.querySelectorAll('.cselect-list .cselect-opt').length===45`);
@@ -99,18 +105,22 @@ writeBlock();
     await page.evaluate(`(()=>{const s=document.getElementById('snapSelect'); s.value='0.5'; s.dispatchEvent(new Event('change'));})()`);
     assert.equal(await page.evaluate(`document.querySelector('.cselect-btn[data-select-id="snapSelect"] .cselect-text').textContent`), '1/8');
     // Piano keyboard fills the full bottom bar; wheel changes octave (no Oct buttons).
-    const keyboard = await page.evaluate(`(()=>{const bar=document.getElementById('keyboard-bar').getBoundingClientRect();const keys=document.getElementById('pianoKeys').getBoundingClientRect();return {barLeft:bar.left,barRight:bar.right,barWidth:bar.width,keysLeft:keys.left,keysRight:keys.right,keysWidth:keys.width,maxWidth:getComputedStyle(document.getElementById('pianoKeys')).maxWidth,octaveButtons:document.querySelectorAll('#keyboard-controls button').length,label:document.getElementById('octaveLabel').textContent,keys:document.querySelectorAll('#pianoKeys .pkey').length};})()`);
-    assert.equal(keyboard.maxWidth, '640px', 'piano keyboard width is capped smaller');
+    const keyboard = await page.evaluate(`(()=>{const bar=document.getElementById('keyboard-bar').getBoundingClientRect();const keys=document.getElementById('pianoKeys').getBoundingClientRect();const lab=document.getElementById('octaveLabel');const lr=lab.getBoundingClientRect();const ls=getComputedStyle(lab);return {barLeft:bar.left,barRight:bar.right,barWidth:bar.width,keysLeft:keys.left,keysRight:keys.right,keysWidth:keys.width,maxWidth:getComputedStyle(document.getElementById('pianoKeys')).maxWidth,octaveButtons:document.querySelectorAll('#keyboard-controls button').length,label:lab.textContent,labelWidth:lr.width,labelHeight:lr.height,labelVisible:ls.display!=='none'&&ls.visibility!=='hidden'&&parseFloat(ls.opacity)>0&&lr.width>0&&lr.height>0,keys:document.querySelectorAll('#pianoKeys .pkey').length};})()`);
+    assert.equal(keyboard.maxWidth, 'none', 'piano keyboard spans the full bottom bar');
     assert.equal(keyboard.octaveButtons, 0, 'octave buttons are replaced by wheel scrolling');
-    assert.equal(keyboard.keys, 25, 'all 25 keys are rendered');
-    assert.ok(keyboard.keysWidth <= 660 && keyboard.keysWidth < keyboard.barWidth * 0.7, 'piano keyboard is narrower than the bar: ' + keyboard.keysWidth + '/' + keyboard.barWidth);
-    assert.equal(keyboard.label, 'C3–C5');
-    const wheelUp = await page.evaluate(`(()=>{const keys=document.getElementById('pianoKeys');const ev=new WheelEvent('wheel',{deltaY:-120,bubbles:true,cancelable:true});const allowed=keys.dispatchEvent(ev);return {prevented:!allowed,label:document.getElementById('octaveLabel').textContent,base:document.querySelector('#pianoKeys .pkey.white')?.dataset.midi||document.querySelector('#pianoKeys .pkey')?.dataset.midi};})()`);
+    assert.ok(keyboard.keys >= 25, 'keyboard shows at least two octaves');
+    assert.ok(keyboard.keysWidth > keyboard.barWidth * 0.65, 'piano keyboard fills the bar width: ' + keyboard.keysWidth + '/' + keyboard.barWidth);
+    assert.match(keyboard.label, /^C3–C\d+$/);
+    assert.ok(keyboard.labelWidth > 10 && keyboard.labelHeight > 8 && keyboard.labelVisible, 'octave range text (C3–…) is visible: ' + JSON.stringify(keyboard));
+    const keyWidths = await page.evaluate(`Array.from(document.querySelectorAll('#pianoKeys .pkey:not(.black)')).map(el=>el.getBoundingClientRect().width)`);
+    assert.ok(new Set(keyWidths.map(w => w.toFixed(2))).size === 1, 'all white keys have the same width: ' + JSON.stringify(keyWidths));
+    assert.ok(keyWidths[0] >= 34 && keyWidths[0] <= 62, 'each key keeps the original physical width (~43px): ' + keyWidths[0]);
+    const wheelUp = await page.evaluate(`(()=>{const keys=document.getElementById('pianoKeys');const ev=new WheelEvent('wheel',{deltaY:-120,bubbles:true,cancelable:true});const allowed=keys.dispatchEvent(ev);return {prevented:!allowed,label:document.getElementById('octaveLabel').textContent,base:document.querySelector('#pianoKeys .pkey:not(.black)')?.dataset.midi||document.querySelector('#pianoKeys .pkey')?.dataset.midi};})()`);
     assert.equal(wheelUp.prevented, true, 'wheel over the keyboard is captured');
-    assert.equal(wheelUp.label, 'C4–C6', 'wheel up raises the octave');
+    assert.match(wheelUp.label, /^C4–C\d+$/, 'wheel up raises the octave');
     assert.equal(wheelUp.base, '60', 'wheel up shifts C3 to C4');
     await page.evaluate(`document.getElementById('pianoKeys').dispatchEvent(new WheelEvent('wheel',{deltaY:120,bubbles:true,cancelable:true}))`);
-    assert.equal(await page.evaluate(`document.getElementById('octaveLabel').textContent`), 'C3–C5', 'wheel down lowers the octave');
+    assert.match(await page.evaluate(`document.getElementById('octaveLabel').textContent`), /^C3–C\d+$/, 'wheel down lowers the octave');
     // Real mouse click on the empty grid inserts a note (not just the API).
     const rollPoint = await page.evaluate(`(()=>{const w=document.getElementById('roll-wrap').getBoundingClientRect();return {x:w.x+180,y:w.y+Math.min(w.height-24,80)};})()`);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rollPoint.x, y: rollPoint.y });
@@ -121,17 +131,14 @@ writeBlock();
     assert.match(await page.evaluate(`document.getElementById('statusText').textContent`), /Inserted note/);
     await page.evaluate(`document.querySelector('.menu-item[data-act="delete-note"]').click()`);
     await page.waitFor(`window.TmgSoundApp.getActiveTrack().notes.length===0`);
-    // The explicit + Note button inserts a note at the playhead.
-    await page.evaluate(`document.getElementById('addNoteBtn').click()`);
-    await page.waitFor(`window.TmgSoundApp.getActiveTrack().notes.length===1`);
-    assert.equal(await page.evaluate(`window.TmgSoundApp.getActiveTrack().notes[0].pitch`), 60);
-    await page.evaluate(`document.querySelector('.menu-item[data-act="delete-note"]').click()`);
-    await page.waitFor(`window.TmgSoundApp.getActiveTrack().notes.length===0`);
+    assert.equal(await page.evaluate(`document.getElementById('addNoteBtn')===null`), true, 'unused + Note button is removed');
     // Right-click a note removes it (and the roll expands to show out-of-range pitches).
     assert.ok(await page.evaluate(`window.TmgSoundApp.rollMetrics().rowH >= 15`), 'note rows are enlarged for readability');
     const tmeFont = await page.evaluate(`(async()=>{const r=await fetch('/tme/_font/kanit.js');return {status:r.status,text:typeof window.text==='function',width:typeof window.textWidth==='function'};})()`);
     assert.equal(tmeFont.status, 200, 'TME baked font atlas is served');
     assert.equal(tmeFont.text && tmeFont.width, true, 'TME new font/text drawing API is available');
+    const smoothFonts = await page.evaluate(`(async()=>{const gl=await (await fetch('/tme/temf-webgl.js')).text();const gpu=await (await fetch('/tme/temf-webgpu.js')).text();return {glMipmaps:gl.includes('generateMipmap'),gpuMipmaps:gpu.includes('mipmapFilter'),gpuMipChain:gpu.includes('mipLevelCount')};})()`);
+    assert.deepEqual(smoothFonts, { glMipmaps: true, gpuMipmaps: true, gpuMipChain: true }, 'TME font atlas uses smooth mipmapped filtering in WebGL and WebGPU');
     await page.evaluate(`window.TmgSoundApp.addNote(110, 0, 1, 0.85); window.TmgSoundApp.renderAll();`);
     await page.waitFor(`window.TmgSoundApp.rollMetrics().high>=111 && window.TmgSoundApp.state.tmeFrames>1`);
     const right = await page.evaluate(`(()=>{const n=window.TmgSoundApp.getActiveTrack().notes[0];const m=window.TmgSoundApp.rollMetrics();const c=document.getElementById('game');const r=c.getBoundingClientRect();const lw=parseFloat(c.style.width)||1000;const lh=parseFloat(c.style.height)||1000;const x=r.left+(m.labelW+(n.start+n.duration/2)*m.zoom)*(r.width/lw);const y=r.top+((m.high-n.pitch)*m.rowH+m.rowH/2)*(r.height/lh);const ev=new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y});const notCancelled=c.dispatchEvent(ev);return {prevented:!notCancelled,notes:window.TmgSoundApp.getActiveTrack().notes.length,status:document.getElementById('statusText').textContent};})()`);
@@ -144,6 +151,11 @@ writeBlock();
     assert.equal(await page.evaluate(`document.getElementById('mixer-section').classList.contains('collapsed')`), true);
     await page.evaluate(`document.getElementById('mixerToggle').click()`);
     assert.equal(await page.evaluate(`document.getElementById('mixer-section').classList.contains('collapsed')`), false);
+    // Touching notes at a shared boundary can be deleted individually: the
+    // selected note wins when right-clicking on/near the shared edge.
+    const touching = await page.evaluate(`(()=>{const app=window.TmgSoundApp;const t=app.getActiveTrack();t.notes.length=0;app.addNote(60,0,1,0.8);app.addNote(60,1,1,0.8);const first=t.notes.find(n=>n.start===0);app.state.selectedNoteId=first.id;app.renderAll();const m=app.rollMetrics();const c=document.getElementById('game');const r=c.getBoundingClientRect();const lw=parseFloat(c.style.width)||1000;const lh=parseFloat(c.style.height)||1000;const x=r.left+(m.labelW+1*m.zoom)*(r.width/lw);const y=r.top+((m.high-60)*m.rowH+m.rowH/2)*(r.height/lh);c.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:x,clientY:y}));return {remaining:t.notes.map(n=>n.start),deleted:first.id};})()`);
+    assert.deepEqual(touching.remaining, [1], 'right-clicking a shared note edge deletes the selected touching note, not its neighbour');
+    await page.evaluate(`window.TmgSoundApp.getActiveTrack().notes.length=0; window.TmgSoundApp.renderAll();`);
     // Add notes through the piano roll API and verify persistence + rendering.
     await page.evaluate(`window.TmgSoundApp.addNote(60, 0, 1, 0.9); window.TmgSoundApp.addNote(64, 1, 1, 0.8); window.TmgSoundApp.addNote(67, 2, 2, 0.85); window.TmgSoundApp.renderAll();`);
     assert.equal(await page.evaluate(`window.TmgSoundApp.getActiveTrack().notes.length`), 3);
@@ -302,7 +314,7 @@ writeBlock();
   }
 });
 
-test('Sound Tool fits the embedded Tool frame and inserts notes by mouse and + Note', async t => {
+test('Sound Tool fits the embedded Tool frame and inserts notes by mouse', async t => {
   if (!process.env.TMG_CHROMIUM) return t.skip('Set TMG_CHROMIUM to a test browser.');
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tmg-sound-embed-'));
   const project = path.join(base, 'game');
@@ -341,8 +353,10 @@ test('Sound Tool fits the embedded Tool frame and inserts notes by mouse and + N
     await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: clickX, y: clickY, button: 'left', clickCount: 1 });
     await page.waitFor(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);return f.contentWindow.TmgSoundApp.getActiveTrack().notes.length===1 && f.contentWindow.TmgSoundApp.state.drag===null})()`);
     assert.match(await page.evaluate(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);return f.contentDocument.getElementById('statusText').textContent})()`), /Inserted note/);
-    await page.evaluate(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);f.contentDocument.getElementById('addNoteBtn').click();})()`);
-    await page.waitFor(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);return f.contentWindow.TmgSoundApp.getActiveTrack().notes.length===2})()`);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: clickX + 80, y: clickY });
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: clickX + 80, y: clickY, button: 'left', clickCount: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: clickX + 80, y: clickY, button: 'left', clickCount: 1 });
+    await page.waitFor(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);return f.contentWindow.TmgSoundApp.getActiveTrack().notes.length===2 && f.contentWindow.TmgSoundApp.state.drag===null})()`);
     await page.evaluate(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);f.contentDocument.getElementById('mixerToggle').click();})()`);
     assert.equal(await page.evaluate(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);return f.contentDocument.getElementById('mixer-section').classList.contains('collapsed')})()`), false);
     assert.ok(await page.evaluate(`(()=>{const f=Array.from(document.querySelectorAll('#docs-view iframe')).find(f=>f.getBoundingClientRect().width>0);return f.contentDocument.getElementById('roll-wrap').getBoundingClientRect().height>=70})()`), 'expanded mixer still leaves a usable roll');
