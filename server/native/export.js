@@ -87,9 +87,8 @@ function loadNativeConfig(projectDir, options = {}) {
     if (!Number.isInteger(native.height) || native.height < 1 || native.height > 16384) errors.push('native.height must be an integer between 1 and 16384');
     else height = native.height;
   }
-  const explicitIcon = native.icon !== undefined && native.icon !== null;
   let icon = checkString('icon', '');
-  if (!icon && !explicitIcon) {
+  if (!icon) {
     const rootIcon = path.join(project, 'icon.png');
     if (fs.existsSync(rootIcon) && fs.statSync(rootIcon).isFile()) icon = 'icon.png';
   }
@@ -162,21 +161,21 @@ function validateNativeSettings(projectDir, input) {
   }
   if (input.icon !== undefined && input.icon !== null) {
     const icon = checkString('icon');
-    if (icon === '') {
-      out.icon = ''; // explicit disable of automatic root icon.png
-    } else if (!icon.toLowerCase().endsWith('.png')) {
-      errors.push('native.icon must reference a .png file');
-    } else {
-      const iconPath = path.resolve(project, icon);
-      if (!iconPath.startsWith(project + path.sep) || !fs.existsSync(iconPath) || !fs.statSync(iconPath).isFile()) {
-        errors.push(`native.icon not found in project: ${icon}`);
+    if (icon) {
+      if (!icon.toLowerCase().endsWith('.png')) {
+        errors.push('native.icon must reference a .png file');
       } else {
-        const head = Buffer.alloc(8);
-        const fd = fs.openSync(iconPath, 'r');
-        try { fs.readSync(fd, head, 0, 8, 0); } finally { fs.closeSync(fd); }
-        if (!head.equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
-          errors.push(`native.icon must be a valid PNG file: ${icon}`);
-        } else out.icon = icon;
+        const iconPath = path.resolve(project, icon);
+        if (!iconPath.startsWith(project + path.sep) || !fs.existsSync(iconPath) || !fs.statSync(iconPath).isFile()) {
+          errors.push(`native.icon not found in project: ${icon}`);
+        } else {
+          const head = Buffer.alloc(8);
+          const fd = fs.openSync(iconPath, 'r');
+          try { fs.readSync(fd, head, 0, 8, 0); } finally { fs.closeSync(fd); }
+          if (!head.equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+            errors.push(`native.icon must be a valid PNG file: ${icon}`);
+          } else out.icon = icon;
+        }
       }
     }
   }
@@ -369,6 +368,9 @@ function exportNative(projectPath, platform, options = {}) {
   const root = getRoot(options);
   const log = typeof options.onLog === 'function' ? options.onLog : () => {};
   const config = loadNativeConfig(project, options);
+  if (!config.icon) {
+    throw new Error('Native export requires an icon: add icon.png to the project root or set native.icon in Project Settings.');
+  }
   log('Validating TSL project...');
   let compiled;
   try {

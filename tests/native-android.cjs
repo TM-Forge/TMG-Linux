@@ -355,7 +355,7 @@ test('Android export rejects projects without a launcher icon', () => {
     fs.writeFileSync(path.join(runtimeDir, 'tmr-android-template.apk'), makeTemplateApk());
     assert.throws(
       () => exportNative(dir, 'android', { runtimeDir, keyDir, fontDir: FONT_DIR }),
-      /Android export requires a launcher icon/,
+      /requires an icon/,
     );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

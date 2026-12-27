@@ -47,7 +47,6 @@
             <label for="native-orientation">${tr('projectSettings.orientation', 'Orientation')}<select id="native-orientation"><option value="">${tr('projectSettings.orientationDefault', 'default (landscape)')}</option><option value="landscape">landscape</option><option value="portrait">portrait</option></select></label>
             <label for="native-icon">${tr('projectSettings.iconPng', 'Icon PNG')}<input id="native-icon" type="text" spellcheck="false" placeholder="icon.png (auto from root)"></label>
           </div>
-          <label class="project-settings-check"><input id="native-disable-icon" type="checkbox"> ${tr('projectSettings.disableIcon', 'Disable automatic project-root icon.png')}</label>
           <div class="project-settings-hint">${tr('projectSettings.hint', 'Studio Name sets the install folder for exported games: Linux <code>~/&lt;Studio Name&gt;/&lt;name&gt;</code> and Windows <code>%USERPROFILE%\\&lt;Studio Name&gt;\\&lt;name&gt;</code>. Android icons are converted to mipmap sizes 48/72/96/144/192 px, Windows to 16/32/48/256 px, and Linux to Wayland ARGB sizes 16–256 px. Enter a project-relative PNG path to override the root icon.')}</div>
         </section>
         <section class="project-settings-section" id="android-signing-section">
@@ -108,7 +107,6 @@
       height: $('#native-height'),
       orientation: $('#native-orientation'),
       icon: $('#native-icon'),
-      disableIcon: $('#native-disable-icon'),
     };
     const before = document.activeElement;
     $('.project-settings-path').textContent = project || 'No project open';
@@ -257,35 +255,21 @@
       element.addEventListener('input', () => { androidFormTouched = true; });
       element.addEventListener('change', () => { androidFormTouched = true; });
     }
-    function syncIconInput() {
-      if (fields.disableIcon.checked) {
-        fields.icon.value = '';
-        fields.icon.disabled = true;
-      } else {
-        fields.icon.disabled = false;
-      }
-    }
-    fields.disableIcon.onchange = syncIconInput;
     function exclusions() { return input.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean); }
     function nativePayload() {
       const native = {};
       for (const [key, element] of Object.entries(fields)) {
-        if (key === 'disableIcon') continue;
         const value = element.value.trim();
         if (value !== '') native[key] = value;
       }
-      if (fields.disableIcon.checked) native.icon = '';
       return native;
     }
     function applyNative(native) {
       const settings = native && typeof native === 'object' ? native : {};
       for (const [key, element] of Object.entries(fields)) {
-        if (key === 'disableIcon') continue;
         const value = settings[key];
         element.value = value === undefined || value === null ? '' : String(value);
       }
-      fields.disableIcon.checked = settings.icon === '';
-      syncIconInput();
     }
     async function submit() {
       save.disabled = true; show(tr('projectSettings.saving', 'Saving…'));

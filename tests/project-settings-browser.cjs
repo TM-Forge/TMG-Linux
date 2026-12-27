@@ -43,17 +43,16 @@ test('Build Settings saves files and folders; Explorer hides TSL; right-click an
       document.getElementById('native-width').value='800';
       document.getElementById('native-height').value='600';
       document.getElementById('native-orientation').value='portrait';
-      document.getElementById('native-disable-icon').click();
       document.querySelector('#project-settings [data-action="save"]').click()`);
     await page.waitFor(`document.querySelector('.project-settings-status').textContent==='Saved to .tmeconfig.'`);
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(project,'.tmeconfig'),'utf8')),{exclude:['art/source','tools','notes.txt'],custom:{keep:true},native:{studioName:'Studio Name',title:'Native Settings Game',appId:'com.example.settingsgame',versionName:'2.0.0',orientation:'portrait',versionCode:3,width:800,height:600,icon:''}});
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(project,'.tmeconfig'),'utf8')),{exclude:['art/source','tools','notes.txt'],custom:{keep:true},native:{studioName:'Studio Name',title:'Native Settings Game',appId:'com.example.settingsgame',versionName:'2.0.0',orientation:'portrait',versionCode:3,width:800,height:600}});
     assert.equal(await page.evaluate(`document.querySelector('.project-settings-folders')===null && document.querySelector('.project-settings-nav')===null`),true,'settings page stays inside one modal');
     const screenshot=await page.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync('/tmp/tmg-build-settings.png',Buffer.from(screenshot.data,'base64'));
     await page.evaluate(`document.querySelector('#project-settings .modal-close').click();handleMenuAction('project-settings')`);
     await page.waitFor(`document.getElementById('build-excludes')?.value.split(String.fromCharCode(10)).join(',')==='art/source,tools,notes.txt'`);
     assert.equal(await page.evaluate(`document.getElementById('native-title').value`),'Native Settings Game');
     assert.equal(await page.evaluate(`document.getElementById('native-studio-name').value`),'Studio Name');
-    assert.equal(await page.evaluate(`document.getElementById('native-disable-icon').checked`),true);
+    assert.equal(await page.evaluate(`document.getElementById('native-disable-icon')===null`),true,'disable automatic icon checkbox is removed');
     // Project Settings can configure all APK signing key/certificate details,
     // create the files with Node crypto (no Java), delete and recreate them.
     assert.equal(await page.evaluate(`document.getElementById('android-key-size')===null && document.getElementById('android-key-serial')===null`),true,'RSA key size and serial controls are absent from Project Settings');

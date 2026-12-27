@@ -15,12 +15,11 @@ compiled `game.tslb` bytecode plus PNG/WAV/font assets in one `game.tmpk` pack.
    densities `mdpi`/`hdpi`/`xhdpi`/`xxhdpi`/`xxxhdpi` at 48/72/96/144/192 px,
    Windows PE icon resources at 16/32/48/256 px (plus window icon), and Linux
    Wayland `xdg-toplevel-icon-v1` ARGB buffers at 16/24/32/48/64/96/128/256 px.
-   A different PNG can be selected with `native.icon` in `.tmeconfig`; an
-   explicit empty `native.icon` disables the root icon for Windows/Linux. All
+   A different PNG can be selected with `native.icon` in `.tmeconfig`. All
    of these fields can be edited in **File → Project Settings**.
-   **Android export requires an icon** and fails with an error when neither a
-   root `icon.png` nor `native.icon` is configured; the TMR Android template
-   ships no default launcher icons.
+   **Every native export (Linux, Windows and Android) requires an icon** and
+   fails with an error when neither a root `icon.png` nor `native.icon` is
+   configured; the TMR templates ship no default launcher icons.
 
    Configure optional native settings in `.tmeconfig`:
 
@@ -54,7 +53,7 @@ Outputs go to separate folders so the TMA exports (`exports/<name>-linux`,
   default `Time And Time Studio`) and writes
   `~/.local/share/applications/<appId>.desktop` (plus an icon in
   `~/.local/share/icons/hicolor/256x256/apps/`) so it appears in the Super /
-  application menu; `icon.png` is included when an app icon is configured
+  application menu; `icon.png` is included
 - `exports/<name>-windows-native/<name>.exe` — runnable GUI PE executable (no
   console window); `vulkan-1.dll`, `vk_swiftshader.dll` and
   `vk_swiftshader_icd.json` are copied beside it. The runtime uses the system

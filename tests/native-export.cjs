@@ -124,6 +124,9 @@ function makeProject(extraFiles = {}) {
     fs.mkdirSync(path.dirname(full), { recursive: true });
     fs.writeFileSync(full, data);
   }
+  if (!Object.prototype.hasOwnProperty.call(extraFiles, 'icon.png')) {
+    fs.writeFileSync(path.join(dir, 'icon.png'), makePng(8, 8, Buffer.alloc(8 * 8 * 4, 255)));
+  }
   return dir;
 }
 
@@ -306,7 +309,7 @@ test('native export writes single-file Linux and Windows executables with pack f
     const pack = extractPackFromExecutable(linux.executable);
     const parsed = tmpk.readTmpk(pack);
     assert.ok(parsed.entries.some(e => e.path === 'game.tslb'));
-    assert.equal(parsed.entries.find(e => e.path === 'runtime.cfg').data.toString('utf8'), 'title=Native Demo\nwidth=640\nheight=480\norientation=landscape\nappId=com.example.nativedemo\n');
+    assert.equal(parsed.entries.find(e => e.path === 'runtime.cfg').data.toString('utf8'), 'title=Native Demo\nwidth=640\nheight=480\norientation=landscape\nappId=com.example.nativedemo\nicon=icon.png\n');
     const winPack = extractPackFromExecutable(win.executable);
     assert.ok(tmpk.readTmpk(winPack).entries.some(e => e.type === tmpk.TYPE.FONT));
     assert.throws(() => exportNative(dir, 'macos', { runtimeDir, fontDir: FONT_DIR }), /Unsupported native export platform/);
@@ -625,9 +628,12 @@ test('project root icon.png is auto-detected for Linux and Windows native export
     const winBuf = fs.readFileSync(win.executable);
     assert.ok(winBuf.includes(Buffer.from('.rsrc', 'ascii')));
     assert.ok(winBuf.includes(Buffer.from('VS_VERSION_INFO', 'utf16le')));
-    // Explicit empty icon disables the root icon.
-    fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({ native: { title: 'No Icon', icon: '' } }));
+    // Empty native.icon no longer disables the root icon; every native export needs an icon.
+    fs.writeFileSync(path.join(dir, '.tmeconfig'), JSON.stringify({ native: { title: 'No Icon Override', icon: '' } }));
+    assert.equal(loadNativeConfig(dir).icon, 'icon.png');
+    fs.rmSync(path.join(dir, 'icon.png'));
     assert.equal(loadNativeConfig(dir).icon, null);
+    assert.throws(() => exportNative(dir, 'linux', { runtimeDir, fontDir: FONT_DIR }), /requires an icon/);
     // An explicit other PNG overrides the root icon.
     fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'assets/alt.png'), makePng(4, 4, Buffer.alloc(4 * 4 * 4, 128)));
