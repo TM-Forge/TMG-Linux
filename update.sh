@@ -51,8 +51,9 @@ rm -rf "$OUT/TME/TSL" "$OUT/TME/node_modules"
 printf '%s\n' "$VER" > "$OUT/APP_VERSION"
 printf '%s\n' "$RUNTIME_VERSION" > "$OUT/RUNTIME_VERSION"
 sed -E "s/^[[:space:]]*RUNTIME_VERSION[[:space:]]*=.*/RUNTIME_VERSION=$RUNTIME_VERSION/" "$ROOT/build-settings.conf" > "$OUT/build-settings.conf"
-cp "$ROOT/api.json"          "$OUT/api.json"
-cp "$ROOT/tsl-api.json"      "$OUT/tsl-api.json"
+for api_file in api.json api.en.json api.th.json tsl-api.json tsl-api.en.json tsl-api.th.json; do
+  [[ -f "$ROOT/$api_file" ]] && cp "$ROOT/$api_file" "$OUT/$api_file"
+done
 cp "$ROOT/run-tmg.sh"        "$OUT/run-tmg.sh"
 cp "$ROOT/TMG.desktop"       "$OUT/TMG.desktop"
 cp "$ROOT/public/favicon.svg" "$OUT/favicon.svg"
