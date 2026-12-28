@@ -8,6 +8,8 @@ TMFORGE_SCRIPTS="$ROOT/scripts"
 [[ -f "$TMFORGE_SCRIPTS/tma_ui.sh" ]] || TMFORGE_SCRIPTS="$REPO_ROOT/App/TMA/scripts"
 source "$TMFORGE_SCRIPTS/tma_ui.sh"
 source "$TMFORGE_SCRIPTS/tma_shared.sh"
+# shellcheck disable=SC1091
+source "$ROOT/scripts/build-settings.sh"
 APP_OUTPUT_DIR="$(tmforge_app_output_dir "$ROOT")"
 export TMFORGE_CLI_SUDO_POLICY=none
 tma_ui_bootstrap 'TMG BUILD' "$REPO_ROOT" "$ROOT/build.log" "$0" "$@"
