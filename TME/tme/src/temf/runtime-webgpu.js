@@ -570,6 +570,14 @@ async function initWebGPU() {
   if (!TEMF._device) {
     throw new Error('WebGPU: Failed to request device.');
   }
+  TEMF._gpuBackend = 'webgpu';
+  try {
+    const info = adapter.info || (typeof adapter.requestAdapterInfo === 'function' ? await adapter.requestAdapterInfo() : null);
+    TEMF._gpuRenderer = info
+      ? [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(' ')
+      : 'WebGPU';
+    if (!TEMF._gpuRenderer) TEMF._gpuRenderer = 'WebGPU';
+  } catch (e) { TEMF._gpuRenderer = 'WebGPU'; }
 
   TEMF._canvas = document.getElementById('game');
   if (!TEMF._canvas) {
@@ -1806,6 +1814,14 @@ function _perfFinishFrame(now, frameStart, updateMs, drawMs, renderMs, peakUpdat
     { name: 'draw()', selfMs: perf.drawMs / frames, totalMs: perf.drawMs / frames, percent: avgFrame > 0 ? (perf.drawMs / frames) / avgFrame * 100 : 0, calls: frames, peakMs: perf.peakDrawMs },
     { name: 'render()', selfMs: perf.renderMs / frames, totalMs: perf.renderMs / frames, percent: avgFrame > 0 ? (perf.renderMs / frames) / avgFrame * 100 : 0, calls: frames, peakMs: perf.peakRenderMs },
   ];
+  let textureBytes = 0;
+  if (TEMF._textureCache && typeof TEMF._textureCache.forEach === 'function') {
+    TEMF._textureCache.forEach((entry) => {
+      if (entry && entry.status === 'loaded' && entry.width > 0 && entry.height > 0) {
+        textureBytes += entry.width * entry.height * 4;
+      }
+    });
+  }
   const message = {
     type: 'tmg-perf',
     fps,
@@ -1814,6 +1830,11 @@ function _perfFinishFrame(now, frameStart, updateMs, drawMs, renderMs, peakUpdat
     drawCalls: TEMF._lastDrawCalls || 0,
     jsHeapMb: heap,
     cpuPercent: Math.min(100, Math.round((perf.busyMs / elapsed) * 1000) / 10),
+    gpuPercent: Math.min(100, Math.round((perf.renderMs / elapsed) * 1000) / 10),
+    gpuFrameMs: perf.renderMs / frames,
+    gpuMemoryMb: Math.round((textureBytes / (1024 * 1024)) * 10) / 10,
+    gpuBackend: TEMF._gpuBackend || 'webgpu',
+    gpuRenderer: TEMF._gpuRenderer || '',
     hotspots,
   };
   try {

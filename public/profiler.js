@@ -14,6 +14,13 @@
       maxSpikeMs: 0,
       drawCalls: 0,
       jsHeapMb: null,
+      cpuPercent: null,
+      gpuPercent: null,
+      gpuFrameMs: null,
+      gpuMemoryMb: null,
+      gpuBackend: '',
+      gpuRenderer: '',
+      previewAt: 0,
       hotspots: [],
     },
     history: [],
@@ -31,6 +38,10 @@
     return typeof v === 'number' && Number.isFinite(v) ? v.toFixed(digits) : '--';
   }
 
+  function isPreviewFresh() {
+    return state.frame.previewAt > 0 && Date.now() - state.frame.previewAt < 1500;
+  }
+
   // Build Compact HUD Overlay (toggled with F3)
   const hud = el('div', 'tmg-perf-hud');
   hud.id = 'tmg-perf-hud';
@@ -43,19 +54,16 @@
       return;
     }
     hud.style.display = 'flex';
-    const gpuText = state.sys.gpu?.utilPercent !== null && state.sys.gpu?.utilPercent !== undefined
-      ? `${state.sys.gpu.utilPercent}%`
-      : '--';
-    // CPU and RAM show only what the TMG app/preview processes use, never the
-    // whole machine's busy CPU or total/used system memory.
-    const app = state.sys.app || {};
-    const cpuValue = app.cpuPercent != null ? app.cpuPercent : state.sys.cpuPercent;
-    const ramValue = app.memoryMb != null && app.memoryMb > 0
-      ? app.memoryMb
-      : (state.frame.jsHeapMb != null ? state.frame.jsHeapMb : (state.sys.memory?.processRssMb || 0));
+    // Profiler metrics belong to the running game preview only — no system
+    // totals and no TMG/Node process tree values.
+    if (!isPreviewFresh()) {
+      hud.textContent = 'FPS -- | CPU -- | GPU -- | RAM -- | Draw --';
+      return;
+    }
     hud.textContent =
       `FPS ${Math.round(state.frame.fps)} (${formatNum(state.frame.frameMs)}ms) | ` +
-      `CPU ${formatNum(cpuValue, 0)}% | GPU ${gpuText} | RAM ${formatNum(ramValue, 0)} MB | Draw ${state.frame.drawCalls}`;
+      `CPU ${formatNum(state.frame.cpuPercent, 0)}% | GPU ${formatNum(state.frame.gpuPercent, 0)}% | ` +
+      `RAM ${formatNum(state.frame.jsHeapMb, 0)} MB | Draw ${state.frame.drawCalls}`;
   }
 
   // Build Profiler Panel UI
@@ -159,25 +167,21 @@
 
   function renderPanel() {
     if (!cardsEl || !tbodyEl) return;
-    const gpu = state.sys.gpu || {};
-    const mem = state.sys.memory || {};
-    const app = state.sys.app || {};
-    const gpuSub = [
-      gpu.vramUsedMb != null ? `${gpu.vramUsedMb}/${gpu.vramTotalMb || '?'} MB VRAM` : null,
-      gpu.tempC != null ? `${gpu.tempC} C` : null,
-    ].filter(Boolean).join(' · ') || 'DRM sysfs';
-    const appCpu = app.cpuPercent != null ? app.cpuPercent : state.sys.cpuPercent;
-    const appRam = app.memoryMb != null && app.memoryMb > 0
-      ? app.memoryMb
-      : (mem.processRssMb || 0);
-    const appProcSub = app.processCount ? `App · ${app.processCount} proc` : 'App usage';
+    const previewOn = isPreviewFresh();
+    const gpuSubParts = previewOn ? [
+      state.frame.gpuBackend ? String(state.frame.gpuBackend).toUpperCase() : null,
+      state.frame.gpuRenderer || null,
+      state.frame.gpuFrameMs != null ? `${formatNum(state.frame.gpuFrameMs, 2)} ms` : null,
+      state.frame.gpuMemoryMb != null ? `${formatNum(state.frame.gpuMemoryMb, 1)} MB tex` : null,
+    ].filter(Boolean) : [];
+    const previewSub = previewOn ? 'Preview' : 'Preview not running';
 
     const items = [
-      { label: 'FPS', val: `${Math.round(state.frame.fps)}`, sub: `1% low ${Math.round(state.frame.low1Fps)} · ${formatNum(state.frame.frameMs)}ms` },
-      { label: 'CPU', val: `${formatNum(appCpu, 1)}%`, sub: `${appProcSub} · Spike ${formatNum(state.frame.maxSpikeMs)}ms` },
-      { label: 'GPU', val: gpu.utilPercent != null ? `${gpu.utilPercent}%` : '--', sub: gpuSub },
-      { label: 'RAM', val: `${formatNum(appRam, 1)} MB`, sub: `${appProcSub}${state.frame.jsHeapMb != null ? ` · JS ${formatNum(state.frame.jsHeapMb, 0)} MB` : ''}` },
-      { label: 'Draw Calls', val: `${state.frame.drawCalls}`, sub: 'per frame' },
+      { label: 'FPS', val: previewOn ? `${Math.round(state.frame.fps)}` : '--', sub: previewOn ? `1% low ${Math.round(state.frame.low1Fps)} · ${formatNum(state.frame.frameMs)}ms` : previewSub },
+      { label: 'CPU', val: previewOn ? `${formatNum(state.frame.cpuPercent, 1)}%` : '--', sub: previewOn ? `Preview · Spike ${formatNum(state.frame.maxSpikeMs)}ms` : previewSub },
+      { label: 'GPU', val: previewOn ? `${formatNum(state.frame.gpuPercent, 1)}%` : '--', sub: previewOn ? (gpuSubParts.join(' · ') || 'Preview GPU') : previewSub },
+      { label: 'RAM', val: previewOn ? `${formatNum(state.frame.jsHeapMb, 1)} MB` : '--', sub: previewOn ? 'Preview JS heap' : previewSub },
+      { label: 'Draw Calls', val: previewOn ? `${state.frame.drawCalls}` : '--', sub: previewOn ? 'per frame' : previewSub },
     ];
 
     cardsEl.textContent = '';
@@ -232,16 +236,28 @@
     } catch { /* ignore */ }
   }
 
-  // Receive frame & code hotspot telemetry from Preview iframe
+  // Receive frame & code hotspot telemetry from the Preview iframe only.
   window.addEventListener('message', (ev) => {
     if (state.paused || !ev.data || ev.data.type !== 'tmg-perf') return;
+    // Tool iframes (Sound Tool etc.) also run TME; ignore their telemetry so
+    // the Profiler reflects only the game preview.
+    const previewFrame = document.getElementById('preview-frame');
+    if (previewFrame && ev.source && ev.source !== window &&
+        ev.source !== previewFrame.contentWindow) return;
     const d = ev.data;
+    state.frame.previewAt = Date.now();
     state.frame.fps = d.fps || 0;
     state.frame.low1Fps = d.low1Fps || 0;
     state.frame.frameMs = d.frameMs || 0;
     state.frame.maxSpikeMs = Math.max(state.frame.maxSpikeMs, d.frameMs || 0);
     state.frame.drawCalls = d.drawCalls || 0;
     state.frame.jsHeapMb = typeof d.jsHeapMb === 'number' ? d.jsHeapMb : null;
+    state.frame.cpuPercent = typeof d.cpuPercent === 'number' ? d.cpuPercent : null;
+    state.frame.gpuPercent = typeof d.gpuPercent === 'number' ? d.gpuPercent : null;
+    state.frame.gpuFrameMs = typeof d.gpuFrameMs === 'number' ? d.gpuFrameMs : null;
+    state.frame.gpuMemoryMb = typeof d.gpuMemoryMb === 'number' ? d.gpuMemoryMb : null;
+    state.frame.gpuBackend = typeof d.gpuBackend === 'string' ? d.gpuBackend : '';
+    state.frame.gpuRenderer = typeof d.gpuRenderer === 'string' ? d.gpuRenderer : '';
     if (Array.isArray(d.hotspots)) state.frame.hotspots = d.hotspots;
     if (d.frameMs > 0) {
       state.history.push(d.frameMs);
