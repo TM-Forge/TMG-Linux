@@ -377,7 +377,7 @@ if (fs.existsSync(LINUX_RUNTIME_BIN)) {
 }
 
 if (fs.existsSync(LINUX_SETUP_BIN) && fs.existsSync(LINUX_RUNTIME_BIN)) {
-  test('exported Linux setup installs silently, embeds icon, and writes desktop entry', () => {
+  test('exported Linux setup installs silently, embeds icon, writes desktop entry, and uninstalls cleanly', () => {
     const dir = makeProject({ 'icon.png': makePng(8, 8, Buffer.alloc(8 * 8 * 4, 200)) });
     const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-linux-setup-rt-'));
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-linux-setup-home-'));
@@ -419,6 +419,17 @@ if (fs.existsSync(LINUX_SETUP_BIN) && fs.existsSync(LINUX_RUNTIME_BIN)) {
       assert.match(desktop, new RegExp('^Exec="' + path.join(installDir, exported.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"$', 'm'));
       assert.match(desktop, /^Icon=com\.example\.setupdemo$/m);
       assert.ok(fs.existsSync(path.join(dataHome, 'icons', 'hicolor', '256x256', 'apps', 'com.example.setupdemo.png')), 'desktop icon installed');
+      const copiedSetup = path.join(installDir, exported.name + '-setup');
+      assert.ok(fs.existsSync(copiedSetup), 'installer copies itself into the installed game folder');
+      assert.ok(fs.existsSync(path.join(installDir, '.tmforge-installed')), 'install marker written for the uninstaller');
+      execFileSync(copiedSetup, ['--uninstall', '--silent'], {
+        env: { ...process.env, HOME: home, XDG_DATA_HOME: dataHome, TMFORGE_GAMES_ROOT: '', TMFORGE_ROOT: '' },
+        stdio: 'pipe',
+        timeout: 15000,
+      });
+      assert.equal(fs.existsSync(installDir), false, 'uninstall removes the installed game folder');
+      assert.equal(fs.existsSync(desktopPath), false, 'uninstall removes the desktop entry');
+      assert.equal(fs.existsSync(path.join(dataHome, 'icons', 'hicolor', '256x256', 'apps', 'com.example.setupdemo.png')), false, 'uninstall removes the desktop icon');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
       fs.rmSync(runtimeDir, { recursive: true, force: true });
