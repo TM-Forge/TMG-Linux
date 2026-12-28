@@ -2645,7 +2645,9 @@ body.pixel-tool-active .tool-status:empty { display: none; }
   bottom: 0;
   background: var(--bg-primary);
   z-index: 1400;
-  display: none;
+  /* Visible from first paint: the editor must never flash before the
+     Open/New Project landing screen or the project-loading overlay. */
+  display: flex;
   align-items: center;
   justify-content: center;
 }

@@ -61,6 +61,7 @@ run "TMG / GitHub browser dialog (centered Back, revert)" node --test tests/gith
 run "TMG / JSON state browser sync" node --test tests/json-state-browser.cjs
 run "TMG / Language files + TMG Settings + auto-detect" node --test tests/language-browser.cjs
 run "TMG / Project open/new/loading bar" node --test tests/project-loading-browser.cjs
+run "TMG / Start screen covers editor from first paint" node --test tests/start-screen-browser.cjs
 run "TMG / Project settings browser UI + APK signing key" node --test tests/project-settings-browser.cjs
 run "TMG / Docs sidebar tabs" node --test tests/docs-sidebar-browser.cjs
 run "TMG / Editor metrics, scroll sync and editing" node --test tests/editor-browser.cjs
