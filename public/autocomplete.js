@@ -301,8 +301,11 @@
     const lowerPrefix = prefix.toLowerCase();
     return suggestions.filter(s => {
       const label = String(s.label || '');
-      const lower = label.toLowerCase();
-      return lower.startsWith(lowerPrefix) && lower !== lowerPrefix;
+      return label.toLowerCase().startsWith(lowerPrefix);
+    }).sort((a, b) => {
+      const aExact = String(a.label || '').toLowerCase() === lowerPrefix ? 0 : 1;
+      const bExact = String(b.label || '').toLowerCase() === lowerPrefix ? 0 : 1;
+      return aExact - bExact;
     });
   }
 
@@ -357,14 +360,25 @@
     }
     const sigMatch = insertText.match(/^(\.?[a-zA-Z_][a-zA-Z0-9_]*)\(.*\)$/);
     if (sigMatch) insertText = sigMatch[1] + '(';
+    const callable = suggestion.kind === 'function' ||
+      (Array.isArray(suggestion.parameters) && suggestion.parameters.length > 0);
+    if (callable && !insertText.endsWith('(') && editor.value.charAt(position) !== '(') {
+      insertText += '(';
+    }
 
     if (window.editor && window.editor.saveUndoState) window.editor.saveUndoState();
     editor.value = editor.value.substring(0, wordStart) + insertText + editor.value.substring(position);
-    editor.setSelectionRange(wordStart + insertText.length, wordStart + insertText.length);
+    const caret = wordStart + insertText.length;
+    editor.setSelectionRange(caret, caret);
     hideAutocomplete();
     editor.focus();
     if (window.editor && window.editor.notifyExternalEdit) window.editor.notifyExternalEdit();
     if (window.editor && window.editor.revealCursor) window.editor.revealCursor();
+    if (insertText.endsWith('(') && typeof window.showSignatureHelp === 'function') {
+      window.showSignatureHelp(caret);
+    } else {
+      document.dispatchEvent(new CustomEvent('tmg-editor-edit'));
+    }
   }
 
   function escapeHtml(str) {
@@ -495,7 +509,7 @@
     apiLoadPromise = fetch('/api/tme-api/completion', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project })
+      body: JSON.stringify({ project, lang: (window.TmgI18n && window.TmgI18n.code) || 'en' })
     })
       .then(r => r.json())
       .then(data => {
@@ -503,17 +517,27 @@
           label: item.label,
           kind: item.kind || 'function',
           detail: item.detail || '',
-          signature: item.signature || ''
+          signature: item.signature || '',
+          description: item.description || '',
+          returnDesc: item.returnDesc || '',
+          parameters: Array.isArray(item.parameters) ? item.parameters : []
         }));
       })
-      .catch(e => { apiLoadPromise = null; console.error('Failed to load TME API:', e); });
+      .catch(e => {
+        apiLoadPromise = null;
+        lastApiLoadProject = undefined;
+        window.tmeApiCompletionItems = window.tmeApiCompletionItems || [];
+        console.error('Failed to load TME API:', e);
+      });
     return apiLoadPromise;
   }
   window.refreshAutocompleteApi = loadTmeApiCompletion;
 
+  window.tmgAutocomplete = { determineContext, generateSuggestions, selectAutocompleteItem };
+
   loadTmeApiCompletion();
   setInterval(() => {
     const project = window.currentProjectPath || '';
-    if (project !== lastApiLoadProject) loadTmeApiCompletion();
+    if (project !== lastApiLoadProject || !apiLoadPromise) loadTmeApiCompletion();
   }, 500);
 })();

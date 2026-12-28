@@ -64,6 +64,7 @@ run "TMG / Project open/new/loading bar" node --test tests/project-loading-brows
 run "TMG / Project settings browser UI + APK signing key" node --test tests/project-settings-browser.cjs
 run "TMG / Docs sidebar tabs" node --test tests/docs-sidebar-browser.cjs
 run "TMG / Editor metrics, scroll sync and editing" node --test tests/editor-browser.cjs
+run "TMG / Autocomplete + signature help" node --test tests/autocomplete-data.test.cjs tests/autocomplete-browser.cjs
 run "TMG / Profiler app-only metrics" node --test tests/profiler-browser.cjs
 run "Pixel Editor / Import PNG expands paper for large images" node --test tests/pixel-import-browser.cjs
 run "TMG / Pixel, Tile Map, Tile Set tools" node --test tests/tile-tools-browser.cjs
