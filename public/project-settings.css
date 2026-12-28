@@ -18,8 +18,14 @@
 .project-settings-status{font-size:11px;min-height:18px;margin-top:10px;color:var(--text-secondary);white-space:pre-wrap}
 .project-settings-status.error{color:var(--error)}
 .app-settings-modal{width:480px}
-.app-settings-modal .tmg-language-select{box-sizing:border-box;width:100%;padding:7px 9px;background:var(--bg-input);color:var(--text-primary);font:12px 'Kanit',sans-serif;border:1px solid var(--border-dark)}
+.app-settings-modal .tmg-language-dropdown{width:100%;margin:0 0 6px}
+.app-settings-modal .tmg-language-select{box-sizing:border-box;width:100%;height:34px;padding:0 10px;line-height:32px;background:var(--bg-input);color:var(--text-primary);font:12px 'Kanit',sans-serif;border:1px solid var(--border-dark);text-align:left}
 .app-settings-modal .tmg-language-select:focus{outline:none;border-color:var(--accent)}
+.app-settings-modal .tmg-language-select::after{content:'';position:absolute;right:10px;top:14px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid var(--text-secondary);pointer-events:none}
+.app-settings-modal .tmg-language-menu{max-height:240px}
+.app-settings-modal .custom-dropdown-item{display:block;width:100%;box-sizing:border-box;border:0;background:transparent;text-align:left;font-family:'Kanit',sans-serif;font-size:12px;padding:8px 10px;cursor:pointer;color:var(--text-primary)}
+.app-settings-modal .custom-dropdown-item:hover,.app-settings-modal .custom-dropdown-item:focus{background:var(--bg-hover);outline:none}
+.app-settings-modal .custom-dropdown-item.active{background:var(--bg-active);color:var(--accent)}
 
 .android-signing-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
 .android-key-paths{font:11px/1.5 'JetBrains Mono',monospace;color:var(--text-primary);background:var(--bg-primary);border:1px solid var(--border-dark);padding:8px 10px;margin:6px 0 8px;white-space:pre-wrap;word-break:break-all;user-select:text;-webkit-user-select:text}

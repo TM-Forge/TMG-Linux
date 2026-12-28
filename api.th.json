@@ -1,0 +1,538 @@
+{
+  "name": "TME API",
+  "description": "การอ้างอิงรันไทม์ API ของ Time Mini Engine (TME)",
+  "items": [
+    {
+      "name": "rect",
+      "signature": "rect(x, y, width, height, color, rotation?, scale?, alpha?)",
+      "description": "วาดรูปสี่เหลี่ยมผืนผ้าโดยสามารถเลือกการแปลงได้ (การหมุน: องศา, สเกล: ตัวคูณ, อัลฟ่า: ความทึบ 0-1)",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "x",
+          "type": "number",
+          "required": true,
+          "description": "ตำแหน่งเอ็กซ์"
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "required": true,
+          "description": "ตำแหน่ง Y"
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "required": true,
+          "description": "ความกว้าง"
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "required": true,
+          "description": "ส่วนสูง"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "required": true,
+          "description": "สตริงสี (เช่น \"#FF5733\")"
+        },
+        {
+          "name": "rotation",
+          "type": "number",
+          "required": false,
+          "description": "การหมุนเป็นองศา"
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "required": false,
+          "description": "ตัวคูณขนาด"
+        },
+        {
+          "name": "alpha",
+          "type": "number",
+          "required": false,
+          "description": "ความทึบ 0-1"
+        }
+      ]
+    },
+    {
+      "name": "image",
+      "signature": "image(src, x, y, rotation?, scale?, alpha?, cropX?, cropY?, cropEndX?, cropEndY?)",
+      "description": "โหลดและวาดภาพ (ครอบตัดใช้พิกัดเริ่มต้นและจุดสิ้นสุด)",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "src",
+          "type": "string",
+          "required": true,
+          "description": "เส้นทางไฟล์ภาพ"
+        },
+        {
+          "name": "x",
+          "type": "number",
+          "required": true,
+          "description": "ตำแหน่งเอ็กซ์"
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "required": true,
+          "description": "ตำแหน่ง Y"
+        },
+        {
+          "name": "rotation",
+          "type": "number",
+          "required": false,
+          "description": "การหมุนเป็นองศา"
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "required": false,
+          "description": "ตัวคูณขนาด"
+        },
+        {
+          "name": "alpha",
+          "type": "number",
+          "required": false,
+          "description": "ความทึบ 0-1"
+        },
+        {
+          "name": "cropX",
+          "type": "number",
+          "required": false,
+          "description": "ครอบตัดเริ่มต้น X"
+        },
+        {
+          "name": "cropY",
+          "type": "number",
+          "required": false,
+          "description": "ครอบตัดเริ่มต้น Y"
+        },
+        {
+          "name": "cropEndX",
+          "type": "number",
+          "required": false,
+          "description": "ครอบตัดส่วนท้าย X"
+        },
+        {
+          "name": "cropEndY",
+          "type": "number",
+          "required": false,
+          "description": "ครอบตัดส่วนท้าย Y"
+        }
+      ]
+    },
+    {
+      "name": "getCanvasSize",
+      "signature": "getCanvasSize()",
+      "description": "รับขนาดแคนวาสปัจจุบัน (รวมถึง DPR) ส่งกลับวัตถุที่มีความกว้างและความสูง",
+      "returnDesc": "ส่งกลับวัตถุที่มีความกว้างและความสูง",
+      "parameters": []
+    },
+    {
+      "name": "key",
+      "signature": "key(keyName)",
+      "description": "ตรวจสอบว่ามีการกดแป้นคีย์บอร์ดอยู่หรือไม่",
+      "returnDesc": "คืนค่าเป็นจริงหากกดปุ่ม",
+      "parameters": [
+        {
+          "name": "keyName",
+          "type": "string",
+          "required": true,
+          "description": "ชื่อคีย์ (เช่น \"ArrowLeft\", \"Space\", \"Enter\")"
+        }
+      ]
+    },
+    {
+      "name": "mouse",
+      "signature": "mouse",
+      "description": "อินพุตเมาส์พร้อมตำแหน่ง x, y และสถานะการกดปุ่ม",
+      "returnDesc": "ส่งกลับวัตถุที่มีสถานะ x, y และคลิก",
+      "parameters": []
+    },
+    {
+      "name": "touch",
+      "signature": "touch",
+      "description": "ป้อนข้อมูลแบบสัมผัสด้วยตำแหน่ง x, y และสถานะการกดนิ้ว",
+      "returnDesc": "ส่งกลับวัตถุที่มีสถานะ x, y และการสัมผัส",
+      "parameters": []
+    },
+    {
+      "name": "hitbox",
+      "signature": "hitbox(x, y, boxX, boxY, boxWidth, boxHeight)",
+      "description": "ตรวจสอบว่าตำแหน่งนิ้ว/เมาส์ (x, y) อยู่ภายในกล่องหรือไม่ ใช้ขอบเขตเปิดครึ่งหนึ่ง [x, x+width) x [y, y+height) ดังนั้นการสัมผัสขอบด้านขวา/ล่างจึงเป็นเท็จ ส่งกลับค่าเท็จสำหรับค่าที่ไม่สิ้นสุดหรือขนาดกล่องที่ไม่ใช่ค่าบวก",
+      "returnDesc": "boolean — จริงเมื่อจุดอยู่ในกล่อง มิเช่นนั้นจะเป็นเท็จ",
+      "parameters": [
+        {
+          "name": "x",
+          "type": "number",
+          "required": true,
+          "description": "พิกัด X ของตัวชี้/นิ้ว"
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "required": true,
+          "description": "พิกัด Y ของตัวชี้/นิ้ว"
+        },
+        {
+          "name": "boxX",
+          "type": "number",
+          "required": true,
+          "description": "กล่องซ้ายพิกัด X"
+        },
+        {
+          "name": "boxY",
+          "type": "number",
+          "required": true,
+          "description": "พิกัด Y ด้านบนของกล่อง"
+        },
+        {
+          "name": "boxWidth",
+          "type": "number",
+          "required": true,
+          "description": "ความกว้างของกล่อง (ต้อง > 0)"
+        },
+        {
+          "name": "boxHeight",
+          "type": "number",
+          "required": true,
+          "description": "ความสูงของกล่อง (ต้อง > 0)"
+        }
+      ]
+    },
+    {
+      "name": "checkhit",
+      "signature": "checkhit(ax, ay, aw, ah, bx, by, bw, bh)",
+      "description": "ตรวจสอบการชนกันของ AABB ระหว่างสองกล่อง ขอบที่สัมผัสกันเท่านั้น (ax + aw === bx หรือ ay + ah === by) ไม่เกิดการชนกัน ส่งคืนค่าเท็จสำหรับค่าที่ไม่สิ้นสุดหรือขนาดที่ไม่ใช่ค่าบวก",
+      "returnDesc": "boolean — เป็นจริงเมื่อทั้งสองกล่องทับซ้อนกัน หรือเป็นเท็จ",
+      "parameters": [
+        {
+          "name": "ax",
+          "type": "number",
+          "required": true,
+          "description": "กล่อง A พิกัด X ซ้าย"
+        },
+        {
+          "name": "ay",
+          "type": "number",
+          "required": true,
+          "description": "กล่องพิกัด Y บนสุด"
+        },
+        {
+          "name": "aw",
+          "type": "number",
+          "required": true,
+          "description": "ความกว้างของช่อง A (ต้อง > 0)"
+        },
+        {
+          "name": "ah",
+          "type": "number",
+          "required": true,
+          "description": "ความสูงของช่อง A (ต้อง > 0)"
+        },
+        {
+          "name": "bx",
+          "type": "number",
+          "required": true,
+          "description": "กล่อง B ซ้ายพิกัด X"
+        },
+        {
+          "name": "by",
+          "type": "number",
+          "required": true,
+          "description": "กล่อง B พิกัด Y ด้านบน"
+        },
+        {
+          "name": "bw",
+          "type": "number",
+          "required": true,
+          "description": "ความกว้างของช่อง B (ต้อง > 0)"
+        },
+        {
+          "name": "bh",
+          "type": "number",
+          "required": true,
+          "description": "ความสูงของช่อง B (ต้อง > 0)"
+        }
+      ]
+    },
+    {
+      "name": "audio",
+      "signature": "audio",
+      "description": "ตัวควบคุมเสียง",
+      "returnDesc": "ส่งกลับวัตถุเสียง",
+      "parameters": []
+    },
+    {
+      "name": "audio.volume",
+      "signature": "audio.volume",
+      "description": "ระดับเสียงหลัก 0-1",
+      "returnDesc": "ส่งกลับระดับเสียง",
+      "parameters": []
+    },
+    {
+      "name": "audio.sfxVolume",
+      "signature": "audio.sfxVolume",
+      "description": "ปริมาณเอฟเฟกต์เสียง",
+      "returnDesc": "ส่งกลับระดับเสียง",
+      "parameters": []
+    },
+    {
+      "name": "audio.bgmVolume",
+      "signature": "audio.bgmVolume",
+      "description": "ระดับเสียงเพลงพื้นหลัง",
+      "returnDesc": "ส่งกลับระดับเสียง",
+      "parameters": []
+    },
+    {
+      "name": "audio.mutedSfx",
+      "signature": "audio.mutedSfx",
+      "description": "ปิดเสียงเอฟเฟกต์",
+      "returnDesc": "ส่งคืนค่าจริง/เท็จ",
+      "parameters": []
+    },
+    {
+      "name": "audio.mutedBgm",
+      "signature": "audio.mutedBgm",
+      "description": "ปิดเสียงเพลงพื้นหลัง",
+      "returnDesc": "ส่งคืนค่าจริง/เท็จ",
+      "parameters": []
+    },
+    {
+      "name": "audio.play",
+      "signature": "audio.play(path, type, loop?)",
+      "description": "เล่นเสียง พิมพ์: \"sfx\" หรือ \"bgm\" วนซ้ำ: เล่นซ้ำ",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "เส้นทางไฟล์เสียง"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "\"sfx\" หรือ \"bgm\""
+        },
+        {
+          "name": "loop",
+          "type": "boolean",
+          "required": false,
+          "description": "การเล่นแบบวนซ้ำ"
+        }
+      ]
+    },
+    {
+      "name": "audio.stop",
+      "signature": "audio.stop(typeOrPath?)",
+      "description": "หยุดเสียง ส่ง \"bgm\" หรือ \"sfx\" เพื่อหยุดตามประเภท หรือเส้นทางของไฟล์เพื่อหยุดเสียงที่ต้องการ ไม่มีการโต้แย้งหยุดทั้งหมด",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "typeOrPath",
+          "type": "string",
+          "required": false,
+          "description": "\"bgm\", \"sfx\" หรือเส้นทางไฟล์"
+        }
+      ]
+    },
+    {
+      "name": "audio.pause",
+      "signature": "audio.pause()",
+      "description": "หยุดการเล่นเสียงทั้งหมดชั่วคราว",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": []
+    },
+    {
+      "name": "audio.resume",
+      "signature": "audio.resume()",
+      "description": "เล่นเสียงที่หยุดชั่วคราวต่อ",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": []
+    },
+    {
+      "name": "setGame",
+      "signature": "setGame(gameObj)",
+      "description": "ลงทะเบียนฟังก์ชั่นการอัพเดตและการวาดของเกม",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "gameObj",
+          "type": "Object",
+          "required": true,
+          "description": "วัตถุที่มีฟังก์ชัน update(dt) และ Draw()"
+        }
+      ]
+    },
+    {
+      "name": "fps",
+      "signature": "fps(value)",
+      "description": "ตั้งค่าเฟรมเป้าหมายต่อวินาที",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "number",
+          "required": true,
+          "description": "FPS เป้าหมาย (เช่น 60, 30)"
+        }
+      ]
+    },
+    {
+      "name": "requestFullscreen",
+      "signature": "requestFullscreen()",
+      "description": "เข้าสู่โหมดเต็มหน้าจอ",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": []
+    },
+    {
+      "name": "exitFullscreen",
+      "signature": "exitFullscreen()",
+      "description": "ออกจากโหมดเต็มหน้าจอ",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": []
+    },
+    {
+      "name": "setFullscreenCallback",
+      "signature": "setFullscreenCallback(callback)",
+      "description": "ตั้งค่าฟังก์ชันโทรกลับที่เรียกเมื่อออกจากโหมดเต็มหน้าจอ",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "callback",
+          "type": "function",
+          "required": true,
+          "description": "ฟังก์ชันถูกเรียกเมื่อออกแบบเต็มหน้าจอ"
+        }
+      ]
+    },
+    {
+      "name": "hasTabSwitched",
+      "signature": "hasTabSwitched(reset?)",
+      "description": "คืนค่าเป็นจริงหากผู้เล่นเปลี่ยนจากแท็บ ส่งผ่านเท็จเพื่อรีเซ็ต",
+      "returnDesc": "คืนค่าเป็นจริงหากเปลี่ยนแท็บ",
+      "parameters": [
+        {
+          "name": "reset",
+          "type": "boolean",
+          "required": false,
+          "description": "ส่งผ่านเท็จเพื่อรีเซ็ตแฟล็ก"
+        }
+      ]
+    },
+    {
+      "name": "preload",
+      "signature": "preload(resources)",
+      "description": "โหลดทรัพยากรล่วงหน้า ยอมรับสตริง อาร์เรย์ หรือวัตถุที่มีปุ่มรูปภาพ/เสียง",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "resources",
+          "type": "any",
+          "required": true,
+          "description": "เส้นทางสตริง อาร์เรย์ของเส้นทาง หรือ { รูปภาพ: [], เสียง: [] }"
+        }
+      ]
+    },
+    {
+      "name": "checkpreload",
+      "signature": "checkpreload(reset?)",
+      "description": "ตรวจสอบว่าทรัพยากรทั้งหมดโหลดเสร็จแล้วหรือไม่ ส่งผ่านเท็จเพื่อรีเซ็ต",
+      "returnDesc": "คืนค่าเป็นจริงหากการโหลดล่วงหน้าเสร็จสมบูรณ์",
+      "parameters": [
+        {
+          "name": "reset",
+          "type": "boolean",
+          "required": false,
+          "description": "ส่งค่าเท็จเพื่อรีเซ็ตสถานะพรีโหลด"
+        }
+      ]
+    },
+    {
+      "name": "preloadfailed",
+      "signature": "preloadfailed()",
+      "description": "ตรวจสอบว่ามีไฟล์ใดบ้างที่ไม่สามารถโหลดได้",
+      "returnDesc": "คืนค่าเป็นจริงหากการโหลดล่วงหน้าล้มเหลว",
+      "parameters": []
+    },
+    {
+      "name": "unload",
+      "signature": "unload(path)",
+      "description": "ยกเลิกการโหลดทรัพยากรที่โหลด (รูปภาพหรือ BGM) ไม่สามารถยกเลิกการโหลด SFX",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "path",
+          "type": "string",
+          "required": true,
+          "description": "เส้นทางไฟล์ทรัพยากร"
+        }
+      ]
+    },
+    {
+      "name": "text",
+      "signature": "text(str, x, y, size, color)",
+      "description": "วาดข้อความโดยใช้แผนที่สัญลักษณ์ PNG ของคณิตอบ (ASCII และไทย)",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "str",
+          "type": "string",
+          "required": true,
+          "description": "ข้อความที่จะวาด"
+        },
+        {
+          "name": "x",
+          "type": "number",
+          "required": true,
+          "description": "ตำแหน่ง X ซ้าย"
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "required": true,
+          "description": "ตำแหน่ง Y สูงสุด"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "required": true,
+          "description": "ขนาดตัวอักษรเป็นพิกเซลแคนวาส"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "required": false,
+          "description": "สีข้อความ (#rrggbb หรือ #rrggbbaa)"
+        }
+      ]
+    },
+    {
+      "name": "textWidth",
+      "signature": "textWidth(str, size)",
+      "description": "คืนความกว้างของบรรทัดข้อความที่ยาวที่สุดโดยใช้แผนที่ Kanit ที่อบแล้ว",
+      "returnDesc": "จำนวนพิกเซล",
+      "parameters": [
+        {
+          "name": "str",
+          "type": "string",
+          "required": true,
+          "description": "ข้อความที่จะวัด"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "required": true,
+          "description": "ขนาดตัวอักษรเป็นพิกเซลแคนวาส"
+        }
+      ]
+    }
+  ]
+}

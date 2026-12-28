@@ -186,6 +186,21 @@
     "projectSettings.androidDeleting": "กำลังลบคีย์เซ็น…",
     "projectSettings.androidDeleted": "ลบคีย์เซ็น ใบรับรอง และไฟล์ DER แล้ว ตั้งค่ารายละเอียดแล้วกดสร้างเพื่อสร้างคีย์ใหม่",
     "projectSettings.androidDeleteMissing": "ไม่พบไฟล์คีย์เซ็นให้ลบ",
-    "projectSettings.androidDeleteFailed": "ลบไม่สำเร็จ: {message}"
+    "projectSettings.androidDeleteFailed": "ลบไม่สำเร็จ: {message}",
+    "settings.languageLoading": "กำลังโหลด…",
+    "docs.apiReturns": "ค่าที่คืน",
+    "docs.apiNoReturn": "ไม่คืนค่า",
+    "docs.apiParameter": "พารามิเตอร์",
+    "docs.apiType": "ชนิดข้อมูล",
+    "docs.apiRequired": "จำเป็น",
+    "docs.apiDescription": "คำอธิบาย",
+    "docs.apiYes": "ใช่",
+    "docs.apiNo": "ไม่",
+    "docs.apiAll": "ทั้งหมด",
+    "docs.usage.title": "คู่มือการใช้งาน",
+    "docs.tsl.title": "เอกสาร TSL",
+    "docs.tme.title": "เอกสาร TME",
+    "docs.sound.title": "เอกสาร Sound Tool",
+    "docs.api.title": "เอกสาร API"
   }
 }

@@ -31,6 +31,11 @@ chmod 0755 -- "$TMP/$EXEC_NAME"
 if [[ -n "$ICON_SOURCE" && -f "$SRC_DIR/$ICON_SOURCE" ]]; then
   cp -f -- "$SRC_DIR/$ICON_SOURCE" "$TMP/icon.png"
 fi
+if [[ -f "$SRC_DIR/$APP_NAME-setup" ]]; then
+  cp -f -- "$SRC_DIR/$APP_NAME-setup" "$TMP/$EXEC_NAME-setup"
+  chmod 0755 -- "$TMP/$EXEC_NAME-setup"
+fi
+printf '%s\n%s\n' "$APP_ID" "$APP_TITLE" > "$TMP/.tmforge-installed"
 rm -rf -- "$DEST"
 mv -- "$TMP" "$DEST"
 TMP=""

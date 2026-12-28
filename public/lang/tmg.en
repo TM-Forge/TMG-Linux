@@ -186,6 +186,21 @@
     "projectSettings.androidDeleting": "Deleting signing key…",
     "projectSettings.androidDeleted": "Deleted signing key, certificate and DER files. Set the details and click Create to generate a new key.",
     "projectSettings.androidDeleteMissing": "No signing key files were found to delete.",
-    "projectSettings.androidDeleteFailed": "Delete failed: {message}"
+    "projectSettings.androidDeleteFailed": "Delete failed: {message}",
+    "settings.languageLoading": "Loading…",
+    "docs.apiReturns": "Returns",
+    "docs.apiNoReturn": "No return value",
+    "docs.apiParameter": "Parameter",
+    "docs.apiType": "Type",
+    "docs.apiRequired": "Required",
+    "docs.apiDescription": "Description",
+    "docs.apiYes": "Yes",
+    "docs.apiNo": "No",
+    "docs.apiAll": "All",
+    "docs.usage.title": "Usage Docs",
+    "docs.tsl.title": "TSL Docs",
+    "docs.tme.title": "TME Docs",
+    "docs.sound.title": "Sound Tool Docs",
+    "docs.api.title": "API Docs"
   }
 }

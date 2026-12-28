@@ -50,23 +50,35 @@ test('TMG language files tmg.en/tmg.th, TMG Settings language switch and automat
     page = await browser.page();
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
     await page.send('Page.navigate', { url: origin + '/' });
-    await page.waitFor(`window.TmgI18n && window.TmgI18n.ready && window.TmgI18n.code === 'en'`);
+    await page.waitFor(`window.TmgI18n && window.TmgI18n.ready && window.TmgI18n.code === 'en' && typeof window.showDocs === 'function'`);
     await page.waitFor(`document.querySelector('.menu-item[data-menu="file"]').textContent === 'File'`);
     assert.equal(await page.evaluate(`document.querySelector('#start-new-project').textContent`), 'New Project');
     assert.equal(await page.evaluate(`document.querySelectorAll('#dropdown-file [data-action="app-settings"]').length`), 1, 'File menu has TMG Settings');
 
-    // Open TMG Settings and switch to Thai via the language dropdown.
+    // Open docs in English before switching language; docs must re-render too.
+    await page.evaluate(`showDocs('usage')`);
+    await page.waitFor(`document.querySelector('.docs-page:not([hidden]) .docs-page-body h2')`);
+    const englishDocHeading = await page.evaluate(`document.querySelector('.docs-page:not([hidden]) .docs-page-body h2').textContent`);
+    assert.match(englishDocHeading, /What is TMG/i);
+
+    // Open TMG Settings and switch to Thai via the custom language dropdown.
     await page.evaluate(`handleMenuAction('app-settings')`);
-    await page.waitFor(`document.querySelector('#app-settings #tmg-language-select') && document.querySelectorAll('#app-settings #tmg-language-select option').length >= 2`);
+    await page.waitFor(`document.querySelector('#app-settings #tmg-language-select') && document.querySelectorAll('#app-settings #tmg-language-menu .custom-dropdown-item').length >= 2`);
+    assert.equal(await page.evaluate(`document.querySelector('#app-settings select#tmg-language-select')===null && document.querySelector('#app-settings .custom-dropdown')!==null`),true,'language selector uses the custom dropdown');
     const settingsSection = await page.evaluate(`(()=>{const cs=getComputedStyle(document.querySelector('#app-settings .project-settings-section'));return {borderTop:cs.borderTopWidth,paddingTop:cs.paddingTop,marginTop:cs.marginTop};})()`);
     assert.equal(settingsSection.borderTop, '0px', 'TMG Settings has no divider line above Display language');
     assert.equal(settingsSection.paddingTop, '0px');
     assert.equal(settingsSection.marginTop, '0px');
-    const options = await page.evaluate(`Array.from(document.querySelectorAll('#app-settings #tmg-language-select option')).map(o=>o.value + ':' + o.textContent)`);
+    const options = await page.evaluate(`Array.from(document.querySelectorAll('#app-settings #tmg-language-menu .custom-dropdown-item')).map(o=>o.dataset.value + ':' + o.textContent)`);
     assert.ok(options.some(o => o.startsWith('en:English')));
     assert.ok(options.some(o => o.startsWith('th:ไทย')));
-    await page.evaluate(`(()=>{const s=document.getElementById('tmg-language-select');s.value='th';s.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await page.evaluate(`document.querySelector('#app-settings #tmg-language-menu .custom-dropdown-item[data-value="th"]').click()`);
     await page.waitFor(`window.TmgI18n.code === 'th' && document.querySelector('.menu-item[data-menu="file"]').textContent === 'ไฟล์'`);
+    await page.waitFor(`document.querySelector('.docs-page:not([hidden]) .docs-page-body h2') && document.querySelector('.docs-page:not([hidden]) .docs-page-body h2').textContent !== ${JSON.stringify(englishDocHeading)}`);
+    assert.match(await page.evaluate(`document.querySelector('.docs-page:not([hidden]) .docs-page-body h2').textContent`), /TMG/);
+    await page.evaluate(`document.querySelector('.dropdown-item[data-docs="api"]').click()`);
+    await page.waitFor(`document.querySelector('.docs-page:not([hidden]) .api-entry')`);
+    assert.equal(await page.evaluate(`document.querySelector('.docs-page:not([hidden]) .api-return').textContent.includes('ค่าที่คืน')`), true, 'API docs labels and descriptions follow the selected language');
     assert.equal(await page.evaluate(`document.querySelector('#start-new-project').textContent`), 'สร้างโปรเจกต์ใหม่');
     assert.equal(await page.evaluate(`document.querySelector('#app-settings .modal-title').textContent`), 'ตั้งค่า TMG');
     assert.equal(await page.evaluate(`document.documentElement.lang`), 'th');

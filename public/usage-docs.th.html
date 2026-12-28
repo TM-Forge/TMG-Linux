@@ -1,0 +1,135 @@
+<!-- Owner: Time And Time Studio
+     -->
+
+<div class="docs-content">
+<h2>TMG.คืออะไร</h2>
+    <p>TMG เป็น IDE บนเบราว์เซอร์สำหรับการสร้างเกมด้วยภาษา TSL และกลไก TME ซึ่งครอบคลุมการแก้ไขโค้ด (การเน้นไวยากรณ์ การเติมข้อความอัตโนมัติ การวินิจฉัย) การแสดงตัวอย่างเกมแบบเรียลไทม์ด้วย Hot Reload การจัดการโครงการ เอกสารอ้างอิงในตัว และผู้กำหนดโปรไฟล์ประสิทธิภาพในที่เดียว</p>
+
+    <h2>เริ่มต้นใช้งาน</h2>
+    <h3>ติดตั้ง</h3>
+    <p>แยกชุด TMG และเปิดโฟลเดอร์ที่แยกออกมา</p>
+    <h3>เปิดตัว</h3>
+    <ul>
+      <li>Run <code>./run-tmg.sh</code> — your browser opens <code>http://localhost:PORT/</code> automatically</li>
+      <li>มันจะเลือกพอร์ตว่างถัดไป และเข้ายึดพอร์ตทันทีหาก TMG ทำงานอยู่ที่นั่นแล้ว</li>
+      <li>หน้าจอเริ่มต้นมีเพียง<b>เปิดโครงการ</b>และ<b>โครงการใหม่</b></li>
+      <li>Flags: <code>-p, --port &lt;n&gt;</code> set port · <code>--no-open</code> skip opening the browser · <code>-v</code> version · <code>-h</code> help</li>
+      <li>Environment: <code>TMG_PORT</code> (default port) · <code>TMG_HOME</code> (data directory, e.g. <code>~/.tmg-studio</code>)</li>
+    </ul>
+
+    <h3>แป้นพิมพ์ลัดทั้งหมด</h3>
+    <ul>
+      <li><code>Ctrl+S</code> save file (also queues the hot-reload build)</li>
+      <li><code>Ctrl+F</code> find / <code>Ctrl+H</code> find &amp; replace</li>
+      <li><code>F3</code> / <code>Shift+F3</code> next / previous match</li>
+      <li><code>F5</code> run game / <code>Ctrl+Shift+B</code> build</li>
+      <li><code>Ctrl+Z</code> undo / <code>Ctrl+Y</code> or <code>Ctrl+Shift+Z</code> redo</li>
+      <li><code>Ctrl+[</code> / <code>Ctrl+]</code> outdent / indent a line</li>
+      <li><code>Tab</code> / <code>Shift+Tab</code> indent (or accept the autocomplete suggestion)</li>
+      <li><code>↑</code> <code>↓</code> + <code>Enter</code>/<code>Tab</code> pick an autocomplete suggestion / <code>Escape</code> dismiss</li>
+      <li><code>Escape</code> close menus, widgets, and dialogs</li>
+    </ul>
+
+    <h2>สร้าง TMG จากแหล่งที่มา</h2>
+    <p>From the TMG source folder, run <code>./build.sh</code> (or <code>./pack.sh</code> for packaging only). It packs the embedded Node.js runtime, TMA-Linux, <code>tma-windows/</code>, TMR native templates and the TMG server/UI into a self-contained offline bundle.</p>
+    <ul>
+      <li>The portable app folder and archive are written under <code>dist/</code></li>
+      <li>บิลด์ใหม่จำเป็นต้องมีการพึ่งพาแหล่งที่มาของ Chromium และการเข้าถึงเครือข่าย บิวด์ในภายหลังจะนำซอร์สที่ดาวน์โหลดมามาใช้ซ้ำและสร้างแคช</li>
+    </ul>
+
+    <h2>โครงการ</h2>
+    <h3>โครงการใหม่</h3>
+    <p>ป้อนชื่อโครงการและที่ตั้ง จากนั้นกด<b>สร้าง</b> — TMG creates only <code>game.tsl</code> and <code>.tmeconfig</code>; build, run and export always use the embedded TME and TSL.</p>
+    <h3>เปิดโครงการ</h3>
+    <ul>
+      <li>เลือกโฟลเดอร์หรือเปิดใหม่อีกครั้งจาก<b>ล่าสุด</b>(แสดงเส้นทางแบบเต็ม ไม่จำกัดรายการ)</li>
+      <li>กล่องโต้ตอบนี้จะปิดผ่านทางเท่านั้น<b>×</b>ในส่วนหัว</li>
+    </ul>
+    <h3>ขณะทำงาน</h3>
+    <ul>
+      <li><b>ปิดโครงการ</b>(เมนูไฟล์) กลับสู่หน้าจอเริ่มต้น</li>
+      <li>Explorer ซิงค์อัตโนมัติกับไฟล์จริงทุกๆ ~2.5 วินาที — การแก้ไขที่ทำนอกแอปจะปรากฏขึ้นโดยไม่ต้องรีเฟรชด้วยตนเอง</li>
+      <li>สถานะ UI (แท็บที่เปิดอยู่ มุมมองเอกสาร) จะถูกจดจำต่อโปรเจ็กต์</li>
+    </ul>
+
+    <h2>โปรแกรมแก้ไขโค้ด</h2>
+    <ul>
+      <li>ไฟล์หลายไฟล์เปิดเป็นแท็บ โดยมีหมายเลขบรรทัดและการเน้นไวยากรณ์ TSL</li>
+      <li><b>เติมข้อความอัตโนมัติ</b>แนะนำในขณะที่คุณพิมพ์<b>ลายเซ็นช่วยเหลือ</b>แสดงพารามิเตอร์ฟังก์ชันแบบอินไลน์</li>
+      <li><b>ค้นหา / แทนที่</b>: via the Edit menu or <code>Ctrl+F</code> / <code>Ctrl+H</code></li>
+      <li><b>การแสดงตัวอย่างรูปภาพ</b>: เปิดรูปภาพ (png/jpg/...) ในแท็บแล้วซูมด้วย<b>-</b>/<b>+</b>/<b>พอดี</b></li>
+      <li>สร้าง / เปลี่ยนชื่อ / ลบไฟล์จากปุ่มไอคอน Explorer (ทุกปุ่มมีคำแนะนำเครื่องมือ) การลบจะได้รับการยืนยันจากกล่องโต้ตอบของแอป ไม่ใช่จากเบราว์เซอร์</li>
+      <li>Save with File → Save or <code>Ctrl+S</code></li>
+    </ul>
+
+    <h2>Explorer, ดูตัวอย่าง และ Hot Reload</h2>
+    <ul>
+      <li><b>นักสำรวจ</b>: แผนผังโปรเจ็กต์ — คลิกไฟล์เพื่อเปิดในแท็บ ต้นไม้ซิงค์อัตโนมัติ</li>
+      <li><b>ไฟล์ใหม่ / โฟลเดอร์ใหม่</b>: select a folder, then use the Explorer toolbar. A collapsed folder opens to show the name field. Click empty space in the Explorer first to create at the project root. Press <code>Enter</code> to create or <code>Escape</code> to cancel.</li>
+      <li><b>ดูตัวอย่าง</b>: มุมมองสดของเกมวิ่ง</li>
+      <li><b>โผล่ออกมา</b>: เปิดตัวอย่างในหน้าต่างแยกของตัวเอง (การสลับกลับจะคืนค่าโดยอัตโนมัติ)</li>
+      <li><b>โหลดซ้ำร้อน</b> (lightning icon): while enabled, saving (<code>Ctrl+S</code>) builds for you (debounced ~2 s while typing) and reloads the preview</li>
+      <li>ปุ่มไอคอนทุกปุ่มจะแสดงคำแนะนำเครื่องมือเมื่อโฮเวอร์</li>
+    </ul>
+
+    <h2>เรียกใช้และสร้าง</h2>
+    <ul>
+      <li><b>วิ่ง</b> (<code>F5</code>) starts the game through the TME CLI — <b>หยุด</b>หยุดมัน —<b>รีสตาร์ท</b>เปิดตัวใหม่</li>
+      <li><b>สร้าง</b> (<code>Ctrl+Shift+B</code>) compiles the project through the TME CLI</li>
+      <li>เอาต์พุตและการวินิจฉัยจะปรากฏที่แผงด้านล่าง (แสดง/ซ่อนผ่านมุมมอง → สลับแผงด้านล่าง)</li>
+    </ul>
+
+    <h2>แผนที่ไทล์และชุดไทล์</h2>
+    <p>เปิด<b>เครื่องมือ → แผนที่ไทล์</b> to paint maps. File manages maps and exports <code>map.tsl</code>; the left rail selects Draw, Eraser, Fill, Select, or Pan. The right panel contains the tile palette and map dimensions. Choose <b>ดู → ปรับแผนที่ให้พอดี</b> (or <code>F</code>) to see the entire grid. Shift-drag or middle-drag pans; Ctrl+wheel zooms around the pointer.</p>
+    <p><b>นำเข้า</b>เปิดเบราว์เซอร์ไฟล์ของแอป ใช้<b>โครงการ</b>,<b>ขึ้น</b>หรือป้อนเส้นทางโฟลเดอร์ที่เกี่ยวข้องกับโปรเจ็กต์ การนำเข้าไฟล์จำกัดเฉพาะโปรเจ็กต์ที่เปิดอยู่ รวมถึงลิงก์สัญลักษณ์ด้วย คัดลอกรูปภาพภายนอกลงในโปรเจ็กต์ของคุณก่อนที่จะนำเข้า เลือกรูปภาพ จากนั้นตั้งค่าความกว้างและความสูงของไทล์</p>
+    <p>เปิด<b>เครื่องมือ → ชุดไทล์</b>(หรือ<b>สร้าง</b>ในแผนที่ไทล์) เพื่อเขียนชุดไทล์ ตั้งค่าภาพที่ส่งออกและขนาดไทล์ก่อนวางภาพ ขนาดรูปภาพต้องเป็นทวีคูณของขนาดไทล์ ใช้การนำเข้าเพื่อเพิ่มรูปภาพ เลือกภาพเคลื่อนไหว ลากมุมสีส้มเพื่อปรับขนาด หรือแก้ไข X/Y/ความกว้าง/ความสูงในแผงด้านขวา แพนเลื่อนมุมมองแคนวาส Shift-ลากก็แพนเช่นกัน มีระบบ Snap to Tile ให้เลือก ไฟล์จะถูกนำเข้าผ่านปุ่มนำเข้า<b>ไฟล์ → บันทึกชุดไทล์</b> saves an editable <code>.tileset.json</code>; <b>ส่งออก PNG</b>เขียนภาพที่เรียบเรียงลงในโครงการ หากต้องการใช้รูปภาพในแผนที่ภาคพื้น ให้ส่งออก PNG และนำเข้าจากจานสีแผนที่ภาคพื้นดิน</p>
+    <p>Tile Set and Tile Map use the same Save/Export dialog as Pixel, starting in <code>.tmg-studio/</code> inside the open project. You can choose another folder in that dialog. Tile Map can save and reopen <code>.tilemap.json</code> files inside the project. The exported <code>map.tsl</code> contains tile IDs; <code>0</code> is an empty cell, and image tiles start at <code>1</code>.</p>
+
+    <p>Unsaved Tile Set work is restored from <code>.tileset-session.json</code>; Tile Map drafts and its tileset palette are restored from <code>.tilemap-session.json</code>. Both files live in the open project root and are skipped by the build. Existing browser drafts are moved into the open project once, then removed from browser storage. Each project keeps its own work. Closing or switching projects waits for pending tool saves.</p>
+
+    <h2>การส่งออกพื้นเมือง (TMR)</h2>
+    <p>ใช้<b>ส่งออก → ส่งออก Windows (Native .exe)</b>,<b>ส่งออก Linux (Wayland Native)</b>หรือ<b>ส่งออก Android (เนทิฟ .apk)</b> to build a single native runtime file. To change the app icon, put <code>icon.png</code> in the project root: the same file is used for the Android launcher icon, the Windows executable/window icon, and the Linux Wayland window icon. You can select a different PNG with <code>native.icon</code> in <code>.tmeconfig</code>. Set <b>ชื่อสตูดิโอ</b>ใน<b>ไฟล์ → การตั้งค่าโครงการ</b> (<code>native.studioName</code>, default <code>Time And Time Studio</code>): Linux exports include the runnable single-file game, <code>install.sh</code>, and a TMR-based <code>&lt;name&gt;-setup</code> installer (TME/TSL setup UI with a TMA-style custom top bar) that installs into <code>~/&lt;Studio Name&gt;/&lt;name&gt;</code> and adds <code>~/.local/share/applications/&lt;appId&gt;.desktop</code> (with icon) so it appears in the Super / application menu; Windows native exports include the runnable <code>&lt;name&gt;.exe</code> plus <code>&lt;name&gt;-setup.exe</code> (the same TME/TSL setup UI running on TMR with a TMA-style top bar) that installs into <code>%USERPROFILE%\&lt;Studio Name&gt;\&lt;name&gt;</code> and creates Desktop + Start Menu shortcuts. The same installer runtime is used by the TMS, TML and TMG application bundles. Linux native apps require a Wayland session; Android requires API 26+.</p>
+
+    <h2>ไฟล์ข้อมูลแอป</h2>
+    <p>App preferences, recent projects, and window state are stored in <code>~/.tmg-studio/app-state.json</code>. Set <code>TMG_HOME</code> to use a different app data folder. These files are separate from the tool drafts inside each project. Existing browser data is imported once and removed from browser storage only after the JSON files have been saved successfully. Active app state uses JSON files.</p>
+
+    <h2>การตั้งค่าโครงการและ .tmeconfig</h2>
+    <p>เปิด<b>ไฟล์ → การตั้งค่าโครงการ</b> to edit <code>.tmeconfig</code> for the open project. It includes excluded files/folders and the native export section (title, app ID, version name/code, width, height, orientation and icon). Put <code>icon.png</code> in the project root to use it automatically (an app icon is required for native export), or enter another project-relative PNG path to override it. Android icons are converted to mipmap sizes 48/72/96/144/192 px, Windows to 16/32/48/256 px, and Linux to Wayland ARGB sizes 16–256 px.</p>
+    <p>หากต้องการยกเว้น ให้ป้อนหนึ่งเส้นทางต่อบรรทัด จากนั้นกด<b>บันทึกการตั้งค่า</b>. This creates or updates <code>.tmeconfig</code> in the game project root. You can also edit its JSON directly:</p>
+    <pre>{
+  "exclude": ["art/source", "tools", "notes.txt", "art/draft.png", "unused.tsl"]
+}</pre>
+    <p>Each listed file is skipped; each listed folder and all its descendants are skipped during TSL compilation and asset copying. Paths match from the project root, so <code>art/source</code> does not exclude <code>art/source-extra</code>. Use file or folder paths without wildcards, absolute paths, or <code>..</code>. The config is optional for existing projects and is never copied into <code>dist/</code>. Use <b>ไฟล์ → การตั้งค่าโครงการ</b>.</p>
+
+    <h2>ดูเมนูและเอกสารประกอบ</h2>
+    <ul>
+      <li><b>สลับแถบด้านข้าง</b>/<b>สลับแผงด้านล่าง</b>— แสดงหรือซ่อนแผง</li>
+      <li><b>เอกสารTSL</b>,<b>เอกสาร TME</b>,<b>เอกสาร API</b>,<b>เอกสารการใช้งาน</b>,<b>เอกสารเครื่องมือเสียง</b>— เปิดเป็นแท็บข้างไฟล์ของคุณ ปิดด้วยแท็บ ×</li>
+      <li>เอกสารอ้างอิงทุกฉบับจะมีหัวข้อแบบเลื่อนลงที่ด้านบนของหน้า</li>
+      <li><b>เอกสาร API</b>รวมถึงช่องค้นหาคำสั่งและตัวกรอง TSL / TME</li>
+      <li><b>ช่วยเหลือ → เกี่ยวกับ TMG</b>แสดงข้อมูลเวอร์ชัน</li>
+    </ul>
+
+    <h2>อัพเดทเมนู</h2>
+    <ul>
+      <li>TMG จะใช้ TME และ TSL แบบฝังเสมอ สำเนาภายในโครงการจะถูกละเว้น</li>
+    </ul>
+
+    <h2>แถบสถานะ</h2>
+    <ul>
+      <li>ซ้าย: เส้นทางเต็มของโครงการปัจจุบัน</li>
+      <li>ศูนย์กลาง: เคอร์เซอร์เครื่องมือ ขนาด การซูม และการหมุนขณะที่เครื่องมือเปิดอยู่</li>
+      <li>ขวา: นาฬิกาเดินทุกวินาที</li>
+    </ul>
+
+    <h2>ผู้สร้างโปรไฟล์</h2>
+    <p>เปิด<b>ผู้สร้างโปรไฟล์</b> tab in the bottom panel to inspect FPS, draw calls, CPU, RAM and GPU usage. Press <code>F3</code> or click <b>ฮัด (F3)</b>สำหรับการซ้อนทับขนาดกะทัดรัด ใช้<b>หยุดชั่วคราว</b>,<b>รีเซ็ตจุดสูงสุด</b>และ<b>ส่งออก JSON</b>เพื่อตรวจสอบข้อมูลประสิทธิภาพ</p>
+    <h2>ภาษา</h2>
+    <p>TMG's interface text comes from <code>public/lang/tmg.en</code> (default English). Open <b>ไฟล์ → การตั้งค่า TMG...</b>และเลือก<b>ภาษาที่แสดง</b> to switch languages instantly. Every language file named <code>tmg.&lt;code&gt;</code> in <code>public/lang/</code> — for example <code>tmg.th</code> — is detected automatically and appears in the selector without code changes or a restart; a missing translation falls back to English.</p>
+
+    <h2>เครื่องมือเสียง</h2>
+    <p>เปิด<b>เครื่องมือ → เครื่องมือเสียง</b> to compose music, record clips and export WAV files. Work in progress is kept in the project's hidden <code>.sound-session.json</code> draft; editable songs are saved as <code>sound/*.tmsong</code> with raw clips in <code>sound/clips/</code>. Raw clips are never copied into <code>dist/</code> or the game pack. Use <b>ไฟล์ → ส่งออกเพลง WAV</b>หรือ<b>ส่งออกคลิป WAV</b> to write 16-bit 48 kHz WAV into the project (default <code>assets/</code>) for <code>audio.play()</code>.</p>
+    <p>คุณสมบัติการแก้ไข การสร้าง การแสดงตัวอย่าง และการส่งออกทั้งหมดทำงานแบบออฟไลน์ เนื่องจากรันไทม์ Node.js, รันไทม์ TMA Linux/Windows, เทมเพลตดั้งเดิมของ TMR, แบบอักษร, เอกสาร และกลไก TME/TSL ถูกฝังอยู่ใน TMG เฉพาะฟีเจอร์ที่ใช้เครือข่ายโดยธรรมชาติเท่านั้น เช่น<b>กดไปที่ GitHub</b>, ต้องมีการเชื่อมต่ออินเทอร์เน็ต</p>
+    <p>ผู้ตรวจสอบแบ่งออกเป็น<b>เครื่องดนตรี</b>,<b>คลิป</b>และ<b>คลิปหมายเหตุ</b> tabs. Instruments are synthesized by code (no SoundFont): 34 curated Western instruments across Karplus-Strong, bowed/wind waveguide, modal, FM, additive, subtractive and drum engines plus 11 Chinese instruments, all with English instrument names. Legacy General MIDI <code>gm-1</code>…<code>gm-120</code> songs still load. The full-width piano keyboard keeps fixed key widths, shows more octaves on wider windows, and changes octave with the mouse wheel.</p>
+    <p>การบันทึกใช้การบันทึก PipeWire/PulseAudio ดั้งเดิมของเซิร์ฟเวอร์ (pactl/parec ที่ 48 kHz โมโน วิธีการเดียวกับ TMS) พร้อมด้วยตัวเลือกแหล่งสัญญาณไมโครโฟน ไม่จำเป็นต้องได้รับอนุญาตจากไมโครโฟนของเบราว์เซอร์ บน Linux ต้องใช้ PipeWire หรือ PulseAudio บนการจับไมโครโฟนของ Windows ไม่พร้อมใช้งานในรุ่นนี้ สวิตช์ลดเสียงรบกวนใช้ TMS VoiceDenoiser (เสียงเท่านั้น ปิดตามค่าเริ่มต้น ชดเชยเวลาแฝง 2,048 ตัวอย่าง) เสียงที่บันทึกแบบดิบจะถูกเก็บรักษาไว้เสมอ ลากชิปคลิปมา<b>คลิป</b>ลงบนบันทึกย่อ (หรือเซลล์ตารางว่าง) เพื่อแนบ โน้ตจะวาดรูปคลื่นในเปียโนโรลแล้วเปิดขึ้นมา<b>คลิปหมายเหตุ</b> tab for per-note trim start/end, fade in/out, preview and detach. The piano roll is drawn with the TME engine (WebGPU in TMA, WebGL fallback) while waveforms are SVG. The piano roll has a custom scrollbar overlay (vertical/horizontal) flush with the roll edges and corner, with draggable thumbs; native scrollbars are hidden. Full guide: <code>docs/SOUND_TOOL.md</code> (also in View → Sound Tool Docs). The piano roll and TME games expose <code>hitbox(x, y, boxX, boxY, boxWidth, boxHeight)</code> and <code>checkhit(ax, ay, aw, ah, bx, by, bw, bh)</code> returning true/false; strict TSL validation checks argument count/types and positive box sizes. See TME Docs and API Docs.</p>
+</div>

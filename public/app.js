@@ -2641,7 +2641,7 @@ function initDocsView() {
   const lineNumbers = document.getElementById('line-numbers');
   if (!docsView) return;
 
-  const cachedDocs = {};
+  let cachedDocs = {};
   const docsPages = new Map();
   let activeDocs = null;
 
@@ -2651,6 +2651,14 @@ function initDocsView() {
     sound: 'Sound Tool Docs',
     'tool-pixel': 'Pixel Tool', 'tool-map': 'Tile Map', 'tool-tileset': 'Tile Set', 'tool-sound': 'Sound Tool'
   };
+  const DOCS_TAB_KEYS = {
+    tsl: 'menu.docsTsl', tme: 'menu.docsTme', api: 'menu.docsApi', usage: 'menu.docsUsage',
+    sound: 'menu.docsSound', 'tool-pixel': 'menu.pixelEditor', 'tool-map': 'menu.tileMap',
+    'tool-tileset': 'menu.tileSet', 'tool-sound': 'menu.soundTool'
+  };
+  function docsTabName(type) {
+    return tr(DOCS_TAB_KEYS[type] || '', DOCS_TAB_NAMES[type] || type);
+  }
 
   // Tool menu items: the tool page itself, shown as a full-size iframe in
   // the same place the docs view lives (served from the repo's tool/).
@@ -2714,8 +2722,8 @@ function initDocsView() {
       tab = document.createElement('div');
       tab.id = 'docs-tab-' + type;
       tab.className = 'editor-tab docs-file-tab';
-      tab.title = DOCS_TAB_NAMES[type];
-      tab.innerHTML = '<span class="editor-tab-name">' + DOCS_TAB_NAMES[type] + '</span><span class="editor-tab-close">&times;</span>';
+      tab.title = docsTabName(type);
+      tab.innerHTML = '<span class="editor-tab-name">' + escapeHtml(docsTabName(type)) + '</span><span class="editor-tab-close">&times;</span>';
       tab.addEventListener('click', (e) => {
         if (e.target.classList.contains('editor-tab-close')) {
           e.stopPropagation();
@@ -2781,18 +2789,26 @@ function initDocsView() {
   // ---------------------------------------------------------------------------
 
   function fetchDocs(type) {
-    const cacheKey = type + '_raw';
+    const lang = window.TmgI18n?.code || 'en';
+    const cacheKey = type + '_raw_' + lang;
     if (!cachedDocs[cacheKey]) {
       // Cache pending requests too, so rapid clicks share one load.
       cachedDocs[cacheKey] = (async () => {
         if (type === 'usage') {
-          const response = await fetch('usage-docs.html');
+          let response = await fetch('usage-docs' + (lang === 'en' ? '' : '.' + encodeURIComponent(lang)) + '.html');
+          if (response.status === 404 && lang !== 'en') response = await fetch('usage-docs.html');
           if (!response.ok) throw new Error('Usage docs request failed');
           const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
           return (doc.querySelector('.docs-content') || doc.body).innerHTML;
         }
         if (!['tme', 'tsl', 'sound'].includes(type)) throw new Error('Unknown documentation type: ' + type);
-        const response = await fetch('/docs/' + type + '.json');
+        let response;
+        if (type === 'sound') {
+          response = await fetch('/docs/sound.json' + (lang === 'en' ? '' : '?lang=' + encodeURIComponent(lang)));
+        } else {
+          response = await fetch('/docs/' + type + (lang === 'en' ? '' : '.' + encodeURIComponent(lang)) + '.json');
+          if (response.status === 404 && lang !== 'en') response = await fetch('/docs/' + type + '.json');
+        }
         if (!response.ok) throw new Error('Docs request failed: ' + response.status);
         const data = await response.json();
         if (!data || typeof data.html !== 'string') throw new Error('Invalid docs data');
@@ -2830,7 +2846,7 @@ function initDocsView() {
       page.element.innerHTML = '<p class="docs-load-message">' + tr('docs.loading', 'Loading...') + '</p>';
       page.loading = renderDocs(type, page.element).catch(() => {
         page.loading = null;
-        if (page.element.isConnected) page.element.innerHTML = '<p class="docs-load-message docs-load-error">Failed to load docs. Click the tab to retry.</p>';
+        if (page.element.isConnected) page.element.innerHTML = '<p class="docs-load-message docs-load-error">' + escapeHtml(tr('docs.loadError', 'Failed to load docs. Click the tab to retry.')) + '</p>';
       });
     }
     return page.loading;
@@ -2849,8 +2865,10 @@ function initDocsView() {
 
     if (type === 'api') {
       try {
+        const docsLang = window.TmgI18n?.code || 'en';
+        const apiQuery = docsLang === 'en' ? '' : '?lang=' + encodeURIComponent(docsLang);
         const responses = await Promise.all([
-          fetch('/api/tsl-api/items'), fetch('/api/tme-api/items')
+          fetch('/api/tsl-api/items' + apiQuery), fetch('/api/tme-api/items' + apiQuery)
         ]);
         if (responses.some(response => !response.ok)) throw new Error('API docs request failed');
         const [tslData, tmeData] = await Promise.all(responses.map(response => response.json()));
@@ -2859,27 +2877,27 @@ function initDocsView() {
         function getDesc(obj) {
           if (!obj) return '';
           if (typeof obj === 'string') return obj;
-          return obj.en || '';
+          return obj[docsLang] || obj.en || '';
         }
 
         function renderItem(item, section) {
           const desc = item.description || {};
           const rd = item.returnDesc || {};
-          const rtLabel = 'Returns';
-          const noReturn = 'No return value';
+          const rtLabel = tr('docs.apiReturns', 'Returns');
+          const noReturn = tr('docs.apiNoReturn', 'No return value');
           let h = '<div class="api-entry" data-section="' + section + '" data-search="' + escapeHtml(item.name).toLowerCase() + ' ' + escapeHtml(getDesc(desc)).toLowerCase() + '">';
           h += '<div class="api-header"><code class="api-name">' + escapeHtml(item.name) + '</code></div>';
           if (item.signature) h += '<div class="api-sig"><code>' + escapeHtml(item.signature) + '</code></div>';
           h += '<div class="api-desc">' + escapeHtml(getDesc(desc)) + '</div>';
           h += '<div class="api-return">' + rtLabel + ': ' + escapeHtml(getDesc(rd) || noReturn) + '</div>';
           if (item.parameters && item.parameters.length > 0) {
-            const thLabel = 'Parameter';
-            const thType = 'Type';
-            const thReq = 'Required';
-            const thDesc = 'Description';
+            const thLabel = tr('docs.apiParameter', 'Parameter');
+            const thType = tr('docs.apiType', 'Type');
+            const thReq = tr('docs.apiRequired', 'Required');
+            const thDesc = tr('docs.apiDescription', 'Description');
             h += '<table class="api-params"><tr><th>' + thLabel + '</th><th>' + thType + '</th><th>' + thReq + '</th><th>' + thDesc + '</th></tr>';
             for (const p of item.parameters) {
-              const reqLabel = p.required ? 'Yes' : 'No';
+              const reqLabel = p.required ? tr('docs.apiYes', 'Yes') : tr('docs.apiNo', 'No');
               const pDesc = p.description || {};
               h += '<tr><td><code>' + escapeHtml(p.name) + '</code></td><td>' + escapeHtml(p.type) + '</td><td>' + reqLabel + '</td><td>' + escapeHtml(getDesc(pDesc)) + '</td></tr>';
             }
@@ -2892,7 +2910,7 @@ function initDocsView() {
         let html = '<div class="docs-topic-bar">';
         html += '<input type="text" id="api-search" class="api-search" placeholder="' + tr('docs.apiSearchPlaceholder', 'Search commands...') + '">';
         html += '<div class="api-filter">';
-        html += '<button class="api-filter-btn active" data-filter="all">All</button>';
+        html += '<button class="api-filter-btn active" data-filter="all">' + tr('docs.apiAll', 'All') + '</button>';
         html += '<button class="api-filter-btn" data-filter="tsl">TSL</button>';
         html += '<button class="api-filter-btn" data-filter="tme">TME</button>';
         html += '</div>';
@@ -3000,6 +3018,17 @@ function initDocsView() {
 
   document.addEventListener('click', () => {
     docsView.querySelectorAll('.custom-dropdown-menu.open').forEach(menu => menu.classList.remove('open'));
+  });
+
+  window.addEventListener('tmg-language-change', () => {
+    const openTabs = Array.from(document.querySelectorAll('.docs-file-tab'))
+      .map(tab => tab.id.replace(/^docs-tab-/, ''))
+      .filter(type => DOCS_TAB_NAMES[type]);
+    const current = activeDocs;
+    if (!openTabs.length) return;
+    cachedDocs = {};
+    closeAllDocsTabs();
+    window.restoreDocsTabs(openTabs, current);
   });
 
   // View menu = add/open only: clicking never closes docs (close via tab X)

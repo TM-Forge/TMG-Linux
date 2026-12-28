@@ -1,0 +1,609 @@
+{
+  "name": "TSL API",
+  "description": "การอ้างอิง API ภาษาสคริปต์เวลา (TSL)",
+  "items": [
+    {
+      "name": "print",
+      "signature": "print(value)",
+      "description": "แสดงค่าบนหน้าจอ",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "any",
+          "required": true,
+          "description": "ค่าที่จะแสดง"
+        }
+      ]
+    },
+    {
+      "name": "set",
+      "signature": "set name = value",
+      "description": "ประกาศตัวแปร (สร้างให้ใน JS)",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "ชื่อตัวแปร"
+        },
+        {
+          "name": "value",
+          "type": "any",
+          "required": true,
+          "description": "มูลค่าที่จะกำหนด"
+        }
+      ]
+    },
+    {
+      "name": "if",
+      "signature": "if condition:",
+      "description": "คำสั่งเงื่อนไขถ้า",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "condition",
+          "type": "boolean",
+          "required": true,
+          "description": "สภาพที่ต้องตรวจสอบ"
+        }
+      ]
+    },
+    {
+      "name": "else",
+      "signature": "else:",
+      "description": "สาขาสำรองเมื่อถ้าเป็นเท็จ",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": []
+    },
+    {
+      "name": "for",
+      "signature": "for var in list:",
+      "description": "สำหรับการวนซ้ำในรายการ",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "var",
+          "type": "string",
+          "required": true,
+          "description": "ชื่อตัวแปรวนรอบ"
+        },
+        {
+          "name": "list",
+          "type": "array",
+          "required": true,
+          "description": "รายการที่จะทำซ้ำอีกครั้ง"
+        }
+      ]
+    },
+    {
+      "name": "in",
+      "signature": "var in list",
+      "description": "ใช้สำหรับการทดสอบวงหรือสมาชิก",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": []
+    },
+    {
+      "name": "while",
+      "signature": "while condition:",
+      "description": "ในขณะที่วนซ้ำในขณะที่เงื่อนไขเป็นจริง",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "condition",
+          "type": "boolean",
+          "required": true,
+          "description": "สภาพที่ต้องตรวจสอบ"
+        }
+      ]
+    },
+    {
+      "name": "function",
+      "signature": "function name(params):",
+      "description": "ประกาศฟังก์ชั่น",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": []
+    },
+    {
+      "name": "public",
+      "signature": "public function name(params):",
+      "description": "ฟังก์ชั่นสาธารณะสามารถเข้าถึงได้โดยไฟล์ .tsl อื่น ๆ",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": []
+    },
+    {
+      "name": "return",
+      "signature": "return value",
+      "description": "ส่งคืนค่าจากฟังก์ชัน",
+      "returnDesc": "ส่งกลับค่าที่ระบุ",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "any",
+          "required": false,
+          "description": "มูลค่าที่จะส่งคืน"
+        }
+      ]
+    },
+    {
+      "name": "break",
+      "signature": "break",
+      "description": "ออกจากวง",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": []
+    },
+    {
+      "name": "continue",
+      "signature": "continue",
+      "description": "ข้ามไปที่การวนซ้ำครั้งถัดไป",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": []
+    },
+    {
+      "name": "pass",
+      "signature": "pass",
+      "description": "คำสั่งว่าง ตัวยึดตำแหน่งสำหรับบล็อกว่าง",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": []
+    },
+    {
+      "name": "true",
+      "signature": "true",
+      "description": "ตัวอักษรบูลีนที่แท้จริง",
+      "returnDesc": "ส่งกลับค่าบูลีน",
+      "parameters": []
+    },
+    {
+      "name": "false",
+      "signature": "false",
+      "description": "ตัวอักษรเท็จบูลีน",
+      "returnDesc": "ส่งกลับค่าบูลีน",
+      "parameters": []
+    },
+    {
+      "name": "null",
+      "signature": "null",
+      "description": "ตัวอักษรว่าง",
+      "returnDesc": "ส่งกลับค่าว่าง",
+      "parameters": []
+    },
+    {
+      "name": "and",
+      "signature": "a and b",
+      "description": "ตรรกะและ",
+      "returnDesc": "ส่งกลับค่าบูลีน",
+      "parameters": []
+    },
+    {
+      "name": "or",
+      "signature": "a or b",
+      "description": "ตรรกะหรือ",
+      "returnDesc": "ส่งกลับค่าบูลีน",
+      "parameters": []
+    },
+    {
+      "name": "not",
+      "signature": "not a",
+      "description": "ตรรกะไม่ใช่ (กลับค่า)",
+      "returnDesc": "ส่งกลับค่าบูลีน",
+      "parameters": []
+    },
+    {
+      "name": "range",
+      "signature": "range(stop) or range(start, stop)",
+      "description": "สร้างลำดับของตัวเลข",
+      "returnDesc": "ส่งกลับอาร์เรย์",
+      "parameters": [
+        {
+          "name": "stop",
+          "type": "number",
+          "required": true,
+          "description": "จุดสิ้นสุด (พิเศษ)"
+        }
+      ]
+    },
+    {
+      "name": "abs",
+      "signature": "abs(number)",
+      "description": "รับค่าสัมบูรณ์",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": [
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "หมายเลข"
+        }
+      ]
+    },
+    {
+      "name": "sqrt",
+      "signature": "sqrt(number)",
+      "description": "รับรากที่สอง",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": [
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "หมายเลข"
+        }
+      ]
+    },
+    {
+      "name": "pow",
+      "signature": "pow(base, exponent)",
+      "description": "ฟังก์ชั่นพลังงาน",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": [
+        {
+          "name": "base",
+          "type": "number",
+          "required": true,
+          "description": "หมายเลขฐาน"
+        },
+        {
+          "name": "exponent",
+          "type": "number",
+          "required": true,
+          "description": "เลขชี้กำลัง"
+        }
+      ]
+    },
+    {
+      "name": "floor",
+      "signature": "floor(number)",
+      "description": "ปัดเศษลงให้เป็นจำนวนเต็มที่ใกล้ที่สุด",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": [
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "หมายเลข"
+        }
+      ]
+    },
+    {
+      "name": "ceil",
+      "signature": "ceil(number)",
+      "description": "ปัดเศษขึ้นเป็นจำนวนเต็มที่ใกล้ที่สุด",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": [
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "หมายเลข"
+        }
+      ]
+    },
+    {
+      "name": "round",
+      "signature": "round(number)",
+      "description": "ปัดเศษเป็นจำนวนเต็มที่ใกล้ที่สุด",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": [
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "หมายเลข"
+        }
+      ]
+    },
+    {
+      "name": "min",
+      "signature": "min(a, b)",
+      "description": "รับค่าขั้นต่ำสองค่า",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": [
+        {
+          "name": "a",
+          "type": "number",
+          "required": true,
+          "description": "ค่าแรก"
+        },
+        {
+          "name": "b",
+          "type": "number",
+          "required": true,
+          "description": "ค่าที่สอง"
+        }
+      ]
+    },
+    {
+      "name": "max",
+      "signature": "max(a, b)",
+      "description": "รับค่าสูงสุดสองค่า",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": [
+        {
+          "name": "a",
+          "type": "number",
+          "required": true,
+          "description": "ค่าแรก"
+        },
+        {
+          "name": "b",
+          "type": "number",
+          "required": true,
+          "description": "ค่าที่สอง"
+        }
+      ]
+    },
+    {
+      "name": "sin",
+      "signature": "sin(radians)",
+      "description": "ฟังก์ชันไซน์ (ยอมรับเรเดียน)",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": [
+        {
+          "name": "radians",
+          "type": "number",
+          "required": true,
+          "description": "มุมเป็นเรเดียน"
+        }
+      ]
+    },
+    {
+      "name": "cos",
+      "signature": "cos(radians)",
+      "description": "ฟังก์ชันโคไซน์ (รับค่าเรเดียน)",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": [
+        {
+          "name": "radians",
+          "type": "number",
+          "required": true,
+          "description": "มุมเป็นเรเดียน"
+        }
+      ]
+    },
+    {
+      "name": "tan",
+      "signature": "tan(radians)",
+      "description": "ฟังก์ชันแทนเจนต์ (รับค่าเรเดียน)",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": [
+        {
+          "name": "radians",
+          "type": "number",
+          "required": true,
+          "description": "มุมเป็นเรเดียน"
+        }
+      ]
+    },
+    {
+      "name": "log",
+      "signature": "log(number)",
+      "description": "ลอการิทึมธรรมชาติ",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": [
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "หมายเลข"
+        }
+      ]
+    },
+    {
+      "name": "exp",
+      "signature": "exp(number)",
+      "description": "ฟังก์ชันเลขชี้กำลัง (e^x)",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": [
+        {
+          "name": "number",
+          "type": "number",
+          "required": true,
+          "description": "หมายเลข"
+        }
+      ]
+    },
+    {
+      "name": "random",
+      "signature": "random()",
+      "description": "ตัวเลขสุ่มระหว่าง 0 ถึง 1",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": []
+    },
+    {
+      "name": "PI",
+      "signature": "PI",
+      "description": "ค่าคงที่ PI (3.14159...)",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": []
+    },
+    {
+      "name": "length",
+      "signature": "array.length",
+      "description": "ความยาวของอาร์เรย์หรือสตริง",
+      "returnDesc": "ส่งกลับตัวเลข",
+      "parameters": []
+    },
+    {
+      "name": "append",
+      "signature": "array.append(value)",
+      "description": "เพิ่มองค์ประกอบที่ส่วนท้ายของอาร์เรย์ (แปลงเป็นพุชใน JS)",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "any",
+          "required": true,
+          "description": "มูลค่าที่จะเพิ่ม"
+        }
+      ]
+    },
+    {
+      "name": "keys",
+      "signature": "object.keys()",
+      "description": "รับคีย์ทั้งหมดของวัตถุ",
+      "returnDesc": "ส่งกลับอาร์เรย์ของคีย์",
+      "parameters": []
+    },
+    {
+      "name": "values",
+      "signature": "object.values()",
+      "description": "รับค่าทั้งหมดของวัตถุ",
+      "returnDesc": "ส่งกลับอาร์เรย์ของค่า",
+      "parameters": []
+    },
+    {
+      "name": "wait",
+      "signature": "wait(ms)",
+      "description": "หยุดการดำเนินการชั่วคราวเป็นมิลลิวินาทีที่กำหนดก่อนที่จะรันคำสั่งถัดไป (ภายในฟังก์ชันหรืองาน)",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "ms",
+          "type": "number",
+          "required": true,
+          "description": "ความล่าช้าเป็นมิลลิวินาที (เช่น 1,000 = 1 วินาที)"
+        }
+      ]
+    },
+    {
+      "name": "task",
+      "signature": "task name(params):",
+      "description": "ประกาศฟังก์ชันพื้นหลังที่ไม่บล็อกซึ่งทำงานแบบอะซิงโครนัสโดยไม่ต้องรอให้เสร็จสิ้น",
+      "returnDesc": "ส่งคืนสัญญาทันทีขณะทำงานในพื้นหลัง",
+      "parameters": []
+    },
+    {
+      "name": "createThread",
+      "signature": "createThread(id, handler)",
+      "description": "สร้าง Web Worker บน CPU thread slot id (1..threadCount()-1; 0 คือเธรดหลัก) ขว้างหากอยู่นอกระยะหรือวิ่งอยู่แล้ว",
+      "returnDesc": "ส่งคืน { id, isMain: false, สถานะ: 'กำลังทำงาน' }",
+      "parameters": [
+        {
+          "name": "id",
+          "type": "number",
+          "required": true,
+          "description": "หมายเลขช่องเธรด (1 ถึง threadCount()-1)"
+        },
+        {
+          "name": "handler",
+          "type": "function",
+          "required": true,
+          "description": "ฟังก์ชัน (ข้อมูล การตอบกลับ) ทำงานบนเธรดของผู้ปฏิบัติงาน"
+        }
+      ]
+    },
+    {
+      "name": "send",
+      "signature": "send(id, data, onReply)",
+      "description": "ส่งคำสั่งหรือข้อมูลไปยัง thread slot id โดยไม่ปิดกั้น thread หลัก",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "id",
+          "type": "number|object",
+          "required": true,
+          "description": "หมายเลขช่องเธรด (เช่น 1) หรือหมายเลขอ้างอิงจาก createThread()"
+        },
+        {
+          "name": "data",
+          "type": "any",
+          "required": true,
+          "description": "ข้อมูลหรือเพย์โหลดคำสั่งที่จะส่ง"
+        },
+        {
+          "name": "onReply",
+          "type": "function",
+          "required": false,
+          "description": "ตัวเลือกการโทรกลับเพื่อรับการตอบกลับของผู้ปฏิบัติงาน"
+        }
+      ]
+    },
+    {
+      "name": "listThreads",
+      "signature": "listThreads()",
+      "description": "แสดงรายการสล็อตเธรด CPU ที่มีอยู่ทั้งหมด (0 = เธรดหลักที่มี isMain: true, 1..N-1 = สล็อตของผู้ปฏิบัติงานที่มีสถานะ 'ไม่ได้ใช้งาน' หรือ 'กำลังทำงาน')",
+      "returnDesc": "ส่งกลับอาร์เรย์ของ { id, isMain, status }",
+      "parameters": []
+    },
+    {
+      "name": "stopThread",
+      "signature": "stopThread(id)",
+      "description": "ยุติรหัสสล็อตเธรดของผู้ปฏิบัติงาน และทำเครื่องหมายว่าไม่ได้ใช้งาน",
+      "returnDesc": "ส่งกลับค่าบูลีน",
+      "parameters": [
+        {
+          "name": "id",
+          "type": "number|object",
+          "required": true,
+          "description": "หมายเลขช่องด้ายหรือที่จับ"
+        }
+      ]
+    },
+    {
+      "name": "daw",
+      "signature": "daw",
+      "description": "ออบเจ็กต์หน่วยเก็บข้อมูลถาวรของเธรดผู้ปฏิบัติงาน (นามแฝงสำหรับตนเอง) จัดเก็บข้อมูลเช่น daw.map = data.map เพื่อเก็บไว้ในการโทร send()",
+      "returnDesc": "ออบเจ็กต์ขอบเขตส่วนกลางของผู้ปฏิบัติงาน",
+      "parameters": []
+    },
+    {
+      "name": "text",
+      "signature": "text(str, x, y, size, color)",
+      "description": "วาดข้อความโดยใช้แผนที่สัญลักษณ์ PNG ของคณิตอบ (ASCII และไทย)",
+      "returnDesc": "ไม่มีค่าส่งคืน",
+      "parameters": [
+        {
+          "name": "str",
+          "type": "string",
+          "required": true,
+          "description": "ข้อความที่จะวาด"
+        },
+        {
+          "name": "x",
+          "type": "number",
+          "required": true,
+          "description": "ตำแหน่ง X ซ้าย"
+        },
+        {
+          "name": "y",
+          "type": "number",
+          "required": true,
+          "description": "ตำแหน่ง Y สูงสุด"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "required": true,
+          "description": "ขนาดตัวอักษรเป็นพิกเซลแคนวาส"
+        },
+        {
+          "name": "color",
+          "type": "string",
+          "required": false,
+          "description": "สีข้อความ"
+        }
+      ]
+    },
+    {
+      "name": "textWidth",
+      "signature": "textWidth(str, size)",
+      "description": "คืนความกว้างของบรรทัดข้อความที่ยาวที่สุดโดยใช้แผนที่ Kanit ที่อบแล้ว",
+      "returnDesc": "จำนวนพิกเซล",
+      "parameters": [
+        {
+          "name": "str",
+          "type": "string",
+          "required": true,
+          "description": "ข้อความที่จะวัด"
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "required": true,
+          "description": "ขนาดตัวอักษรเป็นพิกเซลแคนวาส"
+        }
+      ]
+    }
+  ]
+}

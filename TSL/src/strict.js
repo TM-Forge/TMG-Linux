@@ -112,7 +112,8 @@ const ENGINE_NAMESPACES = {
     openFolder: { min: 1, max: 1 },
     quit: { min: 0, max: 0 },
     window: { min: 1, max: 1 },
-    textInput: { min: 0, max: 0 }
+    textInput: { min: 0, max: 0 },
+    uninstall: { min: 1, max: 1 }
   },
   audio: {
     play: { min: 2, max: 3, special: 'audioPlay' },

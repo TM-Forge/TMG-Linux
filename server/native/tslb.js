@@ -132,6 +132,7 @@ const ENGINE = {
   SETUP_QUIT: 32,
   SETUP_WINDOW: 33,
   SETUP_TEXT_INPUT: 34,
+  SETUP_UNINSTALL: 35,
 };
 
 const ENGINE_PROP = {
@@ -1103,6 +1104,7 @@ const ENGINE_METHOD_CALLS = {
     quit: ENGINE.SETUP_QUIT,
     window: ENGINE.SETUP_WINDOW,
     textInput: ENGINE.SETUP_TEXT_INPUT,
+    uninstall: ENGINE.SETUP_UNINSTALL,
   },
   audio: {
     play: ENGINE.AUDIO_PLAY,

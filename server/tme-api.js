@@ -45,9 +45,17 @@ function englishText(value, fallback = '') {
   return fallback;
 }
 
-function getApiCompletionItems(projectPath) {
-  const tmeApi = loadApiJson('api.json');
-  const tslApi = loadApiJson('tsl-api.json');
+function localizedFile(base, lang) {
+  const code = String(lang || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  if (!code || code === 'en') return base;
+  const dot = base.lastIndexOf('.');
+  const candidate = dot > 0 ? base.slice(0, dot) + '.' + code + base.slice(dot) : base + '.' + code;
+  return fs.existsSync(path.join(__dirname, '..', candidate)) ? candidate : base;
+}
+
+function getApiCompletionItems(projectPath, lang) {
+  const tmeApi = loadApiJson(localizedFile('api.json', lang));
+  const tslApi = loadApiJson(localizedFile('tsl-api.json', lang));
   const merged = mergeApiData(tmeApi, tslApi);
 
   const completionItems = [];
@@ -78,9 +86,9 @@ function getApiCompletionItems(projectPath) {
   return completionItems;
 }
 
-function getApiSignature(projectPath, functionName) {
-  const tmeApi = loadApiJson('api.json');
-  const tslApi = loadApiJson('tsl-api.json');
+function getApiSignature(projectPath, functionName, lang) {
+  const tmeApi = loadApiJson(localizedFile('api.json', lang));
+  const tslApi = loadApiJson(localizedFile('tsl-api.json', lang));
   const merged = mergeApiData(tmeApi, tslApi);
 
   for (const item of merged.items) {
@@ -114,16 +122,16 @@ function getApiHover(projectPath, symbolName) {
   };
 }
 
-function getTslApiItems() {
-  const tslApi = loadApiJson('tsl-api.json');
+function getTslApiItems(lang) {
+  const tslApi = loadApiJson(localizedFile('tsl-api.json', lang));
   if (!tslApi || !tslApi.items) return [];
   return tslApi.items;
 }
 
-function getTmeApiItems() {
-  const tmeApi = loadApiJson('api.json');
+function getTmeApiItems(lang) {
+  const tmeApi = loadApiJson(localizedFile('api.json', lang));
   if (!tmeApi || !tmeApi.items) return [];
   return tmeApi.items;
 }
 
-module.exports = { loadApiJson, mergeApiData, getApiCompletionItems, getApiSignature, getApiHover, getTslApiItems, getTmeApiItems };
+module.exports = { loadApiJson, localizedFile, mergeApiData, getApiCompletionItems, getApiSignature, getApiHover, getTslApiItems, getTmeApiItems };

@@ -1,5 +1,8 @@
 // Owner: Time And Time Studio
 // Date: 2026-09-22 20:55 +0700
+// TSL autocomplete for the code editor. Suggestions are rendered in a fixed
+// popup positioned from a hidden textarea mirror (so wrapping, padding,
+// scrolling and the actual font metrics all line up with the caret).
 
 (function() {
   const autocompleteWidget = document.getElementById('autocomplete-widget');
@@ -7,6 +10,31 @@
   let currentSuggestions = [];
   let selectedIndex = -1;
   let autocompleteTimeout = null;
+  let requestVersion = 0;
+  let isOpen = false;
+  let lastApiLoadProject = undefined;
+  let apiLoadPromise = null;
+
+  const STATIC_SUGGESTIONS = [
+    { label: 'function', kind: 'keyword', detail: 'keyword' },
+    { label: 'if', kind: 'keyword', detail: 'keyword' },
+    { label: 'else', kind: 'keyword', detail: 'keyword' },
+    { label: 'for', kind: 'keyword', detail: 'keyword' },
+    { label: 'while', kind: 'keyword', detail: 'keyword' },
+    { label: 'in', kind: 'keyword', detail: 'keyword' },
+    { label: 'set', kind: 'keyword', detail: 'keyword' },
+    { label: 'return', kind: 'keyword', detail: 'keyword' },
+    { label: 'break', kind: 'keyword', detail: 'keyword' },
+    { label: 'continue', kind: 'keyword', detail: 'keyword' },
+    { label: 'pass', kind: 'keyword', detail: 'keyword' },
+    { label: 'public', kind: 'keyword', detail: 'keyword' },
+    { label: 'true', kind: 'keyword', detail: 'keyword' },
+    { label: 'false', kind: 'keyword', detail: 'keyword' },
+    { label: 'null', kind: 'keyword', detail: 'keyword' },
+    { label: 'and', kind: 'keyword', detail: 'keyword' },
+    { label: 'or', kind: 'keyword', detail: 'keyword' },
+    { label: 'not', kind: 'keyword', detail: 'keyword' },
+  ];
 
   function isCurrentFileTsl() {
     if (window.editor && window.editor.currentFile) {
@@ -15,34 +43,145 @@
     return false;
   }
 
-  window.showAutocomplete = async function(position) {
+  function getEditor() {
+    return window.editor && window.editor.getEditor ? window.editor.getEditor() : document.getElementById('code-editor');
+  }
+
+  function setOpen(open) {
+    isOpen = !!open;
+    if (!autocompleteWidget) return;
+    autocompleteWidget.style.display = isOpen ? 'block' : 'none';
+    autocompleteWidget.classList.toggle('open', isOpen);
+    autocompleteWidget.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+  }
+
+  function resetSuggestions() {
+    currentSuggestions = [];
+    selectedIndex = -1;
+    if (autocompleteList) autocompleteList.replaceChildren();
+    setOpen(false);
+  }
+
+  function hideAutocomplete() {
+    if (autocompleteTimeout) { clearTimeout(autocompleteTimeout); autocompleteTimeout = null; }
+    requestVersion++;
+    resetSuggestions();
+  }
+
+  window.hideAutocomplete = hideAutocomplete;
+
+  // Returns the caret's viewport coordinates. The mirror copies the textarea's
+  // wrapping, font, padding and border so long wrapped lines and scrolled
+  // editors place the popup on the exact line the user is typing on.
+  function getCaretCoordinates(editor, position) {
+    const rect = editor.getBoundingClientRect();
+    const style = getComputedStyle(editor);
+    const mirror = document.createElement('div');
+    mirror.style.position = 'fixed';
+    mirror.style.visibility = 'hidden';
+    mirror.style.top = '0';
+    mirror.style.left = '-9999px';
+    mirror.style.pointerEvents = 'none';
+    mirror.style.whiteSpace = 'pre-wrap';
+    mirror.style.wordWrap = 'break-word';
+    mirror.style.overflowWrap = style.overflowWrap || 'break-word';
+    mirror.style.boxSizing = style.boxSizing;
+    mirror.style.width = style.width;
+    mirror.style.height = 'auto';
+    mirror.style.font = style.font;
+    mirror.style.fontFamily = style.fontFamily;
+    mirror.style.fontSize = style.fontSize;
+    mirror.style.fontWeight = style.fontWeight;
+    mirror.style.lineHeight = style.lineHeight;
+    mirror.style.letterSpacing = style.letterSpacing;
+    mirror.style.tabSize = style.tabSize;
+    mirror.style.padding = style.padding;
+    mirror.style.border = style.border;
+    mirror.style.textTransform = style.textTransform;
+    mirror.textContent = editor.value.substring(0, position);
+    const marker = document.createElement('span');
+    marker.textContent = '\u200b';
+    mirror.appendChild(marker);
+    document.body.appendChild(mirror);
+    const left = marker.offsetLeft + editor.clientLeft - editor.scrollLeft;
+    const top = marker.offsetTop + editor.clientTop - editor.scrollTop;
+    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.4 || 20;
+    document.body.removeChild(mirror);
+    return { left: rect.left + left, top: rect.top + top, lineHeight };
+  }
+
+  function positionWidget(editor, position) {
+    if (!autocompleteWidget) return;
+    const coords = getCaretCoordinates(editor, position);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const width = Math.min(650, Math.max(220, vw - 16));
+    autocompleteWidget.style.width = width + 'px';
+    const measuredHeight = Math.min(200, Math.max(30, currentSuggestions.length * 26 + 2));
+    let left = coords.left;
+    if (left + width > vw - 8) left = vw - width - 8;
+    if (left < 8) left = 8;
+    let top = coords.top + coords.lineHeight;
+    if (top + measuredHeight > vh - 8) top = Math.max(8, coords.top - measuredHeight - 2);
+    autocompleteWidget.style.left = Math.round(left) + 'px';
+    autocompleteWidget.style.top = Math.round(top) + 'px';
+  }
+
+  function showAutocompleteNow() {
     if (!isCurrentFileTsl()) return;
-    if (!window.editor || !window.editor.getEditor()) return;
-
-    if (autocompleteTimeout) clearTimeout(autocompleteTimeout);
-    autocompleteTimeout = setTimeout(async () => {
-      const editor = window.editor.getEditor();
-      const source = editor.value;
-      const text = source.substring(0, position);
-
-      const context = determineContext(text, position);
-      let suggestions = generateSuggestions(context, text, position);
-
-      if (context.type === 'string' && window.currentProjectPath) {
-        const assetSuggestions = await suggestAssets(context.prefix || '');
+    const editor = getEditor();
+    if (!editor || editor.disabled) return;
+    const position = editor.selectionStart;
+    const version = requestVersion;
+    const text = editor.value.substring(0, position);
+    const context = determineContext(text, position);
+    let suggestions = generateSuggestions(context, text, position);
+    if (context.type === 'string' && window.currentProjectPath) {
+      suggestAssets(context.prefix || '').then(assetSuggestions => {
+        if (version !== requestVersion) return;
+        if (!isOpen && suggestions.length === 0) return;
+        // If the caret moved while the asset request was in flight, drop it.
+        if (document.activeElement !== editor || editor.selectionStart !== position) return;
         suggestions = suggestions.concat(assetSuggestions);
-      }
+        presentSuggestions(editor, position, suggestions);
+      }).catch(() => {});
+      return;
+    }
+    presentSuggestions(editor, position, suggestions);
+  }
 
-      if (suggestions.length > 0) {
-        currentSuggestions = suggestions;
-        // First suggestion is selected as soon as the list appears
-        selectedIndex = 0;
-        renderAutocomplete(suggestions);
-        showAutocompleteWidget(position);
-      } else {
-        hideAutocomplete();
-      }
-    }, 150);
+  function presentSuggestions(editor, position, suggestions) {
+    // De-duplicate by label, preserving API/project entries over static ones.
+    const seen = new Set();
+    const unique = [];
+    for (const suggestion of suggestions) {
+      const key = String(suggestion.label || '').toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      unique.push(suggestion);
+    }
+    if (!unique.length) {
+      resetSuggestions();
+      return;
+    }
+    currentSuggestions = unique;
+    selectedIndex = 0;
+    renderAutocomplete(unique);
+    setOpen(true);
+    positionWidget(editor, position);
+  }
+
+  window.showAutocomplete = function(position) {
+    if (!isCurrentFileTsl()) { hideAutocomplete(); return; }
+    const editor = getEditor();
+    if (!editor || editor.disabled) return;
+    if (autocompleteTimeout) clearTimeout(autocompleteTimeout);
+    const version = ++requestVersion;
+    autocompleteTimeout = setTimeout(() => {
+      autocompleteTimeout = null;
+      if (version !== requestVersion) return;
+      showAutocompleteNow();
+    }, 90);
   };
 
   function determineContext(text, position) {
@@ -105,22 +244,14 @@
   function inferMembersForObject(objectName, fullText) {
     if (!objectName) return [];
     const escaped = objectName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // Match `set a = getCanvasSize()` or `a = getCanvasSize()` (case-insensitive fn lookup)
     const callRe = new RegExp(`(?:^|\\n)\\s*(?:set\\s+)?${escaped}\\s*=\\s*([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(`, 'g');
     let lastFn = null;
     let m;
-    while ((m = callRe.exec(fullText)) !== null) {
-      lastFn = m[1].toLowerCase();
-    }
-    if (lastFn && RETURN_OBJECT_MEMBERS[lastFn]) {
-      return RETURN_OBJECT_MEMBERS[lastFn];
-    }
-    // Also support object literals: `set a = { x: 1, y: 2 }`
+    while ((m = callRe.exec(fullText)) !== null) lastFn = m[1].toLowerCase();
+    if (lastFn && RETURN_OBJECT_MEMBERS[lastFn]) return RETURN_OBJECT_MEMBERS[lastFn];
     const objRe = new RegExp(`(?:^|\\n)\\s*(?:set\\s+)?${escaped}\\s*=\\s*\\{([^}]*)\\}`, 'g');
     let lastBody = null;
-    while ((m = objRe.exec(fullText)) !== null) {
-      lastBody = m[1];
-    }
+    while ((m = objRe.exec(fullText)) !== null) lastBody = m[1];
     if (lastBody) {
       const props = [];
       const keyRe = /([a-zA-Z_][a-zA-Z0-9_]*)\s*:/g;
@@ -144,12 +275,8 @@
         return inferred.filter(m => String(m.label || '').toLowerCase().startsWith(lowerPrefix));
       }
       let members = [];
-      if (window.tmeApiCompletionItems) {
-        members = members.concat(window.tmeApiCompletionItems);
-      }
-      if (window.allProjectSymbols) {
-        members = members.concat(window.allProjectSymbols);
-      }
+      if (window.tmeApiCompletionItems) members = members.concat(window.tmeApiCompletionItems);
+      if (window.allProjectSymbols) members = members.concat(window.allProjectSymbols);
       return members.filter(m => {
         const label = String(m.label || '').toLowerCase();
         return label.startsWith(lowerPrefix) ||
@@ -158,36 +285,29 @@
     }
 
     let suggestions = [];
-    if (window.allProjectSymbols) {
-      suggestions = suggestions.concat(window.allProjectSymbols);
-    }
-    if (window.currentProjectPath && window.tmeApiCompletionItems) {
-      suggestions = suggestions.concat(window.tmeApiCompletionItems);
-    }
+    if (window.allProjectSymbols) suggestions = suggestions.concat(window.allProjectSymbols);
+    if (window.tmeApiCompletionItems) suggestions = suggestions.concat(window.tmeApiCompletionItems);
+    suggestions = suggestions.concat(STATIC_SUGGESTIONS);
 
-    return suggestions.filter(s =>
-      s.label.toLowerCase().startsWith(prefix.toLowerCase()) &&
-      s.label.toLowerCase() !== prefix.toLowerCase()
-    );
+    const lowerPrefix = prefix.toLowerCase();
+    return suggestions.filter(s => {
+      const label = String(s.label || '');
+      const lower = label.toLowerCase();
+      return lower.startsWith(lowerPrefix) && lower !== lowerPrefix;
+    });
   }
 
   function suggestAssets(partial) {
-    if (!window.currentProjectPath) return [];
-
-    return new Promise((resolve) => {
-      fetch('/api/assets?project=' + encodeURIComponent(window.currentProjectPath) + '&partial=' + encodeURIComponent(partial))
-        .then(r => r.json())
-        .then(data => {
-          const assets = (data.assets || []).map(asset => ({
-            label: asset.path,
-            kind: 'file',
-            detail: asset.ext + ' (' + (asset.size || 0) + ' bytes)',
-            asset: true
-          }));
-          resolve(assets);
-        })
-        .catch(() => resolve([]));
-    });
+    if (!window.currentProjectPath) return Promise.resolve([]);
+    return fetch('/api/assets?project=' + encodeURIComponent(window.currentProjectPath) + '&partial=' + encodeURIComponent(partial))
+      .then(r => r.json())
+      .then(data => (data.assets || []).map(asset => ({
+        label: asset.path,
+        kind: 'file',
+        detail: asset.ext + ' (' + (asset.size || 0) + ' bytes)',
+        asset: true
+      })))
+      .catch(() => []);
   }
 
   function renderAutocomplete(suggestions) {
@@ -195,89 +315,45 @@
     for (let i = 0; i < suggestions.length; i++) {
       const item = suggestions[i];
       const sig = item.signature || item.detail || '';
-      html += '<div class="autocomplete-item' + (i === selectedIndex ? ' active' : '') + '" data-index="' + i + '">' +
+      html += '<div class="autocomplete-item' + (i === selectedIndex ? ' active' : '') + '" data-index="' + i + '" role="option" aria-selected="' + (i === selectedIndex ? 'true' : 'false') + '">' +
         '<span class="autocomplete-label">' + escapeHtml(item.label) + '</span>' +
         '<span class="autocomplete-detail">' + escapeHtml(sig) + '</span>' +
         '</div>';
     }
     autocompleteList.innerHTML = html;
-
     autocompleteList.querySelectorAll('.autocomplete-item').forEach((item, index) => {
-      item.addEventListener('click', () => {
+      item.addEventListener('mousedown', event => event.preventDefault());
+      item.addEventListener('click', event => {
+        event.preventDefault();
         selectAutocompleteItem(index);
       });
     });
-
-    // Keep the highlighted row visible while arrowing through the list
     const active = autocompleteList.querySelector('.autocomplete-item.active');
     if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
   }
 
-  function getKindIcon(kind) {
-    switch (kind) {
-      case 'function': return 'Fn';
-      case 'property': return 'P';
-      default:         return 'Fn';
-    }
-  }
-
-  function showAutocompleteWidget(position) {
-    if (!autocompleteWidget) return;
-
-    const editor = window.editor.getEditor();
-    const rect = editor.getBoundingClientRect();
-    const line = editor.value.substring(0, position).split('\n').length;
-    const col = position - editor.value.lastIndexOf('\n', position - 1);
-
-    const lineHeight = parseInt(getComputedStyle(editor).lineHeight) || 20;
-    const charWidth = 9;
-
-    let left = rect.left + col * charWidth;
-    let top = rect.top + line * lineHeight;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    if (left + 250 > vw) left = vw - 260;
-    if (top + 200 > vh) top = rect.top + (line - 1) * lineHeight - 200;
-    if (left < 0) left = 0;
-    if (top < 0) top = 0;
-    autocompleteWidget.style.left = left + 'px';
-    autocompleteWidget.style.top = top + 'px';
-    autocompleteWidget.style.display = 'block';
-  }
-
-  function hideAutocomplete() {
-    if (autocompleteWidget) autocompleteWidget.style.display = 'none';
-  }
-
   function selectAutocompleteItem(index) {
     if (index < 0 || index >= currentSuggestions.length) return;
-
     const suggestion = currentSuggestions[index];
-    const editor = window.editor.getEditor();
+    const editor = getEditor();
+    if (!editor) return;
     const position = editor.selectionStart;
-
     const text = editor.value.substring(0, position);
     const wordMatch = text.match(/([a-zA-Z_][a-zA-Z0-9_]*)$/);
-    const wordStart = wordMatch ? position - wordMatch[1].length : position;
+    let wordStart = wordMatch ? position - wordMatch[1].length : position;
 
     let insertText = suggestion.label;
     if (insertText.startsWith('.') && editor.value.charAt(wordStart - 1) === '.') {
       insertText = insertText.slice(1);
     }
     const sigMatch = insertText.match(/^(\.?[a-zA-Z_][a-zA-Z0-9_]*)\(.*\)$/);
-    if (sigMatch) {
-      insertText = sigMatch[1] + '(';
-    }
+    if (sigMatch) insertText = sigMatch[1] + '(';
 
     editor.value = editor.value.substring(0, wordStart) + insertText + editor.value.substring(position);
     editor.setSelectionRange(wordStart + insertText.length, wordStart + insertText.length);
-
     hideAutocomplete();
     editor.focus();
-
-    if (window.editor && window.editor.notifyExternalEdit) {
-      window.editor.notifyExternalEdit();
-    }
+    if (window.editor && window.editor.notifyExternalEdit) window.editor.notifyExternalEdit();
   }
 
   function escapeHtml(str) {
@@ -288,52 +364,71 @@
       .replace(/"/g, '&quot;');
   }
 
-  document.addEventListener('keydown', (e) => {
-    if (!autocompleteWidget || autocompleteWidget.style.display === 'none') return;
+  function moveSelection(delta) {
+    if (!currentSuggestions.length) return;
+    selectedIndex = Math.max(0, Math.min(currentSuggestions.length - 1, selectedIndex + delta));
+    renderAutocomplete(currentSuggestions);
+  }
 
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      selectedIndex = Math.min(selectedIndex + 1, currentSuggestions.length - 1);
-      renderAutocomplete(currentSuggestions);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      selectedIndex = Math.max(selectedIndex - 1, 0);
-      renderAutocomplete(currentSuggestions);
-    } else if (e.key === 'Enter' || e.key === 'Tab') {
-      // Enter or Tab = accept the highlighted suggestion (first preselected)
+  document.addEventListener('keydown', (event) => {
+    if (!isOpen) return;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      moveSelection(1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      moveSelection(-1);
+    } else if (event.key === 'Enter' || event.key === 'Tab') {
       if (selectedIndex >= 0) {
-        e.preventDefault();
+        event.preventDefault();
+        event.stopPropagation();
         selectAutocompleteItem(selectedIndex);
       }
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
       hideAutocomplete();
     }
-  });
+  }, true);
 
-  if (window.editor && window.editor.getEditor) {
-    const editor = window.editor.getEditor();
-    if (editor) {
-      editor.addEventListener('input', () => {
-        const pos = editor.selectionStart;
-        const char = editor.value[pos - 1];
-        if (char && /[a-zA-Z_.]/.test(char)) {
-          window.showAutocomplete(pos);
-        } else {
-          hideAutocomplete();
-        }
-      });
+  document.addEventListener('mousedown', (event) => {
+    if (!isOpen) return;
+    if (autocompleteWidget && autocompleteWidget.contains(event.target)) return;
+    if (event.target && event.target.id === 'code-editor') { hideAutocomplete(); return; }
+    if (event.target && event.target.id === 'code-editor') return;
+    hideAutocomplete();
+  }, true);
 
-      editor.addEventListener('click', () => {
-        const pos = editor.selectionStart;
-        const char = editor.value[pos - 1];
-        if (char && /[a-zA-Z_.]/.test(char)) {
-          window.showAutocomplete(pos);
-        }
-      });
+  window.addEventListener('resize', hideAutocomplete);
+  window.addEventListener('blur', hideAutocomplete);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hideAutocomplete(); });
 
-      editor.addEventListener('scroll', () => hideAutocomplete());
-    }
+  const editor = getEditor();
+  if (editor) {
+    editor.addEventListener('input', () => {
+      if (editor.composing) { hideAutocomplete(); return; }
+      const pos = editor.selectionStart;
+      const char = editor.value[pos - 1];
+      if (char && /[a-zA-Z0-9_.]/.test(char)) {
+        showAutocomplete(pos);
+      } else {
+        hideAutocomplete();
+      }
+    });
+    editor.addEventListener('click', () => {
+      hideAutocomplete();
+      const pos = editor.selectionStart;
+      const before = editor.value.substring(0, pos);
+      if (/[a-zA-Z_][a-zA-Z0-9_]*$/.test(before) || /\.$/.test(before)) showAutocomplete(pos);
+    });
+    editor.addEventListener('keyup', (event) => {
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) hideAutocomplete();
+    });
+    editor.addEventListener('scroll', () => {
+      if (isOpen) positionWidget(editor, editor.selectionStart);
+    });
+    editor.addEventListener('blur', hideAutocomplete);
+    editor.addEventListener('compositionstart', hideAutocomplete);
   }
 
   const projectSymbolsByFile = {};
@@ -341,9 +436,7 @@
 
   function rebuildAllProjectSymbols() {
     const all = [];
-    for (const file of Object.keys(projectSymbolsByFile)) {
-      all.push(...projectSymbolsByFile[file]);
-    }
+    for (const file of Object.keys(projectSymbolsByFile)) all.push(...projectSymbolsByFile[file]);
     window.allProjectSymbols = all;
   }
 
@@ -355,25 +448,18 @@
   };
 
   window.clearProjectSymbols = function() {
-    for (const file of Object.keys(projectSymbolsByFile)) {
-      delete projectSymbolsByFile[file];
-    }
+    for (const file of Object.keys(projectSymbolsByFile)) delete projectSymbolsByFile[file];
     window.allProjectSymbols = [];
   };
 
   window.loadProjectSymbols = function(filename, source) {
-    if (!filename) return;
-    if (!window.currentProjectPath) return;
+    if (!filename || !window.currentProjectPath) return;
     if (symbolLoadTimer) clearTimeout(symbolLoadTimer);
     symbolLoadTimer = setTimeout(() => {
       fetch('/api/tsl/symbols', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          project: window.currentProjectPath,
-          source: source || '',
-          filename: filename
-        })
+        body: JSON.stringify({ project: window.currentProjectPath, source: source || '', filename })
       })
         .then(r => r.json())
         .then(data => {
@@ -388,24 +474,17 @@
           rebuildAllProjectSymbols();
         })
         .catch(e => console.error('Failed to load project symbols:', e));
-    }, 300);
+    }, 250);
   };
 
-  let lastProjectPath = null;
-  setInterval(() => {
-    if (window.currentProjectPath && window.currentProjectPath !== lastProjectPath) {
-      lastProjectPath = window.currentProjectPath;
-      loadTmeApiCompletion();
-    }
-  }, 2000);
-
   function loadTmeApiCompletion() {
-    if (!window.currentProjectPath) return;
-
-    fetch('/api/tme-api/completion', {
+    const project = window.currentProjectPath || '';
+    if (apiLoadPromise && lastApiLoadProject === project) return apiLoadPromise;
+    lastApiLoadProject = project;
+    apiLoadPromise = fetch('/api/tme-api/completion', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project: window.currentProjectPath })
+      body: JSON.stringify({ project })
     })
       .then(r => r.json())
       .then(data => {
@@ -416,6 +495,14 @@
           signature: item.signature || ''
         }));
       })
-      .catch(e => console.error('Failed to load TME API:', e));
+      .catch(e => { apiLoadPromise = null; console.error('Failed to load TME API:', e); });
+    return apiLoadPromise;
   }
+  window.refreshAutocompleteApi = loadTmeApiCompletion;
+
+  loadTmeApiCompletion();
+  setInterval(() => {
+    const project = window.currentProjectPath || '';
+    if (project !== lastApiLoadProject) loadTmeApiCompletion();
+  }, 500);
 })();
