@@ -2899,10 +2899,21 @@
     if (file) importFile(file);
   }
 
-  // Import puts the picture on a NEW layer (above the active one) and keeps
-  // the current paper size. If the image is bigger than the canvas in either
-  // direction, it is scaled down uniformly to fit (aspect ratio preserved)
-  // and centered; smaller images stay 1:1 and are centered on the new layer.
+  // Pads a layer buffer out to a larger canvas, keeping its pixels at the
+  // top-left and filling the new area with transparent pixels.
+  function padPixels(src, sw, sh, dw, dh) {
+    const dst = createPixels(dw, dh);
+    for (let y = 0; y < sh; y++) {
+      dst.set(src.subarray(y * sw * 4, (y + 1) * sw * 4), y * dw * 4);
+    }
+    return dst;
+  }
+
+  // Import puts the picture on a NEW layer (above the active one) and
+  // never shrinks the paper. If the image is bigger than the canvas in
+  // either direction, the canvas grows to fit it (every layer of every
+  // frame is padded with transparency). If it is smaller, the canvas
+  // keeps its size and the image is centered on the new layer.
   function importFile(file) {
     if (!file) return;
     const layerName = (file.name || "Imported").replace(/\.[^.]*$/, "").slice(0, 24) || "Imported";
@@ -2913,42 +2924,51 @@
       img.onload = function () {
         const iw = img.naturalWidth;
         const ih = img.naturalHeight;
-        if (!iw || !ih) {
-          uiMessage("Couldn't read that file as a PNG image.");
-          return;
-        }
         if (iw > 2048 || ih > 2048) {
           uiMessage("Imported image is too large. Maximum size is 2048\u00d72048.");
           return;
         }
+        const tmpCanvas = document.createElement("canvas");
+        const tmpCtx = tmpCanvas.getContext("2d", { willReadFrequently: true });
+        tmpCanvas.width = iw;
+        tmpCanvas.height = ih;
+        tmpCtx.drawImage(img, 0, 0);
+        const imgData = tmpCtx.getImageData(0, 0, iw, ih);
 
         stopPlayback();
         clearSelection(); // also settles any floating selection into its layer
 
-        const canvasW = state.width, canvasH = state.height;
-        const scale = Math.min(1, canvasW / iw, canvasH / ih);
-        const dw = Math.max(1, Math.min(canvasW, Math.round(iw * scale)));
-        const dh = Math.max(1, Math.min(canvasH, Math.round(ih * scale)));
-        const tmpCanvas = document.createElement("canvas");
-        const tmpCtx = tmpCanvas.getContext("2d", { willReadFrequently: true });
-        tmpCanvas.width = dw;
-        tmpCanvas.height = dh;
-        tmpCtx.imageSmoothingEnabled = false;
-        tmpCtx.drawImage(img, 0, 0, iw, ih, 0, 0, dw, dh);
-        const imgData = tmpCtx.getImageData(0, 0, dw, dh);
+        const oldW = state.width, oldH = state.height;
+        const newW = Math.max(oldW, iw);
+        const newH = Math.max(oldH, ih);
 
-        // The (possibly shrunk) picture, centered without growing the paper.
-        const layerPixels = createPixels(canvasW, canvasH);
-        const ox = Math.floor((canvasW - dw) / 2);
-        const oy = Math.floor((canvasH - dh) / 2);
-        for (let y = 0; y < dh; y++) {
+        if (newW !== oldW || newH !== oldH) {
+          state.frames = state.frames.map(function (cels) {
+            return cels.map(function (cel) { return padPixels(cel, oldW, oldH, newW, newH); });
+          });
+          state.width = newW;
+          state.height = newH;
+          inputWidth.value = newW;
+          inputHeight.value = newH;
+          displayCanvas.width = newW;
+          displayCanvas.height = newH;
+          displayCanvas.style.width = newW + "px";
+          displayCanvas.style.height = newH + "px";
+          ctx.imageSmoothingEnabled = false;
+        }
+
+        // The picture, centered (offset is 0 on any axis that grew).
+        const layerPixels = createPixels(newW, newH);
+        const ox = Math.floor((newW - iw) / 2);
+        const oy = Math.floor((newH - ih) / 2);
+        for (let y = 0; y < ih; y++) {
           layerPixels.set(
-            imgData.data.subarray(y * dw * 4, (y + 1) * dw * 4),
-            ((y + oy) * canvasW + ox) * 4
+            imgData.data.subarray(y * iw * 4, (y + 1) * iw * 4),
+            ((y + oy) * newW + ox) * 4
           );
         }
         insertLayerAt(state.activeLayer + 1, layerName, function (frameIndex) {
-          return frameIndex === state.currentFrame ? layerPixels : createPixels(canvasW, canvasH);
+          return frameIndex === state.currentFrame ? layerPixels : createPixels(newW, newH);
         });
 
         state.rotation = 0;

@@ -37,7 +37,7 @@ function makePng(w, h) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-test('Pixel Import PNG shrinks large images to fit the current paper instead of growing the canvas', async t => {
+test('Pixel Import PNG grows the paper to fit large images and centers smaller ones', async t => {
   if (!process.env.TMG_CHROMIUM) return t.skip('Set TMG_CHROMIUM to a test browser.');
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tmg-pixel-import-'));
   const project = path.join(base, 'game');
@@ -72,13 +72,13 @@ test('Pixel Import PNG shrinks large images to fit the current paper instead of 
     await page.evaluate(`document.querySelector('#tmg-open-overlay [data-act="open"]').click()`);
     await page.waitFor(`!document.getElementById('tmg-open-overlay')`);
     await page.waitFor(`document.querySelectorAll('#layer-list .layer-row').length===2`);
-    const result = await page.evaluate(`(()=>{const c=document.getElementById('display-canvas');const px=Array.from(c.getContext('2d').getImageData(16,16,1,1).data);return {w:c.width,h:c.height,iw:document.getElementById('input-width').value,ih:document.getElementById('input-height').value,layers:document.querySelectorAll('#layer-list .layer-row').length,center:px};})()`);
-    assert.equal(result.w, 32, 'paper width stays 32px');
-    assert.equal(result.h, 32, 'paper height stays 32px');
-    assert.equal(result.iw, '32');
-    assert.equal(result.ih, '32');
+    const result = await page.evaluate(`(()=>{const c=document.getElementById('display-canvas');const px=Array.from(c.getContext('2d').getImageData(80,40,1,1).data);return {w:c.width,h:c.height,iw:document.getElementById('input-width').value,ih:document.getElementById('input-height').value,layers:document.querySelectorAll('#layer-list .layer-row').length,center:px};})()`);
+    assert.equal(result.w, 160, 'paper width grows to fit the 160px image');
+    assert.equal(result.h, 80, 'paper height grows to fit the 80px image');
+    assert.equal(result.iw, '160');
+    assert.equal(result.ih, '80');
     assert.equal(result.layers, 2, 'imported picture creates a new layer');
-    assert.equal(result.center[0] > 200 && result.center[3] > 0, true, 'imported picture is drawn shrunk and centered on the paper: ' + result.center);
+    assert.equal(result.center[0] > 200 && result.center[3] > 0, true, 'imported picture is placed on the expanded paper: ' + result.center);
     assert.deepEqual(page.errors, []);
   } finally {
     try { await page?.close(); await browser?.close(); } finally {
