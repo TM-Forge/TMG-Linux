@@ -23,8 +23,9 @@ jobs:
         shell: bash
         run: |
           TMR_VER="$(./scripts/fetch_tmr.sh)"
-          echo "TMR_RUNTIME_DIR=$PWD/.tmforge-cache/tmr/$TMR_VER" >> "$GITHUB_ENV"
-          echo "Resolved TMR runtime: $TMR_VER"
+          TMR_DIR="$(cygpath -w "$PWD/.tmforge-cache/tmr/$TMR_VER")"
+          echo "TMR_RUNTIME_DIR=$TMR_DIR" >> "$GITHUB_ENV"
+          echo "Resolved TMR runtime: $TMR_VER ($TMR_DIR)"
 
       - name: Bake Kanit PNG font atlas
         shell: pwsh
@@ -127,10 +128,13 @@ jobs:
           node tests/native-export.cjs >/tmp/native-export.log && tail -2 /tmp/native-export.log
           node tests/native-android.cjs >/tmp/native-android.log && tail -2 /tmp/native-android.log
           node --test tests/github-push.test.cjs >/tmp/github.log && tail -4 /tmp/github.log
-          node --test TME/tests/*.test.js tests/game-export.cjs >/tmp/tme.log && tail -4 /tmp/tme.log
+          if ! node --test TME/tests/*.test.js tests/game-export.cjs >/tmp/tme.log 2>&1; then cat /tmp/tme.log; exit 1; fi
+          tail -4 /tmp/tme.log
           if command -v google-chrome >/dev/null 2>&1; then
-            TMG_CHROMIUM="$(command -v google-chrome)" node --test tests/sound-browser.cjs >/tmp/sound-browser.log && tail -4 /tmp/sound-browser.log
-            TMG_CHROMIUM="$(command -v google-chrome)" node --test tests/github-browser.cjs >/tmp/github-browser.log && tail -4 /tmp/github-browser.log
+            if ! TMG_CHROMIUM="$(command -v google-chrome)" node --test tests/sound-browser.cjs >/tmp/sound-browser.log 2>&1; then cat /tmp/sound-browser.log; exit 1; fi
+            tail -4 /tmp/sound-browser.log
+            if ! TMG_CHROMIUM="$(command -v google-chrome)" node --test tests/github-browser.cjs >/tmp/github-browser.log 2>&1; then cat /tmp/github-browser.log; exit 1; fi
+            tail -4 /tmp/github-browser.log
           fi
 
       - name: Build TMG with released TMA-Linux runtime
