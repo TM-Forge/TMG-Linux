@@ -17,8 +17,10 @@ for rel in \
   run-tmg.sh tma node NODE_VERSION RUNTIME_VERSION APP_VERSION setup build-settings.conf \
   server/server.js server/native/export.js server/native/apksign.js \
   public/lang/tmg.en public/lang/tmg.th \
+  public/usage-docs.th.html public/docs/tsl.th.json public/docs/tme.th.json \
+  api.json api.th.json tsl-api.json tsl-api.th.json \
   tool/sound/index.html tool/sound/audio-core.js \
-  docs/SOUND_TOOL.md docs/NATIVE_EXPORT.md \
+  docs/SOUND_TOOL.md docs/SOUND_TOOL.th.md docs/NATIVE_EXPORT.md \
   TME/tme/templates/web/_font/kanit.png TME/tme/templates/web/_font/kanit.js \
   tma-windows/tma.exe \
   tma-windows/vulkan-1.dll \
