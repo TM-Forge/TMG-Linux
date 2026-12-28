@@ -135,6 +135,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.addEventListener('tmg-json-state-error', event => addOutput('Could not save app settings: ' + event.detail, 'stderr'));
   window.addEventListener('tmg-language-change', () => {
     if (window.TmgI18n) window.TmgI18n.apply(document);
+    if (window.refreshPreviewTabLabel) window.refreshPreviewTabLabel();
     updateStatusBarPath();
   });
   window.saveUIState = saveUIState;
@@ -149,6 +150,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initRightPanelTabs();
   initConsoleCapture();
   initDocsView();
+  initPreviewTab();
   initUiTooltips();
   initStatusBarClock();
 
@@ -654,6 +656,9 @@ function handleMenuAction(action) {
       break;
     case 'toggle-bottom':
       toggleBottomPanel();
+      break;
+    case 'toggle-preview':
+      if (window.togglePreviewTab) window.togglePreviewTab();
       break;
     case 'docs-tsl':
     case 'docs-tme':
@@ -2168,21 +2173,15 @@ function initRightPanelTabs() {
   const contents = document.querySelectorAll('.right-tab-content');
   const newFileBtn = document.getElementById('explorer-new-file');
   const newFolderBtn = document.getElementById('explorer-new-folder');
-  const hotReloadBtn = document.getElementById('hot-reload-toggle');
-  const popOutBtn = document.getElementById('preview-popout');
-
-  // New file/folder show only on the Explorer tab; Hot Reload and preview
-  // Pop out show only on the Preview tab.
+  // New file/folder show only on the Explorer tab. Hot Reload / preview
+  // Pop out now live in the editor header while the Preview tab is active.
   function updateButtonVisibility() {
     const activeTab = document.querySelector('.right-tab.active');
     const isDocs = !!(activeTab && activeTab.classList.contains('docs-right-tab'));
     const tab = activeTab ? activeTab.dataset.rightTab : 'explorer';
     const isExplorer = !isDocs && tab === 'explorer';
-    const isPreview = !isDocs && tab === 'preview';
     if (newFileBtn) newFileBtn.style.display = isExplorer ? '' : 'none';
     if (newFolderBtn) newFolderBtn.style.display = isExplorer ? '' : 'none';
-    if (hotReloadBtn) hotReloadBtn.style.display = isPreview ? '' : 'none';
-    if (popOutBtn) popOutBtn.style.display = isPreview ? '' : 'none';
   }
 
   // Restoring a saved tab bypasses the click handlers, so the UI state
@@ -2452,6 +2451,11 @@ function saveUIState() {
       .map(t => t.id.replace(/^docs-tab-/, ''));
 
     if (window.hotReload) state.hotReload = window.hotReload.enabled;
+    if (window.getPreviewTabState) {
+      const previewState = window.getPreviewTabState();
+      state.previewOpen = previewState.open;
+      state.previewActive = previewState.active;
+    }
 
     const recent = JSON.parse(window.TmgJsonState.getItem('tmg-recent-projects') || '[]');
     let entry = recent.find(p => p.path === path);
@@ -2511,7 +2515,12 @@ function applyProjectUIState(path) {
       window.explorer.setExpandedFolders(state.expandedFolders);
     }
     const tabsDone = restoreOpenFiles(path);
-    return Promise.all([uiDone, tabsDone]);
+    return Promise.all([uiDone, tabsDone]).then(() => {
+      if (window._pendingPreviewActive) {
+        window._pendingPreviewActive = false;
+        if (window.openPreviewTab) window.openPreviewTab(true, { noSave: true });
+      }
+    });
   } catch (e) {
     return Promise.resolve();
   }
@@ -2573,6 +2582,8 @@ function applyUIState(state) {
         // correct doc is selected once its sidebar tab exists.
         document.querySelectorAll('.right-tab').forEach(t => t.classList.remove('active'));
         document.querySelectorAll('.right-tab-content').forEach(c => c.classList.remove('active'));
+      } else if (state.rightTab === 'preview') {
+        if (window.openPreviewTab) window.openPreviewTab(true, { noSave: true });
       } else if (state.rightTab) {
         const targetTab = document.querySelector('.right-tab[data-right-tab="' + state.rightTab + '"]');
         if (targetTab && window.activateRightPanelTab) {
@@ -2587,6 +2598,12 @@ function applyUIState(state) {
           if (window.updateRightHeaderButtons) window.updateRightHeaderButtons();
         }
       }
+      if (state.previewOpen === false) {
+        if (window.closePreviewTab) window.closePreviewTab({ silent: true, noSave: true });
+      } else if (window.ensurePreviewTab) {
+        window.openPreviewTab(false, { noSave: true });
+      }
+      window._pendingPreviewActive = !!state.previewActive;
       if (state.bottomTab) {
         document.querySelectorAll('.bottom-tab').forEach(t => {
           t.classList.toggle('active', t.dataset.tab === state.bottomTab);
@@ -2696,6 +2713,120 @@ function escapeHtml(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// Preview lives in the editor tab strip beside project files/tools. The View
+// menu item toggles the tab open/closed; the iframe stays mounted while hidden.
+function initPreviewTab() {
+  const editorTabs = document.getElementById('editor-tabs');
+  const previewView = document.getElementById('preview-tab-content');
+  if (!editorTabs || !previewView) return;
+  const hotReloadBtn = document.getElementById('hot-reload-toggle');
+  const popOutBtn = document.getElementById('preview-popout');
+  const menuItem = document.querySelector('.dropdown-item[data-action="toggle-preview"]');
+
+  function label() {
+    const key = 'panel.preview';
+    if (window.TmgI18n && typeof window.TmgI18n.t === 'function') return window.TmgI18n.t(key, 'Preview');
+    return 'Preview';
+  }
+  function isOpen() { return !!document.getElementById('preview-tab'); }
+  function isActive() {
+    const tab = document.getElementById('preview-tab');
+    return !!(tab && tab.classList.contains('active') && previewView.classList.contains('active'));
+  }
+  function syncHeader() {
+    const active = isActive();
+    if (hotReloadBtn) hotReloadBtn.style.display = active ? '' : 'none';
+    if (popOutBtn) popOutBtn.style.display = active ? '' : 'none';
+    if (menuItem) menuItem.classList.toggle('active', isOpen());
+  }
+  function ensureTab() {
+    let tab = document.getElementById('preview-tab');
+    if (tab) return tab;
+    tab = document.createElement('div');
+    tab.id = 'preview-tab';
+    tab.className = 'editor-tab preview-file-tab';
+    tab.title = label();
+    tab.innerHTML = '<span class="editor-tab-name"></span><span class="editor-tab-close">&times;</span>';
+    tab.querySelector('.editor-tab-name').textContent = label();
+    tab.addEventListener('click', (event) => {
+      if (event.target.classList.contains('editor-tab-close')) {
+        event.stopPropagation();
+        closePreviewTab();
+        return;
+      }
+      activatePreviewTab();
+    });
+    editorTabs.appendChild(tab);
+    syncHeader();
+    if (window.refreshEditorTabsMenu) window.refreshEditorTabsMenu();
+    return tab;
+  }
+  function activatePreviewTab(opts) {
+    const tab = ensureTab();
+    editorTabs.querySelectorAll('.editor-tab').forEach(t => t.classList.toggle('active', t === tab));
+    if (window.showPreviewTabView) window.showPreviewTabView();
+    syncHeader();
+    if (!opts || !opts.noSave) saveUIState();
+  }
+  function hidePreviewForFile() {
+    previewView.classList.remove('active');
+    const tab = document.getElementById('preview-tab');
+    if (tab) tab.classList.remove('active');
+    syncHeader();
+  }
+  function closePreviewTab(opts) {
+    const tab = document.getElementById('preview-tab');
+    if (!tab) { syncHeader(); return; }
+    const wasActive = tab.classList.contains('active') && previewView.classList.contains('active');
+    tab.remove();
+    previewView.classList.remove('active');
+    syncHeader();
+    if (window.refreshEditorTabsMenu) window.refreshEditorTabsMenu();
+    if (wasActive && (!opts || !opts.silent)) {
+      const current = window.editor && window.editor.currentFile;
+      const fileTab = current ? Array.from(editorTabs.querySelectorAll('.editor-tab:not(.preview-file-tab):not(.docs-file-tab)')).find(t => t.title === current) : null;
+      if (fileTab) fileTab.click();
+      else if (window.onFileActivated) window.onFileActivated();
+      else if (window.restoreEditorView) window.restoreEditorView();
+    }
+    if (!opts || !opts.noSave) saveUIState();
+  }
+  function openPreviewTab(activate, opts) {
+    ensureTab();
+    if (activate) activatePreviewTab(opts);
+    else {
+      syncHeader();
+      if (!opts || !opts.noSave) saveUIState();
+    }
+  }
+  function togglePreviewTab() {
+    if (isOpen()) closePreviewTab();
+    else openPreviewTab(true);
+  }
+  function refreshLabel() {
+    const tab = document.getElementById('preview-tab');
+    if (!tab) return;
+    tab.title = label();
+    const name = tab.querySelector('.editor-tab-name');
+    if (name) name.textContent = label();
+  }
+
+  window.ensurePreviewTab = () => ensureTab();
+  window.openPreviewTab = openPreviewTab;
+  window.activatePreviewTab = activatePreviewTab;
+  window.closePreviewTab = closePreviewTab;
+  window.togglePreviewTab = togglePreviewTab;
+  window.isPreviewTabOpen = isOpen;
+  window.isPreviewActive = isActive;
+  window.hidePreviewForFile = hidePreviewForFile;
+  window.getPreviewTabState = () => ({ open: isOpen(), active: isActive() });
+  window.refreshPreviewTabLabel = refreshLabel;
+
+  // Default state matches the old always-present Preview tab (not activated).
+  ensureTab();
+  syncHeader();
+}
+
 function initDocsView() {
   function tr(key, fallback, vars) {
     const i18n = window.TmgI18n;
@@ -2703,6 +2834,7 @@ function initDocsView() {
     return vars && i18n.format ? i18n.format(key, vars, fallback) : i18n.t(key, fallback);
   }
   const docsView = document.getElementById('docs-view'); // tool overlay in editor area
+  const previewView = document.getElementById('preview-tab-content'); // Preview tab overlay in editor area
   const rightDocsView = document.getElementById('right-docs-view') || docsView;
   const rightDocsTabContent = document.getElementById('docs-tab-content');
   const editorTabsBar = document.getElementById('editor-tabs');
@@ -2765,6 +2897,8 @@ function initDocsView() {
     flushToolFrames();
     setToolStatusVisible(false);
     docsView.classList.remove('active');
+    if (window.hidePreviewForFile) window.hidePreviewForFile();
+    else if (previewView) previewView.classList.remove('active');
     const codeEditor = document.getElementById('code-editor');
     if (window.editor && window.editor.currentFile) {
       editorWrapper.classList.add('active');
@@ -2890,13 +3024,16 @@ function initDocsView() {
     saveUIState();
   }
 
-  // A code file became active: hide any tool overlay in the editor, but keep
-  // docs sidebar tabs mounted in the right panel.
+  // A code file became active: hide any tool/preview overlay in the editor,
+  // but keep docs sidebar tabs mounted in the right panel.
   function hideToolForFile() {
-    if (!activeTool) return;
+    const hadTool = !!activeTool;
     restoreEditorView();
-    activeTool = null;
-    syncDocsMenuActive();
+    if (hadTool) {
+      activeTool = null;
+      syncDocsMenuActive();
+    }
+    activateFileTab();
     saveUIState();
   }
 
@@ -2913,12 +3050,28 @@ function initDocsView() {
     if (rightDocsView !== docsView) rightDocsView.replaceChildren();
     if (rightDocsView !== docsView) rightDocsView.classList.remove('active');
     document.querySelectorAll('.docs-file-tab').forEach(t => t.remove());
+    if (window.closePreviewTab) window.closePreviewTab({ silent: true, noSave: true });
+    else if (previewView) previewView.classList.remove('active');
     if (rightDocsTabContent) rightDocsTabContent.classList.remove('active');
     if (wasDocsActive && window.activateStaticRightTab) {
       window.activateStaticRightTab('explorer', { noSave: true });
     }
   }
 
+  window.showPreviewTabView = function() {
+    flushToolFrames();
+    docsView.classList.remove('active');
+    activeTool = null;
+    syncDocsMenuActive();
+    setToolStatusVisible(false);
+    editorWrapper.classList.remove('active');
+    lineNumbers.style.display = 'none';
+    editorPlaceholder.style.display = 'none';
+    const codeEditor = document.getElementById('code-editor');
+    if (codeEditor) codeEditor.disabled = true;
+    if (previewView) previewView.classList.add('active');
+  };
+  window.restoreEditorView = restoreEditorView;
   window.onFileActivated = hideToolForFile;
   window.onAllTabsClosed = closeAllDocsTabs;
   // ---------------------------------------------------------------------------
@@ -2955,6 +3108,7 @@ function initDocsView() {
 
   function showTool(type) {
     flushToolFrames();
+    if (window.hidePreviewForFile) window.hidePreviewForFile();
     docsView.classList.add('active');
     editorWrapper.classList.remove('active');
     lineNumbers.style.display = 'none';

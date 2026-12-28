@@ -45,7 +45,7 @@ test('Docs open as right-sidebar tabs beside Explorer/Preview and stay visible w
     assert.equal(sidebar.rightViewActive, 'tsl');
     assert.ok(sidebar.width > 200, 'docs render inside the right sidebar: ' + sidebar.width);
     assert.equal(sidebar.editorVisible, true, 'the code editor stays usable beside docs');
-    assert.deepEqual(sidebar.staticTabs, ['explorer', 'preview']);
+    assert.deepEqual(sidebar.staticTabs, ['explorer']);
 
     // Multiple docs tabs live beside Explorer/Preview; static tabs hide docs without losing pages.
     await page.evaluate(`showDocs('tme')`);
@@ -54,8 +54,10 @@ test('Docs open as right-sidebar tabs beside Explorer/Preview and stay visible w
     await page.evaluate(`document.getElementById('docs-tab-tsl').click()`);
     await page.waitFor(`document.querySelector('#right-docs-view .docs-page:not([hidden])')?.dataset.docsType==='tsl'`);
     assert.equal(await page.evaluate(`document.getElementById('docs-tab-tsl').classList.contains('active') && document.getElementById('docs-tab-tme').classList.contains('active')===false`), true);
-    await page.evaluate(`document.querySelector('.right-tab[data-right-tab="preview"]').click()`);
-    assert.equal(await page.evaluate(`document.getElementById('preview-tab-content').classList.contains('active') && document.getElementById('docs-tab-content').classList.contains('active')===false && document.querySelectorAll('#right-docs-view .docs-page').length===2`), true, 'Preview tab takes the panel while docs pages stay mounted');
+    await page.evaluate(`document.getElementById('preview-tab').click()`);
+    assert.equal(await page.evaluate(`document.getElementById('preview-tab-content').classList.contains('active') && document.getElementById('editor-container').contains(document.getElementById('preview-frame')) && document.getElementById('docs-tab-content').classList.contains('active') && document.querySelectorAll('#right-docs-view .docs-page').length===2`), true, 'Preview lives in the editor area while right-sidebar docs pages stay mounted');
+    await page.evaluate(`document.getElementById('tab-game_tsl').click()`);
+    await page.waitFor(`document.getElementById('editor-wrapper').classList.contains('active') && !document.getElementById('code-editor').disabled`);
     await page.evaluate(`document.getElementById('docs-tab-tsl').click()`);
     await page.waitFor(`document.getElementById('docs-tab-content').classList.contains('active') && document.querySelector('#right-docs-view .docs-page:not([hidden])')?.dataset.docsType==='tsl'`);
 
@@ -81,7 +83,7 @@ test('Docs open as right-sidebar tabs beside Explorer/Preview and stay visible w
     await page.waitFor(`document.getElementById('docs-tab-tsl')?.classList.contains('active') && document.querySelector('#right-docs-view .docs-page:not([hidden])')?.dataset.docsType==='tsl'`);
     assert.equal(await page.evaluate(`document.getElementById('docs-tab-content').classList.contains('active') && document.getElementById('docs-tab-usage')!==null && document.querySelector('.right-tab.active')?.dataset.docsType==='tsl'`), true, 'active sidebar docs tab restores after reload');
     await page.evaluate(`onAllTabsClosed()`);
-    assert.equal(await page.evaluate(`document.querySelectorAll('.docs-page').length===0 && document.querySelector('.right-tab.active')?.dataset.rightTab==='explorer'`), true, 'closing all tabs resets docs and the right panel tab');
+    assert.equal(await page.evaluate(`document.querySelectorAll('.docs-page').length===0 && document.querySelector('.right-tab.active')?.dataset.rightTab==='explorer' && document.getElementById('preview-tab')===null`), true, 'closing all tabs resets docs, preview and the right panel tab');
     assert.deepEqual(page.errors, []);
   } finally {
     try { await page?.close(); await browser?.close(); } finally {

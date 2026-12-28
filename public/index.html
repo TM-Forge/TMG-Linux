@@ -64,6 +64,7 @@
     <div id="dropdown-view" class="dropdown-menu" style="display:none;">
       <div class="dropdown-item" data-action="toggle-sidebar"><span data-i18n="menu.toggleSidebar">Toggle Sidebar</span><span class="dropdown-kbd">Ctrl+B</span></div>
       <div class="dropdown-item" data-action="toggle-bottom"><span data-i18n="menu.toggleBottom">Toggle Bottom Panel</span><span class="dropdown-kbd">Ctrl+J</span></div>
+      <div class="dropdown-item" data-action="toggle-preview"><span data-i18n="menu.togglePreview">Preview</span></div>
       <div class="dropdown-divider"></div>
       <div class="dropdown-item" data-action="docs-tsl" data-docs="tsl" data-i18n="menu.docsTsl">TSL Docs</div>
       <div class="dropdown-item" data-action="docs-tme" data-docs="tme" data-i18n="menu.docsTme">TME Docs</div>
@@ -85,8 +86,13 @@
     <div class="main-content">
       <!-- Editor Panel (Left) -->
       <div id="editor-panel" class="panel editor-panel">
-        <div class="panel-header">
+        <div class="panel-header editor-panel-header">
           <div id="editor-tabs" class="editor-tabs"></div>
+          <div id="editor-header-actions" class="editor-header-actions">
+            <button id="editor-tabs-overflow" class="editor-header-btn" type="button" title="All open tabs" data-tip="All open tabs" data-i18n-title="editor.allTabs" data-i18n-tip="editor.allTabs" aria-label="All open tabs">⋯</button>
+            <button id="hot-reload-toggle" class="explorer-action-btn hot-reload-toggle" type="button" data-tip="Hot Reload: Off" data-i18n-tip="explorer.hotReloadOff" style="display:none;"><svg class="hr-icon-off" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg><svg class="hr-icon-on" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></button>
+            <button id="preview-popout" class="explorer-action-btn" type="button" data-tip="Open preview in a separate window" data-i18n-tip="explorer.tipPopoutPreview" style="display:none;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></button>
+          </div>
         </div>
         <div id="editor-container" class="panel-body editor-body">
           <div id="editor-wrapper" class="editor-wrapper">
@@ -123,6 +129,14 @@
             </div>
           </div>
           <div id="docs-view" class="docs-view tool-view"></div>
+          <div id="preview-tab-content" class="preview-editor-view">
+            <div class="panel-body preview-body">
+              <div id="preview-placeholder" class="preview-placeholder" data-i18n="preview.empty">
+                No preview available
+              </div>
+              <iframe id="preview-frame" class="preview-frame" style="display:none;"></iframe>
+            </div>
+          </div>
           <div id="editor-placeholder" class="editor-placeholder" data-i18n="editor.openFile">
             Open a file to start editing
           </div>
@@ -135,26 +149,15 @@
         <div class="panel-header right-panel-header">
           <div class="right-panel-tabs" id="right-panel-tabs">
             <div class="right-tab active" data-right-tab="explorer" data-i18n="panel.explorer">Explorer</div>
-            <div class="right-tab" data-right-tab="preview" data-i18n="panel.preview">Preview</div>
           </div>
           <div style="flex:1"></div>
            <button id="explorer-new-file" class="explorer-action-btn" data-tip="New file" data-i18n-tip="explorer.tipNewFile"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg></button>
           <button id="explorer-new-folder" class="explorer-action-btn" data-tip="New folder" data-i18n-tip="explorer.tipNewFolder"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg></button>
-          <button id="hot-reload-toggle" class="explorer-action-btn hot-reload-toggle" type="button" data-tip="Hot Reload: Off" data-i18n-tip="explorer.hotReloadOff" style="display:none;"><svg class="hr-icon-off" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg><svg class="hr-icon-on" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></button>
-          <button id="preview-popout" class="explorer-action-btn" type="button" data-tip="Open preview in a separate window" data-i18n-tip="explorer.tipPopoutPreview" style="display:none;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></button>
         </div>
         <div class="right-panel-body">
           <div id="explorer-tab-content" class="right-tab-content active">
             <div id="explorer-content" class="panel-body explorer-body">
               <div class="explorer-empty" data-i18n="explorer.empty">No project opened</div>
-            </div>
-          </div>
-          <div id="preview-tab-content" class="right-tab-content">
-            <div class="panel-body preview-body">
-              <div id="preview-placeholder" class="preview-placeholder" data-i18n="preview.empty">
-                No preview available
-              </div>
-              <iframe id="preview-frame" class="preview-frame" style="display:none;"></iframe>
             </div>
           </div>
           <div id="docs-tab-content" class="right-tab-content">
@@ -219,6 +222,7 @@
   <script src="project-settings.js"></script>
   <script src="app-settings.js"></script>
   <script src="app.js"></script>
+    <div id="editor-tabs-menu" class="editor-tabs-menu" style="display:none;"></div>
     <div id="autocomplete-widget" class="autocomplete-widget" style="display:none;">
       <div id="autocomplete-list" class="autocomplete-list"></div>
     </div>

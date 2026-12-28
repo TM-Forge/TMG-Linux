@@ -88,6 +88,76 @@
     });
   }
 
+  // Compact editor header menu: jump to any open tab when many files are open.
+  const tabsOverflowBtn = document.getElementById('editor-tabs-overflow');
+  const tabsMenu = document.getElementById('editor-tabs-menu');
+  function closeTabsMenu() {
+    if (tabsMenu) tabsMenu.style.display = 'none';
+    if (tabsOverflowBtn) tabsOverflowBtn.classList.remove('active');
+  }
+  function buildTabsMenu() {
+    if (!tabsMenu || !editorTabs) return;
+    tabsMenu.replaceChildren();
+    const tabs = Array.from(editorTabs.querySelectorAll('.editor-tab'));
+    if (!tabs.length) {
+      const empty = document.createElement('div');
+      empty.className = 'editor-tabs-menu-empty';
+      empty.textContent = 'No open tabs';
+      tabsMenu.appendChild(empty);
+      return;
+    }
+    tabs.forEach(tab => {
+      const item = document.createElement('div');
+      item.className = 'editor-tabs-menu-item' + (tab.classList.contains('active') ? ' active' : '');
+      const name = document.createElement('span');
+      name.className = 'editor-tabs-menu-name';
+      const label = tab.querySelector('.editor-tab-name');
+      name.textContent = (label ? label.textContent : tab.title || tab.textContent || '').replace(/\s*×$/, '');
+      item.title = tab.title || name.textContent;
+      item.appendChild(name);
+      item.addEventListener('mousedown', event => event.preventDefault());
+      item.addEventListener('click', () => {
+        closeTabsMenu();
+        tab.click();
+        ensureTabVisible(tab);
+      });
+      tabsMenu.appendChild(item);
+    });
+    if (tabsOverflowBtn) tabsOverflowBtn.title = 'All open tabs (' + tabs.length + ')';
+  }
+  window.refreshEditorTabsMenu = function() {
+    if (tabsMenu && tabsMenu.style.display === 'block') buildTabsMenu();
+  };
+  window.closeEditorTabsMenu = closeTabsMenu;
+  if (tabsOverflowBtn && tabsMenu) {
+    tabsOverflowBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (tabsMenu.style.display === 'block') {
+        closeTabsMenu();
+        return;
+      }
+      buildTabsMenu();
+      tabsMenu.style.display = 'block';
+      tabsOverflowBtn.classList.add('active');
+      const rect = tabsOverflowBtn.getBoundingClientRect();
+      const width = Math.min(tabsMenu.offsetWidth || 240, window.innerWidth - 16);
+      let left = rect.right - width;
+      if (left < 8) left = 8;
+      let top = rect.bottom + 2;
+      if (top + tabsMenu.offsetHeight > window.innerHeight - 8) top = Math.max(8, rect.top - tabsMenu.offsetHeight - 2);
+      tabsMenu.style.left = Math.round(left) + 'px';
+      tabsMenu.style.top = Math.round(top) + 'px';
+    });
+    document.addEventListener('mousedown', (event) => {
+      if (tabsMenu.style.display !== 'block') return;
+      if (tabsMenu.contains(event.target) || tabsOverflowBtn.contains(event.target)) return;
+      closeTabsMenu();
+    });
+    window.addEventListener('resize', closeTabsMenu);
+    window.addEventListener('blur', closeTabsMenu);
+    if (editorTabs) editorTabs.addEventListener('scroll', closeTabsMenu);
+  }
+
   // TSL keywords for syntax highlighting
   const TSL_KEYWORDS = [
     'set', 'if', 'else', 'for', 'in', 'while', 'function', 'public',
@@ -441,8 +511,10 @@
     marker.textContent = '\u200b';
     mirror.appendChild(marker);
     document.body.appendChild(mirror);
-    const left = marker.offsetLeft + editor.clientLeft - editor.scrollLeft;
-    const top = marker.offsetTop + editor.clientTop - editor.scrollTop;
+    const mirrorRect = mirror.getBoundingClientRect();
+    const markerRect = marker.getBoundingClientRect();
+    const left = markerRect.left - mirrorRect.left + editor.clientLeft - editor.scrollLeft;
+    const top = markerRect.top - mirrorRect.top + editor.clientTop - editor.scrollTop;
     const lineHeight = parseFloat(style.lineHeight) || 22;
     document.body.removeChild(mirror);
     return { left: rect.left + left, top: rect.top + top, lineHeight, editorRect: rect };
@@ -803,6 +875,7 @@
 
   function openFile(filePath, content, opts) {
     if (filePath === currentFile) {
+      if (window.onFileActivated && !window._restoringFiles) window.onFileActivated();
       if (!isImagePath(filePath) && !isAudioPath(filePath) && !editor.disabled) editor.focus();
       return;
     }
@@ -886,6 +959,18 @@
     tab.querySelector('.editor-tab-name').textContent = name + (isDirty(filePath) ? ' •' : '');
     document.querySelectorAll('.editor-tab').forEach(t => t.classList.remove('active'));
     tab.classList.add('active');
+    ensureTabVisible(tab);
+    if (typeof window.refreshEditorTabsMenu === 'function') window.refreshEditorTabsMenu();
+  }
+
+  function ensureTabVisible(tab) {
+    if (!tab || !editorTabs) return;
+    const left = tab.offsetLeft;
+    const right = left + tab.offsetWidth;
+    if (left < editorTabs.scrollLeft) editorTabs.scrollLeft = left;
+    else if (right > editorTabs.scrollLeft + editorTabs.clientWidth) {
+      editorTabs.scrollLeft = Math.max(0, right - editorTabs.clientWidth);
+    }
   }
 
   function closeTab(filePath, force) {
@@ -893,6 +978,7 @@
     function doClose() {
       const tab = document.getElementById('tab-' + escapeId(filePath));
       if (tab) tab.remove();
+      if (typeof window.refreshEditorTabsMenu === 'function') window.refreshEditorTabsMenu();
       delete fileContents[filePath];
       delete savedContents[filePath];
       if (window.dropProjectSymbols) window.dropProjectSymbols(filePath);

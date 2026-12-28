@@ -92,7 +92,7 @@ test('Preview TME runtime sends live FPS, draw calls, hotspots and JS heap to Pr
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('tmg-current-project',${JSON.stringify(project)});` });
     await page.send('Page.navigate', { url: origin + '/' });
     await page.waitFor(`window.currentProjectPath===${JSON.stringify(project)} && !document.getElementById('creating-overlay')`);
-    await page.evaluate(`document.querySelector('.right-tab[data-right-tab="preview"]').click()`);
+    await page.evaluate(`window.openPreviewTab(true)`);
     await page.evaluate(`window.preview.loadPreview(${JSON.stringify(result.url)})`);
     await page.waitFor(`Number(document.querySelectorAll('#profiler-root .prof-card')[0]?.querySelector('.prof-card-val').textContent) > 0`);
     await page.waitFor(`document.querySelectorAll('#profiler-root .prof-table tbody tr').length >= 3`);

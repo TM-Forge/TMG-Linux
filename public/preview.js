@@ -16,6 +16,7 @@
   // about:blank, so relying on the src attribute alone may not reload.
   function restoreToPanel() {
     if (!currentUrl) return;
+    if (window.openPreviewTab) window.openPreviewTab(true);
     previewFrame.style.display = 'block';
     previewPlaceholder.style.display = 'none';
     try {
@@ -70,6 +71,7 @@
 
   function loadPreview(url) {
     currentUrl = url;
+    if (window.openPreviewTab) window.openPreviewTab(true);
     if (poppedAlive()) {
       try {
         poppedWindow.location.href = url;
@@ -149,7 +151,7 @@
     popOut: popOut
   };
 
-  // Pop out button lives in the right panel header (Preview tab only).
+  // Pop out button lives in the editor header while the Preview tab is active.
   const popoutBtn = document.getElementById('preview-popout');
   if (popoutBtn) {
     popoutBtn.addEventListener('click', function() {
