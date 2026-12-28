@@ -2153,7 +2153,7 @@ window.handleMenuAction = handleMenuAction;
 window.addOutput = addOutput;
 
 function initRightPanelTabs() {
-  const tabs = document.querySelectorAll('.right-tab');
+  const tabsContainer = document.getElementById('right-panel-tabs') || document.querySelector('.right-panel-tabs');
   const contents = document.querySelectorAll('.right-tab-content');
   const newFileBtn = document.getElementById('explorer-new-file');
   const newFolderBtn = document.getElementById('explorer-new-folder');
@@ -2164,9 +2164,10 @@ function initRightPanelTabs() {
   // Pop out show only on the Preview tab.
   function updateButtonVisibility() {
     const activeTab = document.querySelector('.right-tab.active');
+    const isDocs = !!(activeTab && activeTab.classList.contains('docs-right-tab'));
     const tab = activeTab ? activeTab.dataset.rightTab : 'explorer';
-    const isExplorer = tab === 'explorer';
-    const isPreview = tab === 'preview';
+    const isExplorer = !isDocs && tab === 'explorer';
+    const isPreview = !isDocs && tab === 'preview';
     if (newFileBtn) newFileBtn.style.display = isExplorer ? '' : 'none';
     if (newFolderBtn) newFolderBtn.style.display = isExplorer ? '' : 'none';
     if (hotReloadBtn) hotReloadBtn.style.display = isPreview ? '' : 'none';
@@ -2177,18 +2178,44 @@ function initRightPanelTabs() {
   // restore calls this to keep the header buttons in sync.
   window.updateRightHeaderButtons = updateButtonVisibility;
 
-  tabs.forEach(tab => {
-    tab.addEventListener('click', () => {
-      tabs.forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-      const tabName = tab.dataset.rightTab;
-      contents.forEach(c => c.classList.remove('active'));
-      const target = document.getElementById(tabName + '-tab-content');
-      if (target) target.classList.add('active');
-      updateButtonVisibility();
-      saveUIState();
+  function activateTab(tab, opts) {
+    if (!tab) return;
+    document.querySelectorAll('.right-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    const isDocs = tab.classList.contains('docs-right-tab');
+    const kind = isDocs ? 'docs' : tab.dataset.rightTab;
+    contents.forEach(c => c.classList.remove('active'));
+    const target = document.getElementById(kind + '-tab-content');
+    if (target) target.classList.add('active');
+    if (!isDocs && typeof window.setActiveRightDoc === 'function') window.setActiveRightDoc(null);
+    updateButtonVisibility();
+    if (!opts || !opts.noSave) saveUIState();
+  }
+
+  window.activateRightPanelTab = activateTab;
+  window.activateStaticRightTab = function(kind, opts) {
+    const tab = document.querySelector('.right-tab[data-right-tab="' + kind + '"]');
+    if (tab) activateTab(tab, opts);
+  };
+
+  if (tabsContainer) {
+    tabsContainer.addEventListener('click', (e) => {
+      const tab = e.target.closest('.right-tab');
+      if (!tab) return;
+      if (e.target.closest('.right-tab-close')) {
+        if (tab.classList.contains('docs-right-tab')) {
+          e.stopPropagation();
+          if (typeof window.closeDocsTab === 'function') window.closeDocsTab(tab.dataset.docsType);
+        }
+        return;
+      }
+      if (tab.classList.contains('docs-right-tab')) {
+        if (typeof window.showDocs === 'function') window.showDocs(tab.dataset.docsType);
+        return;
+      }
+      activateTab(tab);
     });
-  });
+  }
 
   updateButtonVisibility();
 }
@@ -2377,7 +2404,17 @@ function saveUIState() {
       state.bottomHidden = bottomPanel.classList.contains('hidden');
     }
     const rightActive = document.querySelector('.right-tab.active');
-    if (rightActive) state.rightTab = rightActive.dataset.rightTab;
+    if (rightActive) {
+      if (rightActive.classList.contains('docs-right-tab')) {
+        state.rightTab = 'docs';
+        state.docsView = rightActive.dataset.docsType || null;
+      } else {
+        state.rightTab = rightActive.dataset.rightTab;
+      }
+    }
+    const docsState = window.tmgDocsState ? window.tmgDocsState() : { activeDocs: null, activeTool: null };
+    if (docsState.activeDocs) state.docsView = docsState.activeDocs;
+    if (docsState.activeTool) state.activeTool = docsState.activeTool;
     const bottomActive = document.querySelector('.bottom-tab.active');
     if (bottomActive) state.bottomTab = bottomActive.dataset.tab;
 
@@ -2392,10 +2429,8 @@ function saveUIState() {
 
     state.currentProjectPath = path;
 
-    const docsItem = document.querySelector('.dropdown-item[data-docs].active');
-    if (docsItem) state.docsView = docsItem.dataset.docs;
-    // Every docs/tool tab that is open — the tool windows (Pixel Editor,
-    // Tile Map) live in this strip too, so a reload brings them all back.
+    // Every docs/tool tab that is open — docs live in the right sidebar,
+    // tools (Pixel Editor, Tile Map) stay in the editor area tab strip.
     state.docsTabs = Array.from(document.querySelectorAll('.docs-file-tab'))
       .map(t => t.id.replace(/^docs-tab-/, ''));
 
@@ -2516,14 +2551,24 @@ function applyUIState(state) {
         if (bp) bp.classList.add('hidden');
         if (bz) bz.classList.add('hidden');
       }
-      if (state.rightTab) {
-        document.querySelectorAll('.right-tab').forEach(t => {
-          t.classList.toggle('active', t.dataset.rightTab === state.rightTab);
-        });
-        document.querySelectorAll('.right-tab-content').forEach(c => {
-          c.classList.toggle('active', c.id === state.rightTab + '-tab-content');
-        });
-        if (window.updateRightHeaderButtons) window.updateRightHeaderButtons();
+      if (state.rightTab === 'docs') {
+        // The active docs tab is restored by restoreDocsTabs/showDocs so the
+        // correct doc is selected once its sidebar tab exists.
+        document.querySelectorAll('.right-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.right-tab-content').forEach(c => c.classList.remove('active'));
+      } else if (state.rightTab) {
+        const targetTab = document.querySelector('.right-tab[data-right-tab="' + state.rightTab + '"]');
+        if (targetTab && window.activateRightPanelTab) {
+          window.activateRightPanelTab(targetTab, { noSave: true });
+        } else {
+          document.querySelectorAll('.right-tab').forEach(t => {
+            t.classList.toggle('active', t.dataset.rightTab === state.rightTab);
+          });
+          document.querySelectorAll('.right-tab-content').forEach(c => {
+            c.classList.toggle('active', c.id === state.rightTab + '-tab-content');
+          });
+          if (window.updateRightHeaderButtons) window.updateRightHeaderButtons();
+        }
       }
       if (state.bottomTab) {
         document.querySelectorAll('.bottom-tab').forEach(t => {
@@ -2543,15 +2588,20 @@ function applyUIState(state) {
         }
       }
 
-      // Every docs/tool tab comes back with the project — including the
-      // tool windows (Pixel Editor, Tile Map), which used to be dropped
-      // because only tsl/tme/api/usage were whitelisted here.
+      // Every docs/tool tab comes back with the project — docs in the right
+      // sidebar (active doc separately from active tool) and tool windows
+      // (Pixel Editor, Tile Map) in the editor area.
       const docsTabs = Array.isArray(state.docsTabs) ? state.docsTabs : [];
-      if ((docsTabs.length || state.docsView) && window.restoreDocsTabs) {
+      let activeDoc = state.docsView && !String(state.docsView).startsWith('tool-') ? state.docsView : null;
+      if (!activeDoc && state.rightTab === 'docs') {
+        activeDoc = docsTabs.find(t => t && !String(t).startsWith('tool-')) || null;
+      }
+      let activeTool = state.activeTool || (state.docsView && String(state.docsView).startsWith('tool-') ? state.docsView : null);
+      if ((docsTabs.length || activeDoc || activeTool || state.rightTab === 'docs') && window.restoreDocsTabs) {
         // The view pops in on a short delay: wait for it too, so the
         // loading overlay never closes before restored state is visible.
         setTimeout(() => {
-          Promise.resolve(window.restoreDocsTabs(docsTabs, state.docsView)).then(resolve, resolve);
+          Promise.resolve(window.restoreDocsTabs(docsTabs, activeDoc, activeTool)).then(resolve, resolve);
         }, 300);
       } else {
         resolve();
@@ -2635,15 +2685,19 @@ function initDocsView() {
     if (!i18n) return fallback;
     return vars && i18n.format ? i18n.format(key, vars, fallback) : i18n.t(key, fallback);
   }
-  const docsView = document.getElementById('docs-view');
+  const docsView = document.getElementById('docs-view'); // tool overlay in editor area
+  const rightDocsView = document.getElementById('right-docs-view') || docsView;
+  const rightDocsTabContent = document.getElementById('docs-tab-content');
+  const editorTabsBar = document.getElementById('editor-tabs');
   const editorWrapper = document.getElementById('editor-wrapper');
   const editorPlaceholder = document.getElementById('editor-placeholder');
   const lineNumbers = document.getElementById('line-numbers');
-  if (!docsView) return;
+  if (!docsView || !rightDocsView) return;
 
   let cachedDocs = {};
   const docsPages = new Map();
-  let activeDocs = null;
+  let activeDocs = null; // active doc in the right sidebar
+  let activeTool = null; // active tool overlay in the editor area
 
   // ----- Docs as file tabs (TSL / TME / API open like files in the tab bar) -----
   const DOCS_TAB_NAMES = {
@@ -2707,22 +2761,23 @@ function initDocsView() {
     }
   }
 
-  function setDocsButtonsActive(type) {
+  function syncDocsMenuActive() {
     document.querySelectorAll('.dropdown-item[data-docs]').forEach(b => {
-      b.classList.toggle('active', b.dataset.docs === type);
+      const type = b.dataset.docs;
+      const active = TOOL_FRAMES[type] ? activeTool === type : activeDocs === type;
+      b.classList.toggle('active', active);
     });
   }
 
-  // Docs tabs accumulate: each type gets its own tab and stays open
-  function ensureDocsTab(type) {
-    const tabsBar = document.getElementById('editor-tabs');
-    if (!tabsBar) return;
+  function ensureToolTab(type) {
+    if (!editorTabsBar) return null;
     let tab = document.getElementById('docs-tab-' + type);
     if (!tab) {
       tab = document.createElement('div');
       tab.id = 'docs-tab-' + type;
       tab.className = 'editor-tab docs-file-tab';
       tab.title = docsTabName(type);
+      tab.dataset.docsType = type;
       tab.innerHTML = '<span class="editor-tab-name">' + escapeHtml(docsTabName(type)) + '</span><span class="editor-tab-close">&times;</span>';
       tab.addEventListener('click', (e) => {
         if (e.target.classList.contains('editor-tab-close')) {
@@ -2730,12 +2785,41 @@ function initDocsView() {
           closeDocsTab(type);
         } else {
           showDocs(type);
+          saveUIState();
+        }
+      });
+      editorTabsBar.appendChild(tab);
+    }
+    return tab;
+  }
+
+  function ensureSideDocTab(type) {
+    const tabsBar = document.getElementById('right-panel-tabs') || document.querySelector('.right-panel-tabs');
+    if (!tabsBar) return null;
+    let tab = document.getElementById('docs-tab-' + type);
+    if (!tab) {
+      tab = document.createElement('div');
+      tab.id = 'docs-tab-' + type;
+      tab.className = 'right-tab docs-right-tab docs-file-tab';
+      tab.title = docsTabName(type);
+      tab.dataset.docsType = type;
+      tab.innerHTML = '<span class="right-tab-name">' + escapeHtml(docsTabName(type)) + '</span><span class="right-tab-close" title="Close">&times;</span>';
+      tab.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (e.target.closest('.right-tab-close')) {
+          closeDocsTab(type);
+        } else {
+          showDocs(type);
+          saveUIState();
         }
       });
       tabsBar.appendChild(tab);
     }
-    tabsBar.querySelectorAll('.editor-tab').forEach(t => t.classList.remove('active'));
-    tab.classList.add('active');
+    return tab;
+  }
+
+  function ensureDocsTab(type) {
+    return TOOL_FRAMES[type] ? ensureToolTab(type) : ensureSideDocTab(type);
   }
 
   function activateFileTab() {
@@ -2745,46 +2829,80 @@ function initDocsView() {
     });
   }
 
+  // Right-panel docs tabs live next to Explorer / Preview (same strip).
+  window.setActiveRightDoc = function (type) {
+    activeDocs = type && !TOOL_FRAMES[type] ? type : null;
+    if (rightDocsView !== docsView) {
+      rightDocsView.classList.toggle('active', !!activeDocs);
+    } else {
+      docsView.classList.toggle('active', !!(activeDocs || activeTool));
+    }
+    syncDocsMenuActive();
+  };
+  window.tmgDocsState = () => ({ activeDocs, activeTool });
+  window.closeDocsTab = closeDocsTab;
+
   // Close one docs view + its tab (via the tab X — the View menu never closes)
   function closeDocsTab(type) {
-    const wasActive = activeDocs === type;
     const tab = document.getElementById('docs-tab-' + type);
     if (tab) tab.remove();
-    if (wasActive) {
-      restoreEditorView();
-      activeDocs = null;
-      setDocsButtonsActive(null);
-    }
     if (TOOL_FRAMES[type]) {
       flushToolFrames();
       const page = docsPages.get(type);
-      if (page) page.element.remove();
-      docsPages.delete(type);
+      if (page) {
+        page.element.remove();
+        docsPages.delete(type);
+      }
+      if (activeTool === type) {
+        activeTool = null;
+        restoreEditorView();
+        activateFileTab();
+      }
+      syncDocsMenuActive();
+      saveUIState();
+      return;
     }
-    if (wasActive) activateFileTab();
+    const page = docsPages.get(type);
+    if (page) page.element.hidden = true;
+    if (activeDocs === type) {
+      activeDocs = null;
+      if (rightDocsView !== docsView) rightDocsView.classList.remove('active');
+      if (window.activateStaticRightTab) window.activateStaticRightTab('explorer', { noSave: true });
+      syncDocsMenuActive();
+    }
     saveUIState();
   }
 
-  // A code file became active: hide the docs overlay, keep docs tabs open
-  function hideDocsForFile() {
-    if (!activeDocs) return;
+  // A code file became active: hide any tool overlay in the editor, but keep
+  // docs sidebar tabs mounted in the right panel.
+  function hideToolForFile() {
+    if (!activeTool) return;
     restoreEditorView();
-    activeDocs = null;
-    setDocsButtonsActive(null);
+    activeTool = null;
+    syncDocsMenuActive();
     saveUIState();
   }
 
-  // All file tabs were closed (project switch): drop docs tabs too
+  // All file tabs were closed (project switch): drop docs/tool tabs too
   function closeAllDocsTabs() {
+    const activeRight = document.querySelector('.right-tab.active');
+    const wasDocsActive = !!(activeRight && activeRight.classList.contains('docs-right-tab'));
     restoreEditorView();
     activeDocs = null;
-    setDocsButtonsActive(null);
+    activeTool = null;
+    syncDocsMenuActive();
     docsPages.clear();
     docsView.replaceChildren();
+    if (rightDocsView !== docsView) rightDocsView.replaceChildren();
+    if (rightDocsView !== docsView) rightDocsView.classList.remove('active');
     document.querySelectorAll('.docs-file-tab').forEach(t => t.remove());
+    if (rightDocsTabContent) rightDocsTabContent.classList.remove('active');
+    if (wasDocsActive && window.activateStaticRightTab) {
+      window.activateStaticRightTab('explorer', { noSave: true });
+    }
   }
 
-  window.onFileActivated = hideDocsForFile;
+  window.onFileActivated = hideToolForFile;
   window.onAllTabsClosed = closeAllDocsTabs;
   // ---------------------------------------------------------------------------
 
@@ -2818,8 +2936,7 @@ function initDocsView() {
     return cachedDocs[cacheKey];
   }
 
-  function showDocs(type) {
-    if (!DOCS_TAB_NAMES[type]) return Promise.resolve();
+  function showTool(type) {
     flushToolFrames();
     docsView.classList.add('active');
     editorWrapper.classList.remove('active');
@@ -2827,10 +2944,14 @@ function initDocsView() {
     editorPlaceholder.style.display = 'none';
     const codeEditor = document.getElementById('code-editor');
     if (codeEditor) codeEditor.disabled = true;
-    setDocsButtonsActive(type);
+    activeTool = type;
+    syncDocsMenuActive();
     setToolStatusVisible(type === 'tool-pixel');
-    activeDocs = type;
-    ensureDocsTab(type);
+    const tab = ensureToolTab(type);
+    if (tab) {
+      editorTabsBar.querySelectorAll('.editor-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+    }
     let page = docsPages.get(type);
     if (!page) {
       const element = document.createElement('section');
@@ -2840,7 +2961,9 @@ function initDocsView() {
       page = { element, loading: null };
       docsPages.set(type, page);
     }
-    docsPages.forEach((entry, key) => { entry.element.hidden = key !== type; });
+    docsPages.forEach((entry, key) => {
+      if (entry.element.parentElement === docsView) entry.element.hidden = key !== type;
+    });
     docsView.querySelectorAll('.custom-dropdown-menu.open').forEach(menu => menu.classList.remove('open'));
     if (!page.loading) {
       page.element.innerHTML = '<p class="docs-load-message">' + tr('docs.loading', 'Loading...') + '</p>';
@@ -2850,6 +2973,52 @@ function initDocsView() {
       });
     }
     return page.loading;
+  }
+
+  function showSideDoc(type) {
+    const tab = ensureSideDocTab(type);
+    if (tab && window.activateRightPanelTab) {
+      window.activateRightPanelTab(tab, { noSave: true });
+    } else {
+      document.querySelectorAll('.right-tab').forEach(t => t.classList.toggle('active', t === tab));
+      document.querySelectorAll('.right-tab-content').forEach(c => c.classList.toggle('active', c.id === 'docs-tab-content'));
+      if (window.updateRightHeaderButtons) window.updateRightHeaderButtons();
+    }
+    const rightPanel = document.getElementById('right-panel');
+    const rightHandle = document.getElementById('editor-resize');
+    if (rightPanel && rightPanel.classList.contains('hidden')) {
+      rightPanel.classList.remove('hidden');
+      if (rightHandle) rightHandle.classList.remove('hidden');
+    }
+    activeDocs = type;
+    rightDocsView.classList.add('active');
+    syncDocsMenuActive();
+    let page = docsPages.get(type);
+    if (!page) {
+      const element = document.createElement('section');
+      element.className = 'docs-page';
+      element.dataset.docsType = type;
+      rightDocsView.appendChild(element);
+      page = { element, loading: null };
+      docsPages.set(type, page);
+    }
+    docsPages.forEach((entry, key) => {
+      if (entry.element.parentElement === rightDocsView) entry.element.hidden = key !== type;
+    });
+    rightDocsView.querySelectorAll('.custom-dropdown-menu.open').forEach(menu => menu.classList.remove('open'));
+    if (!page.loading) {
+      page.element.innerHTML = '<p class="docs-load-message">' + tr('docs.loading', 'Loading...') + '</p>';
+      page.loading = renderDocs(type, page.element).catch(() => {
+        page.loading = null;
+        if (page.element.isConnected) page.element.innerHTML = '<p class="docs-load-message docs-load-error">' + escapeHtml(tr('docs.loadError', 'Failed to load docs. Click the tab to retry.')) + '</p>';
+      });
+    }
+    return page.loading;
+  }
+
+  function showDocs(type) {
+    if (!DOCS_TAB_NAMES[type]) return Promise.resolve();
+    return TOOL_FRAMES[type] ? showTool(type) : showSideDoc(type);
   }
 
   // Keep pages mounted to preserve their scroll position, topic and filters.
@@ -3017,18 +3186,19 @@ function initDocsView() {
   }
 
   document.addEventListener('click', () => {
-    docsView.querySelectorAll('.custom-dropdown-menu.open').forEach(menu => menu.classList.remove('open'));
+    document.querySelectorAll('.docs-view .custom-dropdown-menu.open').forEach(menu => menu.classList.remove('open'));
   });
 
   window.addEventListener('tmg-language-change', () => {
     const openTabs = Array.from(document.querySelectorAll('.docs-file-tab'))
       .map(tab => tab.id.replace(/^docs-tab-/, ''))
       .filter(type => DOCS_TAB_NAMES[type]);
-    const current = activeDocs;
+    const currentDoc = activeDocs;
+    const currentTool = activeTool;
     if (!openTabs.length) return;
     cachedDocs = {};
     closeAllDocsTabs();
-    window.restoreDocsTabs(openTabs, current);
+    window.restoreDocsTabs(openTabs, currentDoc, currentTool);
   });
 
   // View menu = add/open only: clicking never closes docs (close via tab X)
@@ -3045,21 +3215,25 @@ function initDocsView() {
   // Re-opens every docs/tool tab saved for this project plus the view that
   // was on top — used by applyUIState after a reload so the tool windows
   // (Pixel Editor, Tile Map) survive a refresh instead of only docs pages.
-  window.restoreDocsTabs = function (types, activeType) {
+  window.restoreDocsTabs = function (types, activeType, activeToolType) {
     const list = (Array.isArray(types) ? types : []).filter(t => DOCS_TAB_NAMES[t]);
-    if (activeType && DOCS_TAB_NAMES[activeType] && list.indexOf(activeType) === -1) {
-      list.push(activeType);
-    }
+    const activeDoc = activeType && DOCS_TAB_NAMES[activeType] && !TOOL_FRAMES[activeType] ? activeType : null;
+    const activeToolRequested = activeToolType && TOOL_FRAMES[activeToolType]
+      ? activeToolType
+      : (activeType && TOOL_FRAMES[activeType] ? activeType : null);
+    if (activeDoc && list.indexOf(activeDoc) === -1) list.push(activeDoc);
+    if (activeToolRequested && list.indexOf(activeToolRequested) === -1) list.push(activeToolRequested);
     if (!list.length) return Promise.resolve();
-    if (activeType && DOCS_TAB_NAMES[activeType]) {
-      // Background tabs only need their tab; the visible view opens last.
-      list.filter(t => t !== activeType).forEach(t => ensureDocsTab(t));
-      return Promise.resolve(showDocs(activeType));
-    }
-    // A code file was on top: restore the tab strip without leaving it.
+    // Background tabs only need their tab; visible views open last.
     list.forEach(t => ensureDocsTab(t));
-    document.querySelectorAll('.docs-file-tab').forEach(t => t.classList.remove('active'));
-    activateFileTab();
-    return Promise.resolve();
+    const jobs = [];
+    if (activeDoc) jobs.push(Promise.resolve(showDocs(activeDoc)));
+    if (activeToolRequested) jobs.push(Promise.resolve(showDocs(activeToolRequested)));
+    if (!activeDoc && !activeToolRequested) {
+      document.querySelectorAll('.editor-tabs .docs-file-tab').forEach(t => t.classList.remove('active'));
+      activateFileTab();
+      syncDocsMenuActive();
+    }
+    return Promise.all(jobs);
   };
 }

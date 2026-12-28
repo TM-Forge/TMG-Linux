@@ -261,10 +261,16 @@ button:disabled:hover {
 .right-panel-tabs {
   display: flex;
   height: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.right-panel-tabs::-webkit-scrollbar { display: none; }
 
 .right-tab {
   padding: 6px 12px;
+  flex-shrink: 0;
+  white-space: nowrap;
   cursor: pointer;
   font-family: 'Kanit', sans-serif;
   font-size: 11px;
@@ -694,6 +700,47 @@ button:disabled:hover {
 
 .docs-view.active {
   display: block;
+}
+
+/* Documentation pages live in right-panel tabs next to Explorer/Preview. */
+.right-tab.docs-right-tab {
+  padding: 6px 6px 6px 10px;
+  gap: 5px;
+}
+.right-tab.docs-right-tab .right-tab-name {
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.right-tab-close {
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0.55;
+  padding: 0 2px;
+}
+.right-tab-close:hover {
+  opacity: 1;
+  color: var(--error);
+}
+.right-docs-view {
+  z-index: 1;
+}
+.right-docs-view .docs-topic-bar {
+  padding: 6px 10px;
+  gap: 4px;
+}
+.right-docs-view .docs-page-body {
+  padding: 0 12px 12px;
+}
+.right-docs-view .api-filter-btn {
+  width: auto;
+  padding: 0 8px;
+}
+.right-docs-view pre,
+.right-docs-view div[class*="code"],
+.right-docs-view .code-block {
+  padding: 10px !important;
+  font-size: 12px !important;
 }
 
 .docs-view h2 {

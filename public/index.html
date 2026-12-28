@@ -122,7 +122,7 @@
               </div>
             </div>
           </div>
-          <div id="docs-view" class="docs-view"></div>
+          <div id="docs-view" class="docs-view tool-view"></div>
           <div id="editor-placeholder" class="editor-placeholder" data-i18n="editor.openFile">
             Open a file to start editing
           </div>
@@ -133,7 +133,7 @@
       <!-- Right Panel (Explorer + Preview tabs) -->
       <div id="right-panel" class="panel right-panel">
         <div class="panel-header right-panel-header">
-          <div class="right-panel-tabs">
+          <div class="right-panel-tabs" id="right-panel-tabs">
             <div class="right-tab active" data-right-tab="explorer" data-i18n="panel.explorer">Explorer</div>
             <div class="right-tab" data-right-tab="preview" data-i18n="panel.preview">Preview</div>
           </div>
@@ -156,6 +156,9 @@
               </div>
               <iframe id="preview-frame" class="preview-frame" style="display:none;"></iframe>
             </div>
+          </div>
+          <div id="docs-tab-content" class="right-tab-content">
+            <div id="right-docs-view" class="docs-view right-docs-view"></div>
           </div>
         </div>
       </div>

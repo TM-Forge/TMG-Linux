@@ -18,9 +18,23 @@ const server = http.createServer(async (req,res) => {
   if(pathname==='/test.html') {
     res.setHeader('Content-Type','text/html');
     res.end(`<!doctype html><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
-      <div class="panel-header" style="height:36px"><div id="editor-tabs" class="editor-tabs"></div></div><div style="position:relative;height:calc(100vh - 36px)">
-      <div id="editor-wrapper"></div><div id="editor-placeholder"></div><div id="line-numbers"></div><textarea id="code-editor"></textarea><div id="docs-view" class="docs-view"></div>
-      <div id="status-bar" class="status-bar" style="position:fixed;bottom:0;left:0;right:0;z-index:5"><span id="tool-pos" class="status-bar-item tool-status"></span><span id="tool-size" class="status-bar-item tool-status"></span><span id="tool-zoom" class="status-bar-item tool-status"></span><span id="tool-rot" class="status-bar-item tool-status"></span></div></div>
+      <div style="display:flex;height:calc(100vh - 36px)">
+        <div style="position:relative;flex:1;min-width:0">
+          <div class="panel-header" style="height:36px"><div id="editor-tabs" class="editor-tabs"></div></div>
+          <div style="position:relative;height:calc(100% - 36px)">
+            <div id="editor-wrapper"></div><div id="editor-placeholder"></div><div id="line-numbers"></div><textarea id="code-editor"></textarea><div id="docs-view" class="docs-view"></div>
+          </div>
+        </div>
+        <div class="right-panel" style="width:420px;position:relative">
+          <div class="panel-header right-panel-header" style="height:36px"><div class="right-panel-tabs" id="right-panel-tabs"><div class="right-tab active" data-right-tab="explorer">Explorer</div><div class="right-tab" data-right-tab="preview">Preview</div></div></div>
+          <div class="right-panel-body" style="position:relative">
+            <div id="explorer-tab-content" class="right-tab-content active"></div>
+            <div id="preview-tab-content" class="right-tab-content"></div>
+            <div id="docs-tab-content" class="right-tab-content"><div id="right-docs-view" class="docs-view right-docs-view"></div></div>
+          </div>
+        </div>
+      </div>
+      <div id="status-bar" class="status-bar" style="position:fixed;bottom:0;left:0;right:0;z-index:5"><span id="tool-pos" class="status-bar-item tool-status"></span><span id="tool-size" class="status-bar-item tool-status"></span><span id="tool-zoom" class="status-bar-item tool-status"></span><span id="tool-rot" class="status-bar-item tool-status"></span></div>
       <script>function saveUIState(){};window.editor={currentFile:null};window.currentProjectPath=null;${escape}${docs};initDocsView();</script>`);return;
   }
   if(pathname==='/api/tsl-api/items'||pathname==='/api/tme-api/items') {
@@ -55,6 +69,7 @@ test('docs reuse loaded pages below fixed toolbars and tools retain their state'
     await page.evaluate(`Promise.all([showDocs('tsl'),showDocs('tsl'),showDocs('tme')])`);
     assert.equal(counts['/docs/tsl.json'],1);assert.equal(counts['/docs/tme.json'],1);
     assert.equal(await page.evaluate(`document.querySelector('.docs-page:not([hidden])').dataset.docsType`),'tme');
+    assert.equal(await page.evaluate(`document.querySelector('#right-panel-tabs #docs-tab-tme')!==null && document.querySelector('#docs-tab-tme .right-tab-close')!==null && document.querySelector('#editor-tabs #docs-tab-tme')===null && document.querySelector('#docs-tab-content').classList.contains('active') && !document.querySelector('#docs-view').classList.contains('active')`),true,'documentation tabs live in the right sidebar, not the editor tab strip');
     for(const type of ['tsl','tme','usage']) {
       await page.evaluate(`showDocs('${type}')`);
       const result=await page.evaluate(`(()=>{
@@ -63,7 +78,7 @@ test('docs reuse loaded pages below fixed toolbars and tools retain their state'
         pane.querySelectorAll('.custom-dropdown-item')[1].click();
         body.scrollTop=300;
         window.savedScroll=body.scrollTop;window.savedTopic=pane.querySelector('.custom-dropdown-btn').textContent;
-        return {barBottom:bar.getBoundingClientRect().bottom,bodyTop:body.getBoundingClientRect().top,overflow:getComputedStyle(document.getElementById('docs-view')).overflow,scroll:body.scrollTop};
+        return {barBottom:bar.getBoundingClientRect().bottom,bodyTop:body.getBoundingClientRect().top,overflow:getComputedStyle(pane.closest('.docs-view')).overflow,scroll:body.scrollTop};
       })()`);
       assert.ok(result.bodyTop>=result.barBottom);assert.equal(result.overflow,'hidden');assert.ok(result.scroll>0);
       await page.evaluate(`showDocs('api')`);await page.evaluate(`showDocs('${type}')`);
@@ -75,7 +90,7 @@ test('docs reuse loaded pages below fixed toolbars and tools retain their state'
     assert.equal(await page.evaluate(`Array.from(document.querySelectorAll('.docs-page:not([hidden]) .api-entry:not([hidden])')).every(e=>e.dataset.section==='tme'&&e.dataset.search.includes('key'))`),true);
     await page.evaluate(`showDocs('usage')`);await page.evaluate(`showDocs('api')`);
     assert.deepEqual(await page.evaluate(`(()=>{const p=document.querySelector('.docs-page:not([hidden])');return [p.querySelector('#api-search').value,p.querySelector('.api-filter-btn.active').dataset.filter,p.querySelector('.docs-page-body').getBoundingClientRect().top>=p.querySelector('.docs-topic-bar').getBoundingClientRect().bottom]})()`),['key','tme',true]);
-    await page.evaluate(`showDocs('tsl')`);await page.evaluate(`document.querySelector('#docs-tab-tsl .editor-tab-close').click();showDocs('tsl')`);
+    await page.evaluate(`showDocs('tsl')`);await page.evaluate(`document.querySelector('#docs-tab-tsl .right-tab-close').click();showDocs('tsl')`);
     assert.equal(counts['/docs/tsl.json'],1);
     for (const type of ['sound']) {
       await page.evaluate(`showDocs('${type}')`);
@@ -117,7 +132,8 @@ test('docs reuse loaded pages below fixed toolbars and tools retain their state'
     await page.evaluate(`showDocs('tool-pixel')`);
     assert.equal(await page.evaluate(`getComputedStyle(document.getElementById('tool-size')).display !== 'none'`), true, 'pixel tool status returns with Pixel Tool');
     await page.evaluate(`showDocs('tsl')`);
-    assert.equal(await page.evaluate(`getComputedStyle(document.getElementById('tool-size')).display === 'none' && !document.body.classList.contains('pixel-tool-active')`), true, 'pixel tool status hides when docs are open');
+    assert.equal(await page.evaluate(`document.querySelector('#docs-tab-tsl.right-tab.active')!==null && document.querySelector('#docs-tab-content.active #right-docs-view .docs-page:not([hidden])')?.dataset.docsType==='tsl'`),true,'docs open in the right sidebar beside the open tool');
+    assert.equal(await page.evaluate(`getComputedStyle(document.getElementById('tool-size')).display !== 'none' && document.body.classList.contains('pixel-tool-active')`), true, 'pixel tool stays open in the editor while docs are shown in the sidebar');
     assert.equal(await page.evaluate(`document.querySelector('[data-docs-type="tool-pixel"] iframe').contentWindow===pixelWindow && pixelWindow.cacheMarker===123`),true);
     await page.evaluate(`showDocs('tool-map')`);
     assert.equal(counts['/tool/map/index.html'],1);assert.equal(counts['/tool/pixel/index.html'],1);

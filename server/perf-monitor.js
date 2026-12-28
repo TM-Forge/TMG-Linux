@@ -1,7 +1,8 @@
-// TMG — Linux System Performance Monitor (CPU / RAM / GPU) for Profiler SSE
+// TMG — Linux Performance Monitor (system GPU telemetry + app-only CPU/RAM) for Profiler SSE
 'use strict';
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 let prevCpuTotal = 0;
@@ -44,6 +45,142 @@ function readMemoryInfo() {
   } catch {
     return { totalMb: 0, usedMb: 0, usedPercent: 0, processRssMb: 0 };
   }
+}
+
+const CPU_TICKS_PER_SECOND = 100;
+const PROC_PAGE_KB = 4;
+const appRoot = (() => {
+  try { return path.resolve(require('./paths').getRoot()); } catch { return ''; }
+})();
+let prevAppTicks = null;
+let prevAppTime = null;
+let prevFallbackCpu = process.cpuUsage();
+let prevFallbackTime = Date.now();
+
+function isUnderAppRoot(value) {
+  if (!appRoot || !value) return false;
+  const resolved = path.resolve(value);
+  return resolved === appRoot || resolved.startsWith(appRoot + path.sep);
+}
+
+function readProcessStat(pid) {
+  try {
+    const raw = fs.readFileSync('/proc/' + pid + '/stat', 'utf8');
+    const close = raw.lastIndexOf(')');
+    if (close < 0) return null;
+    const fields = raw.slice(close + 2).trim().split(/\s+/);
+    const ppid = Number(fields[1]);
+    const ticks = (Number(fields[11]) || 0) + (Number(fields[12]) || 0);
+    if (!Number.isFinite(ppid) || !Number.isFinite(ticks)) return null;
+    return { pid: Number(pid), ppid, ticks };
+  } catch {
+    return null;
+  }
+}
+
+function readProcessRssKb(pid) {
+  try {
+    const raw = fs.readFileSync('/proc/' + pid + '/status', 'utf8');
+    const match = raw.match(/^VmRSS:\s+(\d+)\s+kB/m);
+    return match ? Number(match[1]) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function readProcessExecutable(pid) {
+  try { return fs.readlinkSync('/proc/' + pid + '/exe'); } catch { return ''; }
+}
+
+function readProcessArgs(pid) {
+  try {
+    const raw = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8');
+    return raw.split('\0').filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function collectAppProcesses() {
+  let entries;
+  try { entries = fs.readdirSync('/proc').filter((entry) => /^\d+$/.test(entry)); }
+  catch { return null; }
+
+  const processes = [];
+  const byPid = new Map();
+  for (const pidEntry of entries) {
+    const info = readProcessStat(pidEntry);
+    if (!info) continue;
+    info.exe = readProcessExecutable(info.pid);
+    info.args = [];
+    info.included = info.pid === process.pid || isUnderAppRoot(info.exe);
+    if (!info.included) {
+      const base = path.basename(info.exe || '').toLowerCase();
+      if (/^node(?:js)?(?:-\d+(?:\.\d+)*)?$/.test(base) || base === 'tma' || base === 'tmg' || base === 'run-tmg') {
+        info.args = readProcessArgs(info.pid);
+        info.included = info.args.some((arg) => arg.startsWith(path.sep) && isUnderAppRoot(arg));
+      }
+    }
+    if (info.pid === process.pid && !info.args.length) info.args = readProcessArgs(info.pid);
+    processes.push(info);
+    byPid.set(info.pid, info);
+  }
+
+  // Include any helper/renderer descendants of processes that belong to the app.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const info of processes) {
+      if (info.included) continue;
+      if (info.ppid && byPid.get(info.ppid)?.included) {
+        info.included = true;
+        changed = true;
+      }
+    }
+  }
+
+  const included = processes.filter((info) => info.included);
+  let ticks = 0;
+  let rssKb = 0;
+  for (const info of included) {
+    ticks += info.ticks;
+    rssKb += readProcessRssKb(info.pid);
+  }
+  return { ticks, rssKb, processCount: included.length };
+}
+
+function readAppUsage() {
+  const now = Date.now();
+  let sample = collectAppProcesses();
+  if (sample) {
+    let cpuPercent = 0;
+    if (prevAppTicks !== null && prevAppTime !== null && now > prevAppTime) {
+      const deltaTicks = Math.max(0, sample.ticks - prevAppTicks);
+      const elapsedSec = (now - prevAppTime) / 1000;
+      const cores = Math.max(1, (os.cpus() || []).length);
+      cpuPercent = Math.min(100, Math.round((deltaTicks / CPU_TICKS_PER_SECOND / elapsedSec / cores) * 1000) / 10);
+    }
+    prevAppTicks = sample.ticks;
+    prevAppTime = now;
+    return {
+      cpuPercent,
+      memoryMb: Math.round((sample.rssKb / 1024) * 10) / 10,
+      processCount: sample.processCount,
+    };
+  }
+
+  // Fallback (no /proc): only this Node process can be measured.
+  const usage = process.cpuUsage(prevFallbackCpu);
+  const elapsedMs = Math.max(1, now - prevFallbackTime);
+  const cores = Math.max(1, (os.cpus() || []).length);
+  const cpuPercent = Math.min(100, Math.round(((usage.user + usage.system) / 1000 / elapsedMs / cores) * 1000 * 100) / 10);
+  prevFallbackCpu = process.cpuUsage();
+  prevFallbackTime = now;
+  return {
+    cpuPercent,
+    memoryMb: Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10,
+    processCount: 1,
+  };
 }
 
 function readIntFile(filePath) {
@@ -105,6 +242,7 @@ function getSnapshot() {
     ts: Date.now(),
     cpuPercent: readCpuPercent(),
     memory: readMemoryInfo(),
+    app: readAppUsage(),
     gpu: readGpuInfo(),
   };
 }

@@ -6,7 +6,7 @@
   const state = {
     paused: false,
     hudVisible: false,
-    sys: { cpuPercent: null, memory: { usedMb: 0, totalMb: 0, usedPercent: 0, processRssMb: 0 }, gpu: {} },
+    sys: { cpuPercent: null, memory: { usedMb: 0, totalMb: 0, usedPercent: 0, processRssMb: 0 }, app: { cpuPercent: null, memoryMb: 0, processCount: 0 }, gpu: {} },
     frame: {
       fps: 0,
       low1Fps: 0,
@@ -46,12 +46,16 @@
     const gpuText = state.sys.gpu?.utilPercent !== null && state.sys.gpu?.utilPercent !== undefined
       ? `${state.sys.gpu.utilPercent}%`
       : '--';
-    const ramText = state.frame.jsHeapMb !== null
-      ? `${formatNum(state.frame.jsHeapMb, 0)} MB`
-      : `${state.sys.memory.processRssMb || 0} MB`;
+    // CPU and RAM show only what the TMG app/preview processes use, never the
+    // whole machine's busy CPU or total/used system memory.
+    const app = state.sys.app || {};
+    const cpuValue = app.cpuPercent != null ? app.cpuPercent : state.sys.cpuPercent;
+    const ramValue = app.memoryMb != null && app.memoryMb > 0
+      ? app.memoryMb
+      : (state.frame.jsHeapMb != null ? state.frame.jsHeapMb : (state.sys.memory?.processRssMb || 0));
     hud.textContent =
       `FPS ${Math.round(state.frame.fps)} (${formatNum(state.frame.frameMs)}ms) | ` +
-      `CPU ${formatNum(state.sys.cpuPercent, 0)}% | GPU ${gpuText} | RAM ${ramText} | Draw ${state.frame.drawCalls}`;
+      `CPU ${formatNum(cpuValue, 0)}% | GPU ${gpuText} | RAM ${formatNum(ramValue, 0)} MB | Draw ${state.frame.drawCalls}`;
   }
 
   // Build Profiler Panel UI
@@ -157,16 +161,22 @@
     if (!cardsEl || !tbodyEl) return;
     const gpu = state.sys.gpu || {};
     const mem = state.sys.memory || {};
+    const app = state.sys.app || {};
     const gpuSub = [
       gpu.vramUsedMb != null ? `${gpu.vramUsedMb}/${gpu.vramTotalMb || '?'} MB VRAM` : null,
       gpu.tempC != null ? `${gpu.tempC} C` : null,
     ].filter(Boolean).join(' · ') || 'DRM sysfs';
+    const appCpu = app.cpuPercent != null ? app.cpuPercent : state.sys.cpuPercent;
+    const appRam = app.memoryMb != null && app.memoryMb > 0
+      ? app.memoryMb
+      : (mem.processRssMb || 0);
+    const appProcSub = app.processCount ? `App · ${app.processCount} proc` : 'App usage';
 
     const items = [
       { label: 'FPS', val: `${Math.round(state.frame.fps)}`, sub: `1% low ${Math.round(state.frame.low1Fps)} · ${formatNum(state.frame.frameMs)}ms` },
-      { label: 'CPU', val: `${formatNum(state.sys.cpuPercent, 1)}%`, sub: `Spike ${formatNum(state.frame.maxSpikeMs)}ms` },
+      { label: 'CPU', val: `${formatNum(appCpu, 1)}%`, sub: `${appProcSub} · Spike ${formatNum(state.frame.maxSpikeMs)}ms` },
       { label: 'GPU', val: gpu.utilPercent != null ? `${gpu.utilPercent}%` : '--', sub: gpuSub },
-      { label: 'RAM', val: `${mem.usedMb || 0} / ${mem.totalMb || 0} MB`, sub: `Proc ${mem.processRssMb || 0} MB${state.frame.jsHeapMb != null ? ` · JS ${formatNum(state.frame.jsHeapMb, 0)} MB` : ''}` },
+      { label: 'RAM', val: `${formatNum(appRam, 1)} MB`, sub: `${appProcSub}${state.frame.jsHeapMb != null ? ` · JS ${formatNum(state.frame.jsHeapMb, 0)} MB` : ''}` },
       { label: 'Draw Calls', val: `${state.frame.drawCalls}`, sub: 'per frame' },
     ];
 

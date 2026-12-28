@@ -78,6 +78,21 @@ const TEMF = {
   _bgmWasPlaying: false,
   _preloadDone: false,
   _tabSwitched: false,
+  _lastDrawCalls: 0,
+  _perf: {
+    windowStart: 0,
+    lastFrameAt: 0,
+    frames: 0,
+    frameMsSum: 0,
+    frameDeltas: [],
+    busyMs: 0,
+    updateMs: 0,
+    drawMs: 0,
+    renderMs: 0,
+    peakUpdateMs: 0,
+    peakDrawMs: 0,
+    peakRenderMs: 0,
+  },
 };
 
 // ============================================================
@@ -909,6 +924,7 @@ function _draw() {
     const renderPass = commandEncoder.beginRenderPass(renderPassDescriptor);
     renderPass.end();
     device.queue.submit([commandEncoder.finish()]);
+    TEMF._lastDrawCalls = 0;
     TEMF._drawList.length = 0;
     return;
   }
@@ -936,6 +952,7 @@ function _draw() {
   let batchType = null;
   let batchTexture = null;
   let batch = [];
+  let drawCalls = 0;
 
   const flushBatch = () => {
     if (batch.length === 0) return;
@@ -944,6 +961,7 @@ function _draw() {
     } else if (batchType === 'image') {
       _drawImageBatch(batchTexture, batch, renderPass);
     }
+    drawCalls += 1;
     batch = [];
   };
 
@@ -972,6 +990,7 @@ function _draw() {
     }
   }
   flushBatch();
+  TEMF._lastDrawCalls = drawCalls;
 
   renderPass.end();
   device.queue.submit([commandEncoder.finish()]);
@@ -1753,24 +1772,99 @@ const audio = {
 // Game loop & bootstrap
 // ============================================================
 
+function _perfFinishFrame(now, frameStart, updateMs, drawMs, renderMs, peakUpdate, peakDraw, peakRender, frameDelta) {
+  const perf = TEMF._perf;
+  if (!perf || typeof window === 'undefined') return;
+  if (!perf.windowStart) perf.windowStart = frameStart;
+  perf.frames += 1;
+  perf.frameMsSum += frameDelta;
+  if (frameDelta > 0) {
+    perf.frameDeltas.push(frameDelta);
+    if (perf.frameDeltas.length > 120) perf.frameDeltas.shift();
+  }
+  perf.busyMs += performance.now() - frameStart;
+  perf.updateMs += updateMs;
+  perf.drawMs += drawMs;
+  perf.renderMs += renderMs;
+  perf.peakUpdateMs = Math.max(perf.peakUpdateMs, peakUpdate);
+  perf.peakDrawMs = Math.max(perf.peakDrawMs, peakDraw);
+  perf.peakRenderMs = Math.max(perf.peakRenderMs, peakRender);
+  const end = performance.now();
+  const elapsed = end - perf.windowStart;
+  if (elapsed < 500 || perf.frames === 0) return;
+  const frames = perf.frames;
+  const avgFrame = perf.frameMsSum / frames;
+  const delays = perf.frameDeltas.slice().sort((a, b) => a - b);
+  const p99 = delays.length ? delays[Math.min(delays.length - 1, Math.floor(delays.length * 0.99))] : avgFrame;
+  const fps = frames * 1000 / elapsed;
+  const low1Fps = p99 > 0 ? 1000 / p99 : fps;
+  const heap = performance.memory && typeof performance.memory.usedJSHeapSize === 'number'
+    ? Math.round((performance.memory.usedJSHeapSize / (1024 * 1024)) * 10) / 10
+    : null;
+  const hotspots = [
+    { name: 'update()', selfMs: perf.updateMs / frames, totalMs: perf.updateMs / frames, percent: avgFrame > 0 ? (perf.updateMs / frames) / avgFrame * 100 : 0, calls: frames, peakMs: perf.peakUpdateMs },
+    { name: 'draw()', selfMs: perf.drawMs / frames, totalMs: perf.drawMs / frames, percent: avgFrame > 0 ? (perf.drawMs / frames) / avgFrame * 100 : 0, calls: frames, peakMs: perf.peakDrawMs },
+    { name: 'render()', selfMs: perf.renderMs / frames, totalMs: perf.renderMs / frames, percent: avgFrame > 0 ? (perf.renderMs / frames) / avgFrame * 100 : 0, calls: frames, peakMs: perf.peakRenderMs },
+  ];
+  const message = {
+    type: 'tmg-perf',
+    fps,
+    low1Fps,
+    frameMs: avgFrame,
+    drawCalls: TEMF._lastDrawCalls || 0,
+    jsHeapMb: heap,
+    cpuPercent: Math.min(100, Math.round((perf.busyMs / elapsed) * 1000) / 10),
+    hotspots,
+  };
+  try {
+    if (window.parent && window.parent !== window) window.parent.postMessage(message, '*');
+  } catch (e) { /* sandboxed parent */ }
+  perf.windowStart = end;
+  perf.frames = 0;
+  perf.frameMsSum = 0;
+  perf.busyMs = 0;
+  perf.updateMs = 0;
+  perf.drawMs = 0;
+  perf.renderMs = 0;
+  perf.peakUpdateMs = 0;
+  perf.peakDrawMs = 0;
+  perf.peakRenderMs = 0;
+}
+
 function gameLoop() {
   const now = performance.now();
   const elapsed = Math.min((now - TEMF._lastTime) / 1000, 0.25);
   TEMF._lastTime = now;
   TEMF._accumulator += elapsed;
+  const perf = TEMF._perf;
+  const frameStart = performance.now();
+  const frameDelta = perf && perf.lastFrameAt ? Math.max(0, now - perf.lastFrameAt) : 0;
+  if (perf) perf.lastFrameAt = now;
+  let updateMs = 0, drawMs = 0, renderMs = 0;
+  let peakUpdate = 0, peakDraw = 0, peakRender = 0;
 
   while (TEMF._accumulator >= TEMF._step) {
+    const t0 = performance.now();
     if (TEMF._game && typeof TEMF._game.update === 'function') {
       TEMF._game.update(TEMF._step);
     }
+    const t1 = performance.now();
     if (TEMF._game && typeof TEMF._game.draw === 'function') {
       TEMF._game.draw();
     }
+    const t2 = performance.now();
     _cleanupSfxNodes();
     _draw();
+    const t3 = performance.now();
+    const u = t1 - t0, d = t2 - t1, r = t3 - t2;
+    updateMs += u; drawMs += d; renderMs += r;
+    peakUpdate = Math.max(peakUpdate, u);
+    peakDraw = Math.max(peakDraw, d);
+    peakRender = Math.max(peakRender, r);
     TEMF._accumulator -= TEMF._step;
   }
 
+  _perfFinishFrame(now, frameStart, updateMs, drawMs, renderMs, peakUpdate, peakDraw, peakRender, frameDelta);
   requestAnimationFrame(gameLoop);
 }
 
