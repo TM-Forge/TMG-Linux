@@ -204,17 +204,27 @@
     const optCropY = typeof cropY === 'number' ? cropY : 0;
     const optCropEndX = typeof cropEndX === 'number' ? cropEndX : 0;
     const optCropEndY = typeof cropEndY === 'number' ? cropEndY : 0;
-    const endX = optCropEndX > 0 ? optCropEndX : texW;
-    const endY = optCropEndY > 0 ? optCropEndY : texH;
-    const sw = endX - optCropX;
-    const sh = endY - optCropY;
+    // Spritesheet crops are drawn at the cropped frame's own size, not
+    // stretched to the full source texture (which squashed frames on
+    // horizontal/vertical sheets). Uncropped calls still use natural size.
+    const sx = Math.max(0, Math.min(texW, optCropX));
+    const sy = Math.max(0, Math.min(texH, optCropY));
+    const endX = Math.max(sx, Math.min(texW, optCropEndX > 0 ? optCropEndX : texW));
+    const endY = Math.max(sy, Math.min(texH, optCropEndY > 0 ? optCropEndY : texH));
+    const sw = endX - sx;
+    const sh = endY - sy;
     if (!(sw > 0) || !(sh > 0)) return;
+    const dstW = sw;
+    const dstH = sh;
     ctx.save();
     ctx.globalAlpha = clamp01(optAlpha);
-    ctx.translate(x + texW / 2, y + texH / 2);
+    // Game sprite textures used nearest filtering in the old GPU pipeline;
+    // keep them crisp (the font atlas still uses smoothing in drawGlyph).
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(x + dstW / 2, y + dstH / 2);
     if (optRotation !== 0) ctx.rotate(optRotation * Math.PI / 180);
     if (optScale !== 1) ctx.scale(optScale, optScale);
-    ctx.drawImage(img, optCropX, optCropY, sw, sh, -texW / 2, -texH / 2, texW, texH);
+    ctx.drawImage(img, sx, sy, sw, sh, -dstW / 2, -dstH / 2, dstW, dstH);
     ctx.restore();
     ctx.globalAlpha = 1;
     TEMF.drawCalls++;

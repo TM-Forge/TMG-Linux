@@ -168,3 +168,84 @@ test('built TSL projects execute in WebAssembly and handle image, audio, keyboar
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+function makeTallSprite() {
+  const { deflateSync } = require('node:zlib');
+  function chunk(type, data) {
+    const name = Buffer.from(type), body = Buffer.concat([name, data]); let crc = 0xffffffff;
+    for (const value of body) { crc ^= value; for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0); }
+    const result = Buffer.alloc(data.length + 12); result.writeUInt32BE(data.length); body.copy(result, 4);
+    result.writeUInt32BE((crc ^ 0xffffffff) >>> 0, result.length - 4); return result;
+  }
+  const w = 64, h = 128;
+  const header = Buffer.alloc(13); header.writeUInt32BE(w, 0); header.writeUInt32BE(h, 4); header[8] = 8; header[9] = 6;
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * (w * 4 + 1);
+    raw[row] = 0;
+    for (let x = 0; x < w; x++) {
+      const o = row + 1 + x * 4;
+      if (y < 64) { raw[o] = 255; raw[o + 1] = 0; raw[o + 2] = 0; raw[o + 3] = 255; }
+      else { raw[o] = 0; raw[o + 1] = 255; raw[o + 2] = 0; raw[o + 3] = 255; }
+    }
+  }
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+test('image() draws cropped spritesheet frames at the cropped width and height without vertical squashing', async t => {
+  const executable = process.env.TME_CHROMIUM;
+  if (!executable) { t.skip('Set TME_CHROMIUM to a Chromium executable (Node 22+ required).'); return; }
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'tme-image-crop-'));
+  t.after(() => fs.rmSync(project, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(project, '.tmeconfig'), JSON.stringify({ exclude: [] }));
+  fs.writeFileSync(path.join(project, 'tall.png'), makeTallSprite());
+  fs.writeFileSync(path.join(project, 'game.tsl'), [
+    'function update(dt):',
+    '  pass',
+    'function draw():',
+    '  rect(0, 0, getCanvasSize().width, getCanvasSize().height, "#000000")',
+    '  image("tall.png", 10, 10)',
+    '  image("tall.png", 100, 10, 0, 1, 1, 0, 0, 64, 64)',
+    '  image("tall.png", 200, 10, 0, 1, 1, 0, 64, 64, 128)',
+    '  image("tall.png", 280, 10, 0, 0.5, 1, 0, 0, 64, 64)',
+    'setGame({update: update, draw: draw})',
+    'fps(60)',
+    '',
+  ].join('\n'));
+  await buildProject(project);
+  const dist = path.join(project, 'dist');
+  const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png' };
+  const server = http.createServer((req, res) => {
+    const name = req.url === '/' ? 'index.html' : decodeURIComponent(req.url.split('?')[0]).slice(1);
+    const full = path.resolve(dist, name);
+    if (!full.startsWith(dist + path.sep) || !fs.existsSync(full) || !fs.statSync(full).isFile()) { res.writeHead(404).end(); return; }
+    res.setHeader('Content-Type', mime[path.extname(full)] || 'application/octet-stream');
+    res.end(fs.readFileSync(full));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    browser = await launchChromium(executable);
+    const page = await browser.page();
+    try {
+      await page.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
+      await page.waitFor('window.TEMF && window.TEMF.mode === "wasm" && window.TEMF.images.has("tall.png")');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      const boxes = await page.evaluate(`(()=>{
+        const c=document.getElementById('game');const ctx=c.getContext('2d');const d=ctx.getImageData(0,0,c.width,c.height).data;
+        function box(x0,x1){let minX=1e9,minY=1e9,maxX=-1,maxY=-1,n=0,r=0,g=0,b=0;for(let y=0;y<c.height;y++)for(let x=x0;x<x1;x++){const o=(y*c.width+x)*4;const rr=d[o],gg=d[o+1],bb=d[o+2];if(rr>8||gg>8||bb>8){n++;minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);r+=rr;g+=gg;b+=bb;}}return n?{n,w:maxX-minX+1,h:maxY-minY+1,x:minX,y:minY,r:Math.round(r/n),g:Math.round(g/n),b:Math.round(b/n)}:null;}
+        return {full:box(0,90),top:box(95,180),bottom:box(190,279),scaled:box(279,350)};
+      })()`);
+      assert.deepEqual({ w: boxes.full.w, h: boxes.full.h, x: boxes.full.x, y: boxes.full.y }, { w: 64, h: 128, x: 10, y: 10 });
+      assert.deepEqual({ w: boxes.top.w, h: boxes.top.h, x: boxes.top.x, y: boxes.top.y }, { w: 64, h: 64, x: 100, y: 10 });
+      assert.ok(boxes.top.r > 200 && boxes.top.g < 40, 'top frame is red');
+      assert.deepEqual({ w: boxes.bottom.w, h: boxes.bottom.h, x: boxes.bottom.x, y: boxes.bottom.y }, { w: 64, h: 64, x: 200, y: 10 });
+      assert.ok(boxes.bottom.g > 200 && boxes.bottom.r < 40, 'bottom frame is green');
+      assert.deepEqual({ w: boxes.scaled.w, h: boxes.scaled.h, x: boxes.scaled.x, y: boxes.scaled.y }, { w: 32, h: 32, x: 296, y: 26 });
+      assert.deepEqual(page.errors, []);
+    } finally { await page.close(); }
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
