@@ -1198,6 +1198,13 @@ input, textarea {
   bottom: 0;
   flex-direction: row;
   background: var(--bg-primary);
+  /* Shared editor metrics: textarea, syntax layer and gutter must match
+     exactly so the native caret and highlighting stay in lockstep. */
+  --editor-font: 'Kanit', sans-serif;
+  --editor-font-size: 14px;
+  --editor-line-height: 22px;
+  --editor-padding: 8px;
+  --editor-tab-size: 2;
 }
 
 .editor-wrapper.active {
@@ -1351,11 +1358,20 @@ input, textarea {
   right: 0;
   bottom: 0;
   margin: 0;
-  padding: 8px;
-  font-family: 'Kanit', sans-serif;
-  font-size: 14px;
-  line-height: 1.6;
+  padding: var(--editor-padding) 0 var(--editor-padding) var(--editor-padding);
+  font-family: var(--editor-font);
+  font-size: var(--editor-font-size);
+  line-height: var(--editor-line-height);
+  letter-spacing: 0;
+  word-spacing: 0;
+  text-indent: 0;
+  tab-size: var(--editor-tab-size);
+  -moz-tab-size: var(--editor-tab-size);
   white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+  font-kerning: none;
+  font-variant-ligatures: none;
   overflow: auto;
   pointer-events: none;
   color: var(--text-primary);
@@ -1388,18 +1404,36 @@ input, textarea {
 .hl-doctype { color: #c084fc; font-style: italic; }
 
 .line-numbers {
+  position: relative;
   background: var(--bg-secondary);
   color: var(--text-muted);
   text-align: right;
-  padding: 8px 6px 8px 0;
-  font-family: 'Kanit', sans-serif;
-  font-size: 14px;
-  line-height: 1.6;
+  padding: 0;
+  font-family: var(--editor-font);
+  font-size: var(--editor-font-size);
+  line-height: var(--editor-line-height);
   user-select: none;
   overflow: hidden;
   flex-shrink: 0;
   border-right: 1px solid var(--border-dark);
   white-space: pre;
+  tab-size: var(--editor-tab-size);
+  -moz-tab-size: var(--editor-tab-size);
+  font-kerning: none;
+  font-variant-ligatures: none;
+}
+
+.line-numbers-inner {
+  padding: 8px 6px 8px 0;
+  font-family: var(--editor-font);
+  font-size: var(--editor-font-size);
+  line-height: var(--editor-line-height);
+  white-space: pre;
+  tab-size: var(--editor-tab-size);
+  -moz-tab-size: var(--editor-tab-size);
+  font-kerning: none;
+  font-variant-ligatures: none;
+  will-change: transform;
 }
 
 .line-num-highlight {
@@ -1423,13 +1457,20 @@ input, textarea {
   border: none;
   outline: none;
   resize: none;
-  font-family: 'Kanit', sans-serif;
-  font-size: 14px;
-  line-height: 1.6;
-  padding: 8px;
-  tab-size: 2;
-  -moz-tab-size: 2;
+  font-family: var(--editor-font);
+  font-size: var(--editor-font-size);
+  line-height: var(--editor-line-height);
+  letter-spacing: 0;
+  word-spacing: 0;
+  text-indent: 0;
+  padding: var(--editor-padding);
+  tab-size: var(--editor-tab-size);
+  -moz-tab-size: var(--editor-tab-size);
   white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+  font-kerning: none;
+  font-variant-ligatures: none;
   overflow: auto;
   z-index: 1;
   scrollbar-gutter: stable;
@@ -2401,6 +2442,7 @@ textarea:-moz-autofill:focus {
 .tool-status { display: none; color: var(--text-secondary); }
 body.pixel-tool-active .tool-status { display: inline; }
 body.pixel-tool-active .tool-status:empty { display: none; }
+#tool-pos:not(:empty) { display: inline; }
 .tool-status { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .status-clock {

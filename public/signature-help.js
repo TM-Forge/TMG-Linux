@@ -146,26 +146,43 @@
     signatureWidget.innerHTML = html;
   }
 
+  let signaturePosition = -1;
+
   function showSignatureWidget(position) {
     if (!signatureWidget) return;
-
-    const editor = window.editor.getEditor();
-    const rect = editor.getBoundingClientRect();
-    const line = editor.value.substring(0, position).split('\n').length;
-    const col = position - editor.value.lastIndexOf('\n', position - 1);
-
-    const lineHeight = parseInt(getComputedStyle(editor).lineHeight) || 20;
-    const charWidth = 9;
-
-    signatureWidget.style.left = (rect.left + col * charWidth + 20) + 'px';
-    signatureWidget.style.top = (rect.top + line * lineHeight - 10) + 'px';
+    signaturePosition = position;
     signatureWidget.style.display = 'block';
+    const editor = window.editor.getEditor();
+    let coords;
+    if (window.editor.getCaretCoordinates) {
+      coords = window.editor.getCaretCoordinates(position);
+    } else {
+      const rect = editor.getBoundingClientRect();
+      const style = getComputedStyle(editor);
+      const line = editor.value.substring(0, position).split('\n').length;
+      const col = position - editor.value.lastIndexOf('\n', position - 1);
+      const lineHeight = parseFloat(style.lineHeight) || 22;
+      coords = { left: rect.left + (parseFloat(style.paddingLeft) || 8) + col * 8, top: rect.top + (parseFloat(style.paddingTop) || 8) + (line - 1) * lineHeight - editor.scrollTop, lineHeight };
+    }
+    const w = signatureWidget.offsetWidth || 280;
+    const h = signatureWidget.offsetHeight || 120;
+    let left = Math.max(8, Math.min(coords.left, window.innerWidth - w - 8));
+    let top = coords.top + coords.lineHeight + 4;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, coords.top - h - 4);
+    signatureWidget.style.left = Math.round(left) + 'px';
+    signatureWidget.style.top = Math.round(top) + 'px';
+  }
+
+  function repositionSignatureWidget() {
+    if (!signatureWidget || signatureWidget.style.display === 'none' || signaturePosition < 0) return;
+    showSignatureWidget(signaturePosition);
   }
 
   function hideSignatureHelp() {
     if (signatureWidget) {
       signatureWidget.style.display = 'none';
     }
+    signaturePosition = -1;
     currentSignatureData = null;
     currentParamIndex = 0;
   }
@@ -182,6 +199,8 @@
   if (window.editor && window.editor.getEditor) {
     const editor = window.editor.getEditor();
     if (editor) {
+      editor.addEventListener('scroll', repositionSignatureWidget);
+      window.addEventListener('resize', repositionSignatureWidget);
       editor.addEventListener('input', () => {
         const pos = editor.selectionStart;
         const char = editor.value[pos - 1];

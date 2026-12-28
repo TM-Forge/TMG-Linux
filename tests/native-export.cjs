@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 
 const { exportNative, loadNativeConfig } = require('../server/native/export');
 const { compileSources, compileProject } = require('../server/native/tslb');
@@ -374,6 +374,41 @@ if (fs.existsSync(LINUX_RUNTIME_BIN)) {
   });
 } else {
   console.log('SKIP: set TMR_LINUX_BIN to run the exported single-file Linux runtime test');
+}
+
+if (fs.existsSync(LINUX_RUNTIME_BIN)) {
+  test('exported Linux native runtime seeds random() fresh for every launch', () => {
+    const dir = makeProject();
+    const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tmr-rng-rt-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'game.tsl'), [
+        'function draw():',
+        '  pass',
+        'print(random())',
+        'setGame({draw: draw})',
+        '',
+      ].join('\n'));
+      fs.copyFileSync(LINUX_RUNTIME_BIN, path.join(runtimeDir, 'tmr-linux'));
+      fs.chmodSync(path.join(runtimeDir, 'tmr-linux'), 0o755);
+      if (fs.existsSync(LINUX_SETUP_BIN)) {
+        fs.copyFileSync(LINUX_SETUP_BIN, path.join(runtimeDir, 'tmr-linux-setup'));
+        fs.chmodSync(path.join(runtimeDir, 'tmr-linux-setup'), 0o755);
+      }
+      const exported = exportNative(dir, 'linux', { runtimeDir, fontDir: FONT_DIR });
+      const firstValues = [];
+      for (let run = 0; run < 4; run++) {
+        const result = spawnSync(exported.executable, ['--frames', '1'], { encoding: 'utf8', timeout: 15000 });
+        assert.equal(result.status, 0, result.stderr);
+        const value = Number(result.stdout.trim().split('\n')[0]);
+        assert.ok(Number.isFinite(value) && value >= 0 && value < 1, 'random() is in [0,1): ' + result.stdout);
+        firstValues.push(value);
+      }
+      assert.ok(new Set(firstValues).size > 1, 'first random() value varies between app launches: ' + firstValues.join(', '));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(runtimeDir, { recursive: true, force: true });
+    }
+  });
 }
 
 if (fs.existsSync(LINUX_SETUP_BIN) && fs.existsSync(LINUX_RUNTIME_BIN)) {

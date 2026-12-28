@@ -74,6 +74,9 @@
   // wrapping, font, padding and border so long wrapped lines and scrolled
   // editors place the popup on the exact line the user is typing on.
   function getCaretCoordinates(editor, position) {
+    if (window.editor && typeof window.editor.getCaretCoordinates === 'function') {
+      return window.editor.getCaretCoordinates(position);
+    }
     const rect = editor.getBoundingClientRect();
     const style = getComputedStyle(editor);
     const mirror = document.createElement('div');
@@ -82,9 +85,10 @@
     mirror.style.top = '0';
     mirror.style.left = '-9999px';
     mirror.style.pointerEvents = 'none';
-    mirror.style.whiteSpace = 'pre-wrap';
-    mirror.style.wordWrap = 'break-word';
-    mirror.style.overflowWrap = style.overflowWrap || 'break-word';
+    mirror.style.whiteSpace = style.whiteSpace || 'pre';
+    mirror.style.wordWrap = style.wordWrap || 'normal';
+    mirror.style.overflowWrap = style.overflowWrap || 'normal';
+    mirror.style.wordBreak = style.wordBreak || 'normal';
     mirror.style.boxSizing = style.boxSizing;
     mirror.style.width = style.width;
     mirror.style.height = 'auto';
@@ -92,12 +96,17 @@
     mirror.style.fontFamily = style.fontFamily;
     mirror.style.fontSize = style.fontSize;
     mirror.style.fontWeight = style.fontWeight;
+    mirror.style.fontStyle = style.fontStyle;
     mirror.style.lineHeight = style.lineHeight;
     mirror.style.letterSpacing = style.letterSpacing;
+    mirror.style.wordSpacing = style.wordSpacing;
+    mirror.style.textIndent = style.textIndent;
     mirror.style.tabSize = style.tabSize;
     mirror.style.padding = style.padding;
     mirror.style.border = style.border;
     mirror.style.textTransform = style.textTransform;
+    mirror.style.fontKerning = style.fontKerning;
+    mirror.style.fontVariantLigatures = style.fontVariantLigatures;
     mirror.textContent = editor.value.substring(0, position);
     const marker = document.createElement('span');
     marker.textContent = '\u200b';
@@ -349,11 +358,13 @@
     const sigMatch = insertText.match(/^(\.?[a-zA-Z_][a-zA-Z0-9_]*)\(.*\)$/);
     if (sigMatch) insertText = sigMatch[1] + '(';
 
+    if (window.editor && window.editor.saveUndoState) window.editor.saveUndoState();
     editor.value = editor.value.substring(0, wordStart) + insertText + editor.value.substring(position);
     editor.setSelectionRange(wordStart + insertText.length, wordStart + insertText.length);
     hideAutocomplete();
     editor.focus();
     if (window.editor && window.editor.notifyExternalEdit) window.editor.notifyExternalEdit();
+    if (window.editor && window.editor.revealCursor) window.editor.revealCursor();
   }
 
   function escapeHtml(str) {

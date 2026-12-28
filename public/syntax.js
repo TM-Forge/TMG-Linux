@@ -134,15 +134,19 @@ const SyntaxHighlight = (() => {
 
   function init(textarea, overlay) {
     let forcedLang = null;
+    function syncScroll() {
+      overlay.scrollTop = textarea.scrollTop;
+      overlay.scrollLeft = textarea.scrollLeft;
+    }
     function update() {
       const lang = forcedLang || detectLang();
       overlay.innerHTML = highlightByLang(textarea.value, lang) + '\n';
+      // Replacing the text content can reset the layer's scroll offset;
+      // mirror the textarea again so highlighted glyphs stay under the caret.
+      syncScroll();
     }
     textarea.addEventListener('input', update);
-    textarea.addEventListener('scroll', () => {
-      overlay.scrollTop = textarea.scrollTop;
-      overlay.scrollLeft = textarea.scrollLeft;
-    });
+    textarea.addEventListener('scroll', syncScroll);
     update();
     return {
       update,

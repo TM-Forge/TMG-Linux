@@ -18,6 +18,33 @@
 
   editor.disabled = true;
 
+  // Keep the gutter in a transform track instead of its own scroll container
+  // (VS Code/Monaco style): a horizontal scrollbar reduces the textarea's
+  // client height, so syncing gutter.scrollTop would clamp 10px early at the
+  // bottom. Translating an inner track always matches editor.scrollTop.
+  if (lineNumbers) {
+    let inner = document.getElementById('line-numbers-inner');
+    if (!inner) {
+      inner = document.createElement('div');
+      inner.id = 'line-numbers-inner';
+      inner.className = 'line-numbers-inner';
+      lineNumbers.appendChild(inner);
+    }
+    lineNumbers._inner = inner;
+  }
+
+  function syncEditorScroll() {
+    if (lineNumbers && lineNumbers._inner) {
+      lineNumbers._inner.style.transform = 'translateY(' + (-editor.scrollTop) + 'px)';
+    }
+    const overlay = document.getElementById('syntax-overlay');
+    if (overlay) {
+      if (overlay.scrollTop !== editor.scrollTop) overlay.scrollTop = editor.scrollTop;
+      if (overlay.scrollLeft !== editor.scrollLeft) overlay.scrollLeft = editor.scrollLeft;
+    }
+    if (typeof window.onEditorScroll === 'function') window.onEditorScroll(editor);
+  }
+
   if (editorTabs) {
     editorTabs.addEventListener('wheel', (e) => {
       if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
@@ -87,6 +114,8 @@
 
   editor.addEventListener('input', () => {
     updateLineNumbers();
+    syncEditorScroll();
+    updateCursorPosition();
     scheduleSave();
     // Make typing undoable: keep the pre-change snapshot at burst boundaries.
     if (pendingBeforeInput) {
@@ -102,9 +131,7 @@
     }
   });
 
-  editor.addEventListener('scroll', () => {
-    lineNumbers.scrollTop = editor.scrollTop;
-  });
+  editor.addEventListener('scroll', syncEditorScroll);
 
   editor.addEventListener('keydown', (e) => {
     handleEditorKeydown(e);
@@ -123,44 +150,52 @@
     updateCursorPosition();
   });
 
+  editor.addEventListener('select', updateCursorPosition);
+  document.addEventListener('selectionchange', () => {
+    if (document.activeElement === editor) updateCursorPosition();
+  });
+
   function handleEditorKeydown(e) {
+    const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
+    const mod = e.ctrlKey || e.metaKey;
+
     // Ctrl+S - Save
-    if (e.ctrlKey && e.key === 's') {
+    if (mod && key === 's') {
       e.preventDefault();
       saveFile();
       return;
     }
 
     // Ctrl+Z - Undo
-    if (e.ctrlKey && e.key === 'z' && !e.shiftKey) {
+    if (mod && key === 'z' && !e.shiftKey) {
       e.preventDefault();
       undo();
       return;
     }
 
     // Ctrl+Y or Ctrl+Shift+Z - Redo
-    if ((e.ctrlKey && e.key === 'y') || (e.ctrlKey && e.shiftKey && e.key === 'Z')) {
+    if ((mod && key === 'y') || (mod && e.shiftKey && key === 'z')) {
       e.preventDefault();
       redo();
       return;
     }
 
     // Ctrl+F - Find
-    if (e.ctrlKey && e.key === 'f') {
+    if (mod && key === 'f') {
       e.preventDefault();
       showFindWidget();
       return;
     }
 
     // Ctrl+[ - Outdent
-    if (e.ctrlKey && e.key === '[') {
+    if (mod && e.key === '[') {
       e.preventDefault();
       indentSelection(-1);
       return;
     }
 
     // Ctrl+] - Indent
-    if (e.ctrlKey && e.key === ']') {
+    if (mod && e.key === ']') {
       e.preventDefault();
       indentSelection(1);
       return;
@@ -209,97 +244,131 @@
 
   function undo() {
     if (undoStack.length === 0) return;
-    
     const currentContent = editor.value;
+    const currentSelection = { selectionStart: editor.selectionStart, selectionEnd: editor.selectionEnd };
     const lastState = undoStack.pop();
-    
     editor.value = lastState.content;
-    editor.setSelectionRange(lastState.selectionStart, lastState.selectionEnd);
-    
-    redoStack.push({
-      content: currentContent,
-      selectionStart: editor.selectionStart,
-      selectionEnd: editor.selectionEnd
-    });
-    
-    notifyExternalEdit();
     editor.focus();
+    editor.setSelectionRange(lastState.selectionStart, lastState.selectionEnd);
+    redoStack.push({ content: currentContent, ...currentSelection });
+    revealCursor();
+    notifyExternalEdit();
   }
 
   function redo() {
     if (redoStack.length === 0) return;
-    
     const currentContent = editor.value;
+    const currentSelection = { selectionStart: editor.selectionStart, selectionEnd: editor.selectionEnd };
     const nextState = redoStack.pop();
-    
     editor.value = nextState.content;
-    editor.setSelectionRange(nextState.selectionStart, nextState.selectionEnd);
-    
-    undoStack.push({
-      content: currentContent,
-      selectionStart: editor.selectionStart,
-      selectionEnd: editor.selectionEnd
-    });
-    
-    notifyExternalEdit();
     editor.focus();
+    editor.setSelectionRange(nextState.selectionStart, nextState.selectionEnd);
+    undoStack.push({ content: currentContent, ...currentSelection });
+    revealCursor();
+    notifyExternalEdit();
   }
 
+  function revealCursor() {
+    const style = getComputedStyle(editor);
+    const lineHeight = parseFloat(style.lineHeight) || 22;
+    const paddingTop = parseFloat(style.paddingTop) || 8;
+    const value = editor.value;
+    const pos = editor.selectionStart;
+    const lineIndex = value.substring(0, pos).split('\n').length - 1;
+    const lineTop = paddingTop + lineIndex * lineHeight;
+    const lineBottom = lineTop + lineHeight;
+    if (lineTop < editor.scrollTop) {
+      editor.scrollTop = Math.max(0, lineTop - paddingTop);
+    } else if (lineBottom > editor.scrollTop + editor.clientHeight) {
+      editor.scrollTop = Math.max(0, lineBottom - editor.clientHeight + paddingTop);
+    }
+    syncEditorScroll();
+  }
+
+  function lineStartAt(value, pos) {
+    return pos <= 0 ? 0 : value.lastIndexOf('\n', pos - 1) + 1;
+  }
+
+  function mapOffsetThroughEdits(originalPos, edits) {
+    let mapped = originalPos;
+    // Apply edits from the end so earlier offsets are unaffected while mapping.
+    const sorted = edits.slice().sort((a, b) => b.pos - a.pos);
+    for (const e of sorted) {
+      if (e.pos + e.removeLen <= mapped) {
+        mapped += e.insert.length - e.removeLen;
+      } else if (e.pos < mapped) {
+        mapped = e.pos + e.insert.length;
+      }
+    }
+    return mapped;
+  }
+
+  // VS Code-like indent/outdent: operates on every line touched by the
+  // selection (even a collapsed caret indents its current line from the
+  // start), and maps the selection/caret through the edits.
   function indentSelection(direction) {
+    const value = editor.value;
     const start = editor.selectionStart;
     const end = editor.selectionEnd;
-    const value = editor.value;
-    
-    saveUndoState();
-    
-    if (start === end) {
-      const spaces = '  ';
-      editor.value = value.substring(0, start) + spaces + value.substring(start);
-      editor.setSelectionRange(start + spaces.length, start + spaces.length);
-    } else {
-      const lines = value.split('\n');
-      let charIndex = 0;
-      let startLine = 0;
-      let endLine = 0;
-      
-      for (let i = 0; i < lines.length; i++) {
-        if (charIndex <= start && charIndex + lines[i].length >= start) startLine = i;
-        if (charIndex <= end && charIndex + lines[i].length >= end) { endLine = i; break; }
-        charIndex += lines[i].length + 1;
-      }
-      
-      let totalShift = 0;
-      for (let i = startLine; i <= endLine; i++) {
-        if (direction > 0) {
-          lines[i] = '  ' + lines[i];
-          totalShift += 2;
-        } else {
-          const removed = lines[i].substring(0, 2) === '  ' ? 2 : 0;
-          lines[i] = lines[i].substring(removed);
-          totalShift -= removed;
-        }
-      }
-      
-      editor.value = lines.join('\n');
-      editor.setSelectionRange(start + (direction > 0 ? totalShift : 0), end + totalShift);
+    let effectiveEnd = end;
+    if (end > start && value[end - 1] === '\n') effectiveEnd = end - 1;
+
+    const lineStarts = [];
+    let cursor = lineStartAt(value, start);
+    while (true) {
+      lineStarts.push(cursor);
+      if (cursor >= effectiveEnd) break;
+      const next = value.indexOf('\n', cursor);
+      if (next < 0) break;
+      cursor = next + 1;
+      if (cursor > effectiveEnd) break;
     }
-    
+
+    const edits = [];
+    for (const pos of lineStarts) {
+      if (direction > 0) {
+        edits.push({ pos, removeLen: 0, insert: '  ' });
+      } else {
+        let removeLen = 0;
+        if (value[pos] === '\t') removeLen = 1;
+        else {
+          while (removeLen < 2 && value[pos + removeLen] === ' ') removeLen++;
+        }
+        if (removeLen > 0) edits.push({ pos, removeLen, insert: '' });
+      }
+    }
+    if (edits.length === 0) return;
+
+    saveUndoState();
+    let nextValue = value;
+    for (const e of edits.slice().sort((a, b) => b.pos - a.pos)) {
+      nextValue = nextValue.slice(0, e.pos) + e.insert + nextValue.slice(e.pos + e.removeLen);
+    }
+    const nextStart = mapOffsetThroughEdits(start, edits);
+    const nextEnd = mapOffsetThroughEdits(end, edits);
+    editor.value = nextValue;
+    editor.setSelectionRange(nextStart, nextEnd);
+    revealCursor();
     notifyExternalEdit();
-    editor.focus();
   }
 
   function insertNewLine() {
-    const pos = editor.selectionStart;
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
     const value = editor.value;
-    const lineInfo = getCurrentLineInfo(value, pos);
-    const currentIndent = lineInfo.text.match(/^(\s*)/)[1];
-    
     saveUndoState();
-    
-    const insertion = '\n' + currentIndent;
-    editor.value = value.substring(0, pos) + insertion + value.substring(pos);
-    editor.setSelectionRange(pos + insertion.length, pos + insertion.length);
-    
+
+    const lineStart = lineStartAt(value, start);
+    const beforeCaret = value.substring(lineStart, start);
+    const baseIndent = (beforeCaret.match(/^[ \t]*/) || [''])[0];
+    // TSL blocks end with ':' — indent the new line one extra level, like VS Code.
+    const extraIndent = /:[ \t]*$/.test(beforeCaret) ? '  ' : '';
+    const insertion = '\n' + baseIndent + extraIndent;
+
+    editor.value = value.substring(0, start) + insertion + value.substring(end);
+    const caret = start + insertion.length;
+    editor.setSelectionRange(caret, caret);
+    revealCursor();
     notifyExternalEdit();
   }
 
@@ -319,19 +388,72 @@
   }
 
   function updateLineNumbers() {
+    if (!lineNumbers) return;
     const lines = editor.value.split('\n').length;
     const digits = String(lines).length;
     lineNumbers.style.width = (Math.max(digits * 8 + 12, 28)) + 'px';
     const nums = [];
     for (let i = 1; i <= lines; i++) nums.push('<span data-line="' + i + '">' + i + '</span>');
-    lineNumbers.innerHTML = nums.join('\n');
+    if (lineNumbers._inner) lineNumbers._inner.innerHTML = nums.join('\n');
+    else lineNumbers.innerHTML = nums.join('\n');
+    syncEditorScroll();
+  }
+
+  // Shared VS Code-style caret measurement: a hidden mirror copies the exact
+  // textarea metrics (font, line-height, padding, tab-size, wrapping) so
+  // popups and overlays can be placed on the real caret line/column even with
+  // tabs, long horizontal lines and scroll offsets.
+  function getCaretCoordinates(position) {
+    const rect = editor.getBoundingClientRect();
+    const style = getComputedStyle(editor);
+    const mirror = document.createElement('div');
+    Object.assign(mirror.style, {
+      position: 'fixed',
+      visibility: 'hidden',
+      top: '0',
+      left: '-9999px',
+      pointerEvents: 'none',
+      boxSizing: style.boxSizing,
+      width: style.width,
+      height: 'auto',
+      font: style.font,
+      fontFamily: style.fontFamily,
+      fontSize: style.fontSize,
+      fontWeight: style.fontWeight,
+      fontStyle: style.fontStyle,
+      lineHeight: style.lineHeight,
+      letterSpacing: style.letterSpacing,
+      wordSpacing: style.wordSpacing,
+      textIndent: style.textIndent,
+      tabSize: style.tabSize,
+      padding: style.padding,
+      border: style.border,
+      textTransform: style.textTransform,
+      whiteSpace: style.whiteSpace || 'pre',
+      wordWrap: style.wordWrap || 'normal',
+      overflowWrap: style.overflowWrap || 'normal',
+      wordBreak: style.wordBreak || 'normal',
+      fontKerning: style.fontKerning,
+      fontVariantLigatures: style.fontVariantLigatures,
+    });
+    mirror.textContent = editor.value.substring(0, position);
+    const marker = document.createElement('span');
+    marker.textContent = '\u200b';
+    mirror.appendChild(marker);
+    document.body.appendChild(mirror);
+    const left = marker.offsetLeft + editor.clientLeft - editor.scrollLeft;
+    const top = marker.offsetTop + editor.clientTop - editor.scrollTop;
+    const lineHeight = parseFloat(style.lineHeight) || 22;
+    document.body.removeChild(mirror);
+    return { left: rect.left + left, top: rect.top + top, lineHeight, editorRect: rect };
   }
 
   function updateCursorPosition() {
     const pos = editor.selectionStart;
     const value = editor.value;
-    const line = value.substring(0, pos).split('\n').length;
-    const column = pos - value.lastIndexOf('\n', pos - 1) + 1;
+    const lineStart = pos <= 0 ? 0 : value.lastIndexOf('\n', pos - 1) + 1;
+    const line = value.substring(0, lineStart).split('\n').length;
+    const column = pos - lineStart + 1;
     if (window.updateStatusBar) {
       window.updateStatusBar('Ln ' + line + ', Col ' + column);
     }
@@ -469,6 +591,7 @@
   function openAudioView(filePath) {
     const name = filePath.split('/').pop();
     hideImageView();
+    if (window.updateStatusBar) window.updateStatusBar('');
     editorWrapper.classList.add('active', 'audio-mode');
     editorPlaceholder.style.display = 'none';
     editor.value = '';
@@ -548,6 +671,7 @@
   function openImageView(filePath) {
     const name = filePath.split('/').pop();
     hideAudioView();
+    if (window.updateStatusBar) window.updateStatusBar('');
     editorWrapper.classList.add('active', 'image-mode');
     editorPlaceholder.style.display = 'none';
     // Never keep image bytes in the text buffer: saveFile must not be able
@@ -607,6 +731,8 @@
     if (isImagePath(currentFile) || isAudioPath(currentFile)) return;
     updateLineNumbers();
     if (window._syntaxHighlight) window._syntaxHighlight.update();
+    syncEditorScroll();
+    updateCursorPosition();
     if (!currentFile) return;
     fileContents[currentFile] = editor.value;
     updateTab(currentFile);
@@ -676,6 +802,10 @@
   }
 
   function openFile(filePath, content, opts) {
+    if (filePath === currentFile) {
+      if (!isImagePath(filePath) && !isAudioPath(filePath) && !editor.disabled) editor.focus();
+      return;
+    }
     // Switch away: stash current buffer first
     if (currentFile && currentFile !== filePath) {
       fileContents[currentFile] = editor.value;
@@ -710,10 +840,15 @@
     editor.value = fileContents[filePath];
     lastSavedContent = editor.value;
     editor.disabled = false;
+    editor.scrollTop = 0;
+    editor.scrollLeft = 0;
+    editor.setSelectionRange(0, 0);
     editorWrapper.classList.add('active');
     editorPlaceholder.style.display = 'none';
     updateLineNumbers();
     if (window._syntaxHighlight) window._syntaxHighlight.update();
+    syncEditorScroll();
+    updateCursorPosition();
     updateTab(filePath);
     // Explorer opens keep focus on the tree row (opts.noFocus) so
     // Delete/F2 keep working right after a click; clicking the text
@@ -772,6 +907,8 @@
         hideAudioView();
         editorPlaceholder.style.display = 'flex';
         updateLineNumbers();
+        if (window._syntaxHighlight) window._syntaxHighlight.update();
+        if (window.updateStatusBar) window.updateStatusBar('');
       }
       if (window.saveUIState) window.saveUIState();
     }
@@ -803,6 +940,8 @@
     hideAudioView();
     editorPlaceholder.style.display = 'flex';
     updateLineNumbers();
+    if (window._syntaxHighlight) window._syntaxHighlight.update();
+    if (window.updateStatusBar) window.updateStatusBar('');
     if (window.onAllTabsClosed) window.onAllTabsClosed();
   }
 
@@ -874,6 +1013,11 @@
     clearCurrentHighlight: clearCurrentHighlight,
     clearLineHighlight: clearLineHighlight,
     getEditor: () => editor,
+    saveUndoState: saveUndoState,
+    revealCursor: revealCursor,
+    syncScroll: syncEditorScroll,
+    updateCursorPosition: updateCursorPosition,
+    getCaretCoordinates: getCaretCoordinates,
     getOpenFiles: () => Object.keys(fileContents),
     getFileContent: (p) => fileContents[p],
     isImageFile: isImagePath,

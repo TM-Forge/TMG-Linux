@@ -1755,6 +1755,7 @@ function initFindWidget() {
     widget.style.display = 'none';
     document.getElementById('find-count').textContent = '';
     document.getElementById('find-position').textContent = '';
+    findHighlightOffset = -1;
     const hl = document.getElementById('match-highlight');
     if (hl) hl.style.display = 'none';
     if (window.editor && window.editor.clearLineHighlight) window.editor.clearLineHighlight();
@@ -1762,31 +1763,35 @@ function initFindWidget() {
 }
 
 const findState = { query: '', matches: [], index: -1 };
+let findHighlightOffset = -1;
+
+function positionFindHighlight(editor) {
+  if (!editor || findHighlightOffset < 0) return;
+  const text = editor.value;
+  const lineNum = getLineForOffset(text, findHighlightOffset);
+  const highlight = document.getElementById('match-highlight');
+  if (!highlight) return;
+  const computed = window.getComputedStyle(editor);
+  const lineHeight = parseFloat(computed.lineHeight) || 22;
+  const paddingTop = parseFloat(computed.paddingTop) || 8;
+  const top = paddingTop + (lineNum - 1) * lineHeight - editor.scrollTop;
+  highlight.style.top = top + 'px';
+  highlight.style.height = lineHeight + 'px';
+  highlight.style.display = 'block';
+}
 
 function highlightMatchedLine(editor, offset) {
-  const text = editor.value;
-  let lineNum = 1;
-  for (let i = 0; i < offset; i++) {
-    if (text[i] === '\n') lineNum++;
-  }
-
-  const highlight = document.getElementById('match-highlight');
-  if (highlight) {
-    const computed = window.getComputedStyle(editor);
-    const lineHeight = parseFloat(computed.lineHeight) || 22.4;
-    const paddingTop = parseFloat(computed.paddingTop) || 8;
-    const top = paddingTop + (lineNum - 1) * lineHeight - editor.scrollTop;
-    highlight.style.top = top + 'px';
-    highlight.style.height = lineHeight + 'px';
-    highlight.style.display = 'block';
-  }
-
+  findHighlightOffset = offset;
+  const lineNum = getLineForOffset(editor.value, offset);
   if (window.editor && window.editor.highlightLine) {
     window.editor.highlightLine(lineNum);
   }
-
   editor.focus();
   editor.setSelectionRange(offset, offset + findState.query.length);
+  if (window.editor && window.editor.revealCursor) window.editor.revealCursor();
+  // Position after focusing/selecting so the textarea has already scrolled
+  // the match into view.
+  positionFindHighlight(editor);
 }
 
 function updateFindCount() {
@@ -1890,6 +1895,7 @@ function replaceCurrent() {
 
   const start = matches[findState.index];
   const replaceText = document.getElementById('replace-input').value;
+  if (window.editor.saveUndoState) window.editor.saveUndoState();
   editor.setRangeText(replaceText, start, start + findState.query.length);
   const caret = start + replaceText.length;
   editor.focus();
@@ -1920,6 +1926,7 @@ function replaceAllFind() {
   // Replace across the WHOLE document, not just after the caret.
   const caret = Math.min(editor.selectionStart, text.length);
   const occurrencesBeforeCaret = text.substring(0, caret).split(query).length - 1;
+  if (window.editor.saveUndoState) window.editor.saveUndoState();
   editor.value = parts.join(replaceText);
 
   const delta = occurrencesBeforeCaret * (replaceText.length - query.length);
@@ -1934,6 +1941,10 @@ function replaceAllFind() {
 }
 
 function initFindReplace() {
+  const codeEditor = document.getElementById('code-editor');
+  if (codeEditor) {
+    codeEditor.addEventListener('scroll', () => positionFindHighlight(codeEditor));
+  }
   const findInput = document.getElementById('find-input');
   findInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -2287,6 +2298,12 @@ function initConsoleCapture() {
     }
   });
 }
+
+// Show the code editor caret position (Ln / Col) in the bottom status bar.
+window.updateStatusBar = function(text) {
+  const el = document.getElementById('tool-pos');
+  if (el) el.textContent = text || '';
+};
 
 // Show the current project path in the bottom status bar (VSCode-style)
 function updateStatusBarPath() {
