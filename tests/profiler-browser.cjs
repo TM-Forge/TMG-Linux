@@ -104,7 +104,7 @@ test('Preview TME runtime sends live FPS, draw calls, hotspots and JS heap to Pr
     assert.match(state.ram, /^\d+(\.\d+)? MB$/, 'preview RAM is reported in MB: ' + state.ram);
     assert.equal(state.ramSub, 'Preview JS heap');
     assert.match(state.gpu, /^\d+(\.\d+)?%$/, 'preview GPU load is reported: ' + state.gpu);
-    assert.match(state.gpuSub, /WEBGL|WEBGPU/i, 'GPU sub-label shows the preview backend: ' + state.gpuSub);
+    assert.match(state.gpuSub, /WASM|WEBGL|WEBGPU/i, 'GPU sub-label shows the preview backend: ' + state.gpuSub);
     assert.match(state.gpuSub, /ms/, 'GPU sub-label shows preview render time: ' + state.gpuSub);
     assert.deepEqual(state.rows.slice().sort(), ['draw()', 'render()', 'update()']);
     assert.deepEqual(page.errors, []);

@@ -7,7 +7,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { launchChromium } = require('./chromium.cjs');
-const { packageRuntime } = require('../tme/src/build/build');
+const { buildProject } = require('../tme/src/build/build');
 
 function makeTone() {
   const frames = 2205;
@@ -23,135 +23,148 @@ function makeTone() {
 function makeImage() {
   const { deflateSync } = require('node:zlib');
   function chunk(type, data) {
-    const name=Buffer.from(type), body=Buffer.concat([name,data]); let crc=0xffffffff;
-    for(const value of body){crc^=value;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
-    const result=Buffer.alloc(data.length+12);result.writeUInt32BE(data.length);body.copy(result,4);
-    result.writeUInt32BE((crc^0xffffffff)>>>0,result.length-4);return result;
+    const name = Buffer.from(type), body = Buffer.concat([name, data]); let crc = 0xffffffff;
+    for (const value of body) { crc ^= value; for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0); }
+    const result = Buffer.alloc(data.length + 12); result.writeUInt32BE(data.length); body.copy(result, 4);
+    result.writeUInt32BE((crc ^ 0xffffffff) >>> 0, result.length - 4); return result;
   }
-  const header=Buffer.alloc(13);header.writeUInt32BE(2,0);header.writeUInt32BE(2,4);header[8]=8;header[9]=6;
-  const row=Buffer.from([0,255,0,0,255,255,0,0,255]);
-  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(Buffer.concat([row,row]))),chunk('IEND',Buffer.alloc(0))]);
+  const header = Buffer.alloc(13); header.writeUInt32BE(2, 0); header.writeUInt32BE(2, 4); header[8] = 8; header[9] = 6;
+  const row = Buffer.from([0, 255, 0, 0, 255, 255, 0, 0, 255]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.concat([row, row]))), chunk('IEND', Buffer.alloc(0))]);
 }
 
-test('native compacted JavaScript renders WebGL/WebGPU and handles image, audio, keyboard, mouse and touch', async t => {
+test('built TSL projects execute in WebAssembly and handle image, audio, keyboard, mouse and touch', async t => {
   const executable = process.env.TME_CHROMIUM;
   if (!executable) { t.skip('Set TME_CHROMIUM to a Chromium executable (Node 22+ required).'); return; }
   const project = fs.mkdtempSync(path.join(os.tmpdir(), 'tme-browser-test-'));
+  t.after(() => fs.rmSync(project, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(project, '.tmeconfig'), JSON.stringify({ exclude: [] }));
+  fs.writeFileSync(path.join(project, 'img.png'), makeImage());
+  fs.writeFileSync(path.join(project, 'tone.wav'), makeTone());
+  fs.writeFileSync(path.join(project, 'game.tsl'), [
+    'set frames = 0',
+    'set x = 0',
+    'set playing = false',
+    'set zero = 0',
+    'set txt = "5"',
+    'set bad = 0 / 0',
+    'set neg = 0 - 1',
+    'function update(dt):',
+    '  frames = frames + 1',
+    '  if frames == 1:',
+    '    preload(["img.png", "tone.wav"])',
+    '  if checkpreload() and playing == false:',
+    '    playing = true',
+    '    print("PRELOAD_OK")',
+    '    audio.play("tone.wav", "bgm", true)',
+    '  if key("space"):',
+    '    x = x + 1',
+    '  if mouse.down(0):',
+    '    x = x + 1',
+    '  if touch.down(0):',
+    '    x = x + 1',
+    '  print("STATE", frames, x, playing, key("space"), mouse.down(0), touch.down(0))',
+    '  if frames == 3:',
+    '    print("HIT", hitbox(5, 5, 0, 0, 10, 10), hitbox(10, 5, 0, 0, 10, 10), hitbox(5, 10, 0, 0, 10, 10), hitbox(5, 5, 0, 0, zero, 10), hitbox(txt, 5, 0, 0, 10, 10), hitbox(bad, 5, 0, 0, 10, 10))',
+    '    print("CHECK", checkhit(0, 0, 10, 10, 9, 9, 10, 10), checkhit(0, 0, 10, 10, 10, 0, 10, 10), checkhit(0, 0, 10, 10, 0, 10, 10, 10), checkhit(0, 0, zero, 10, 0, 0, 10, 10), checkhit(0, 0, 10, 10, txt, 0, 10, 10), checkhit(0, 0, 10, 10, neg, neg, 10, 10))',
+    'function draw():',
+    '  image("img.png", 0, 0)',
+    '  rect(x, 60, 24, 24, "#0000ff")',
+    'setGame({update: update, draw: draw})',
+    'fps(60)',
+    '',
+  ].join('\n'));
+  await buildProject(project);
   const dist = path.join(project, 'dist');
-  fs.mkdirSync(dist);
-  fs.writeFileSync(path.join(dist, 'index.html'), `<!doctype html>
-    <link rel="icon" href="data:,"><canvas id="game" style="width:320px;height:200px"></canvas>
-    <script type="module" src="./temf.js"></script>`);
-  fs.writeFileSync(path.join(dist, 'game.js'), `
-    let frames = 0, x = 0, playing = false, preloading = false;
-    setGame({
-      update(dt) {
-        frames++;
-        if (!preloading) { preloading = true; preload(['img.png', 'tone.wav']); }
-        if (key('space') || mouse.down(0) || touch.down(0)) x += 1;
-        if (checkpreload() && !playing) {
-          playing = true;
-          audio.play('tone.wav', 'bgm', true);
-        }
-        reportState({ frames, x, playing, key: key('space'), mouse: mouse.down(0),
-          touch: touch.down(0), source: setGame.toString(),
-          hitbox: [
-            hitbox(5, 5, 0, 0, 10, 10),
-            hitbox(10, 5, 0, 0, 10, 10),
-            hitbox(5, 10, 0, 0, 10, 10),
-            hitbox(5, 5, 0, 0, 0, 10),
-            hitbox('5', 5, 0, 0, 10, 10),
-            hitbox(NaN, 5, 0, 0, 10, 10)
-          ],
-          collision: [
-            checkhit(0, 0, 10, 10, 9, 9, 10, 10),
-            checkhit(0, 0,10, 10, 10, 0, 10, 10),
-            checkhit(0, 0, 10, 10, 0, 10, 10, 10),
-            checkhit(0, 0, 0, 10, 0, 0, 10, 10),
-            checkhit(0, 0, 10, 10, '1', 0, 10, 10),
-            checkhit(0, 0, 10, 10, -1, -1, 10, 10)
-          ],
-          hitFn: typeof window.hitbox, collisionFn: typeof window.checkhit });
-      },
-      draw() { image('img.png', 0, 0); rect(x, 60, 24, 24, '#0000ff'); }
-    });
-  `);
-  fs.writeFileSync(path.join(dist, 'img.png'), makeImage());
-  fs.writeFileSync(path.join(dist, 'tone.wav'), makeTone());
-  await packageRuntime(project);
+  assert.deepEqual(fs.readdirSync(dist).sort(), ['_font', 'game.wasm', 'img.png', 'index.html', 'style.css', 'temf.js', 'tone.wav']);
+  assert.equal(fs.existsSync(path.join(dist, 'game.js')), false);
+  assert.equal(fs.existsSync(path.join(dist, 'temf-webgl.js')), false);
+  assert.equal(fs.existsSync(path.join(dist, 'temf-webgpu.js')), false);
+  const wasm = fs.readFileSync(path.join(dist, 'game.wasm'));
+  assert.equal(WebAssembly.validate(wasm), true);
+  const mod = new WebAssembly.Module(wasm);
+  assert.equal(WebAssembly.Module.customSections(mod, 'tslb').length, 1);
+  assert.equal(WebAssembly.Module.customSections(mod, 'font').length, 1);
+
   const requests = [];
+  const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png', '.wav': 'audio/wav' };
   const server = http.createServer((req, res) => {
     requests.push(req.url);
-    const name = req.url === '/' ? 'index.html' : req.url.slice(1);
-    if (!['index.html', 'temf.js', 'temf-webgl.js', 'temf-webgpu.js', 'game.js', 'img.png', 'tone.wav'].includes(name)) {
-      res.writeHead(404).end(); return;
-    }
-    const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.wav': 'audio/wav' };
-    res.setHeader('Content-Type', types[path.extname(name)] || 'application/octet-stream');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:");
-    res.end(fs.readFileSync(path.join(dist, name)));
+    const name = req.url === '/' ? 'index.html' : decodeURIComponent(req.url.split('?')[0]).slice(1);
+    const full = path.resolve(dist, name);
+    if (!full.startsWith(dist + path.sep) || !fs.existsSync(full) || !fs.statSync(full).isFile()) { res.writeHead(404).end(); return; }
+    res.setHeader('Content-Type', mime[path.extname(full)] || 'application/octet-stream');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'");
+    res.end(fs.readFileSync(full));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let browser;
   try {
     browser = await launchChromium(executable);
-    for (const backend of ['webgl', 'webgpu']) {
-      const page = await browser.page();
-      try {
-        const init = ({ backend }) => {
-          if (backend === 'webgl') Object.defineProperty(navigator, 'gpu', { value: undefined });
-          globalThis.testState = null;
-          globalThis.reportState = state => { globalThis.testState = state; };
-          globalThis.testAudio = false;
-          const NativeAudioContext = globalThis.AudioContext;
-          globalThis.AudioContext = class extends NativeAudioContext {
-            createBufferSource() {
-              const source = super.createBufferSource();
-              const start = source.start.bind(source);
-              source.start = (...args) => { globalThis.testAudio = true; return start(...args); };
-              return source;
-            }
-          };
-          const getContext = HTMLCanvasElement.prototype.getContext;
-          HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-            globalThis.testBackend = type;
-            return getContext.call(this, type, ...args);
-          };
+    const page = await browser.page();
+    try {
+      const init = () => {
+        globalThis.__prints = [];
+        globalThis.__printText = '';
+        globalThis.__TEMF_ON_PRINT__ = (text) => {
+          globalThis.__printText += text;
+          for (const line of text.split(/\r?\n/)) if (line.trim()) globalThis.__prints.push(line.trim());
         };
-        await page.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + init.toString() + ')(' + JSON.stringify({ backend }) + ')' });
-        await page.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-        await page.waitFor('globalThis.testState?.frames >= 10 && globalThis.testAudio');
-        assert.equal(await page.evaluate("testBackend === 'webgpu'"), backend === 'webgpu');
-        assert.match(await page.evaluate('testState.source'), /TEMF\._game/);
-        assert.deepEqual(await page.evaluate('testState.hitbox'), [true, false, false, false, false, false], backend + ': hitbox half-open/invalid results');
-        assert.deepEqual(await page.evaluate('testState.collision'), [true, false, false, false, false, true], backend + ': checkhit AABB results');
-        assert.equal(await page.evaluate('testState.hitFn'), 'function');
-        assert.equal(await page.evaluate('testState.collisionFn'), 'function');
-        await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
-        await page.waitFor('testState.key && testState.x > 1');
-        await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
-        await page.waitFor('!testState.key');
-        await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 50, y: 50 });
-        await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 50, y: 50, button: 'left', clickCount: 1 });
-        await page.waitFor('testState.mouse');
-        await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 50, y: 50, button: 'left', clickCount: 1 });
-        await page.waitFor('!testState.mouse');
-        await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 70, y: 70, id: 1 }] });
-        await page.waitFor('testState.touch');
-        await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        await page.waitFor('!testState.touch');
-        assert.deepEqual(await page.evaluate('[document.querySelector("canvas").width,document.querySelector("canvas").height]'), [320, 200]);
-        assert.deepEqual(page.errors, [], backend + ': ' + page.errors.join('\n'));
-        console.log(`${backend}: rendering, image, audio and all controls passed`);
-      } finally { await page.close(); }
-    }
-    assert.ok(requests.includes('/game.js'));
-    assert.ok(requests.includes('/temf-webgl.js'));
-    assert.ok(requests.includes('/temf-webgpu.js'));
-    assert.equal(requests.some(url => /\.wasm|quickjs/i.test(url)), false);
+        globalThis.testAudio = false;
+        const NativeAudioContext = globalThis.AudioContext;
+        globalThis.AudioContext = class extends NativeAudioContext {
+          createBufferSource() {
+            const source = super.createBufferSource();
+            const start = source.start.bind(source);
+            source.start = (...args) => { globalThis.testAudio = true; return start(...args); };
+            return source;
+          }
+        };
+      };
+      await page.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + init.toString() + ')()' });
+      await page.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
+      await page.waitFor('window.TEMF && window.TEMF.mode === "wasm" && window.TEMF.wasm && globalThis.__printText.includes("PRELOAD_OK") && globalThis.testAudio');
+      await page.waitFor('window.TEMF.wasm.tmr_web_target_fps() === 60');
+      const stateExpr = `(()=>{const p=globalThis.__printText.trim().split('\\n').filter(l=>l.startsWith('STATE ')).pop(); if(!p) return null; const a=p.trim().split(/\\s+/); return {frames:+a[1],x:+a[2],playing:a[3]==='true',key:a[4]==='true',mouse:a[5]==='true',touch:a[6]==='true'};})()`;
+      await page.waitFor(`${stateExpr} && (${stateExpr}).frames >= 5`);
+      let state = await page.evaluate(stateExpr);
+      assert.equal(state.playing, true);
+      assert.equal(await page.evaluate(`(()=>{const p=globalThis.__printText.trim().split('\\n').find(l=>l.startsWith('HIT ')); return p?p.trim().split(/\\s+/).slice(1):null;})()`).then(v => v && v.join(',')), 'true,false,false,false,false,false');
+      assert.equal(await page.evaluate(`(()=>{const p=globalThis.__printText.trim().split('\\n').find(l=>l.startsWith('CHECK ')); return p?p.trim().split(/\\s+/).slice(1):null;})()`).then(v => v && v.join(',')), 'true,false,false,false,false,true');
+
+      const beforeX = state.x;
+      await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+      await page.waitFor(`${stateExpr} && (${stateExpr}).key`);
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+      await page.waitFor(`${stateExpr} && !(${stateExpr}).key`);
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 50, y: 50 });
+      await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 50, y: 50, button: 'left', clickCount: 1 });
+      await page.waitFor(`${stateExpr} && (${stateExpr}).mouse`);
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 50, y: 50, button: 'left', clickCount: 1 });
+      await page.waitFor(`${stateExpr} && !(${stateExpr}).mouse`);
+      await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 70, y: 70, id: 1 }] });
+      await page.waitFor(`${stateExpr} && (${stateExpr}).touch`);
+      await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitFor(`${stateExpr} && !(${stateExpr}).touch`);
+      state = await page.evaluate(stateExpr);
+      assert.ok(state.x > beforeX, 'input events moved the wasm game state');
+
+      const canvas = await page.evaluate(`(()=>{const c=document.getElementById('game');const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let blue=0;for(let i=0;i<d.length;i+=4){if(d[i+2]>200&&d[i]<40&&d[i+1]<40)blue++;}return {w:c.width,h:c.height,cw:c.clientWidth,ch:c.clientHeight,blue};})()`);
+      assert.equal(canvas.w, canvas.cw);
+      assert.equal(canvas.h, canvas.ch);
+      assert.ok(canvas.blue > 0, 'canvas renders the wasm draw commands');
+
+      // Built-in tool mode also exposes hitbox/checkhit and the same geometry rules.
+      assert.equal(await page.evaluate('typeof window.TEMF.ctx'), 'object');
+      assert.deepEqual(page.errors, []);
+      assert.ok(requests.includes('/game.wasm'));
+      assert.ok(requests.includes('/temf.js'));
+      assert.ok(requests.includes('/img.png'));
+      assert.ok(requests.includes('/tone.wav'));
+      assert.equal(requests.some(url => /temf-webgl|temf-webgpu|game\.js/.test(url)), false);
+    } finally { await page.close(); }
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));
-    fs.rmSync(project, { recursive: true, force: true });
   }
 });

@@ -14,10 +14,9 @@ tme/bin/tme linguist-language=JavaScript
 # --- Engine source (JavaScript) ---
 tme/src/build/build.js linguist-language=JavaScript
 tme/src/build/init.js linguist-language=JavaScript
-tme/src/temf/backup.js linguist-language=JavaScript
-tme/src/temf/runtime-webgl.js linguist-language=JavaScript
-tme/src/temf/runtime-webgpu.js linguist-language=JavaScript
 tme/src/temf/runtime.js linguist-language=JavaScript
+tme/src/build/wasm-bundle.js linguist-language=JavaScript
+tme/templates/web/temf.wasm binary
 
 # --- Tests (JavaScript) ---
 tests/audio.test.js linguist-language=JavaScript

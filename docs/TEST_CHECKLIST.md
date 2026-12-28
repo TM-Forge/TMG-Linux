@@ -25,11 +25,11 @@
 | 16 | Sound Tool / Core | 45 presets, synth engines, tuning, loudness calibration, WAV/clip edits, note clips trim/fade | `node tests/sound-core.test.mjs` | ✅ PASS (14 tests) |
 | 17 | Sound Tool / Voice denoiser | Latency compensation and denoise behavior | `node --test tests/sound-voice-denoiser.test.mjs` | ✅ PASS (18 tests with audio DSP) |
 | 18 | Sound Tool / Audio DSP | WAV encode/decode, resample, fade/gain/trim/reverse | `node --test tests/sound-audio.test.cjs` | ✅ PASS |
-| 19 | Sound Tool / Browser UI | TME WebGL roll, custom scrollbars flush with the roll edges/corner, full-width keyboard, clip drag/waveform/trim/fade, Note Clip, memory cleanup, TME font mime | `node --test tests/sound-browser.cjs` | ✅ PASS (2 tests) |
+| 19 | Sound Tool / Browser UI | TME host canvas roll, custom scrollbars flush with the roll edges/corner, full-width keyboard, clip drag/waveform/trim/fade, Note Clip, memory cleanup, TME font mime | `node --test tests/sound-browser.cjs` | ✅ PASS (2 tests) |
 | 20 | TSL / Strict compiler | Undefined names, args/types, strict engine API rules, thread cleanup, diagnostics | `node TSL/tests/strict/strict.test.js` | ✅ PASS (120 tests) |
 | 21 | TSL / Compiler pipeline | Lexer, parser, AST, validator, generator, variable semantics, CLI, integration | `node --test TSL/tests/{lexer,parser,ast,validator,generator,cli,integration}/**/*.test.js` | ✅ PASS (9 test files) |
-| 22 | TME / Runtime unit | Build/config, compact/minify, keyboard/mouse/touch/audio/render/game loop | `node --test TME/tests/*.test.js TME/tests/*.test.cjs` | ✅ PASS (87 tests) |
-| 23 | TME / Browser runtime | Compacted runtime WebGL + WebGPU rendering, audio, input, `hitbox`/`checkhit`, cleanup | `node --test TME/tests/browser-smoke.cjs` | ✅ PASS (1 test, both backends) |
+| 22 | TME / Runtime unit | Build/config, wasm bundle/font table, keyboard/mouse/touch/audio/render/game loop | `node --test TME/tests/*.test.js TME/tests/*.test.cjs` | ✅ PASS (87 tests) |
+| 23 | TME / Browser runtime | WebAssembly TSLB VM + Canvas 2D host (game.wasm with TSLB/font custom sections), audio, input, `hitbox`/`checkhit`, cleanup | `node --test TME/tests/browser-smoke.cjs` | ✅ PASS (1 test, both backends) |
 | 24 | Native export / TMR | TMPK, PNG/WAV/ADPCM/font, PE resources, icons, Linux install.sh, real TMR 1.0.0 Linux runtime `--frames 2`, real Windows PE template | `TMR_RUNTIME_DIR=... node tests/native-export.cjs` | ✅ PASS (15 tests) |
 | 25 | Native export / Android | APK alignment, v2 signing, manifest, user icon required, deterministic signing | `node tests/native-android.cjs` | ✅ PASS (6 tests) |
 | 26 | TSL / Native VM conformance | JavaScript generator vs native C VM bytecode output (23 programs + 2,000-expression fuzz) | `TMR_VM_BIN=../TMG-Runtime/build/tmr-vm node tests/tsl-conformance.cjs` | ✅ PASS (23 tests) |

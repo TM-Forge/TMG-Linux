@@ -2,7 +2,7 @@
 
 Sound Tool คือพื้นที่ทำงานเพลงในตัวของ TMG (**Tool → Sound Tool**) แก้ไขโน้ตบนเปียโนโรล บันทึกหรือนำเข้าคลิปเสียง ติดคลิปเข้ากับโน้ต ตัดแต่งและเฟด และส่งออกไฟล์ WAV 16 บิต 48 kHz สำหรับเกม TSL/TME
 
-เปียโนโรลถูกวาดด้วย **เอ็นจิ้น TME** (WebGPU ใน TMA พร้อม WebGL สำรอง) ไม่ใช่ Canvas 2D รูปคลื่นในตัวตรวจสอบคือ SVG
+เปียโนโรลถูกวาดผ่าน **โฮสต์ TME** (Canvas 2D สำหรับเครื่องมือ ส่วนเกมรัน TSLB ใน WebAssembly) รูปคลื่นในตัวตรวจสอบคือ SVG
 
 ---
 
@@ -127,7 +127,7 @@ Sound Tool คือพื้นที่ทำงานเพลงในตั
 - **ดู → เอกสารเครื่องมือเสียง** เปิด `docs/SOUND_TOOL.md` ผ่าน `/docs/sound.json`
 - `hitbox(x, y, boxX, boxY, boxWidth, boxHeight)` ตรวจสอบว่ามีจุดนิ้ว/เมาส์อยู่ในกล่องหรือไม่ และส่งคืน `true`/`false`
 - `checkhit(ax, ay, aw, ah, bx, by, bw, bh)` ตรวจสอบการชนกันของ AABB ระหว่างสองกล่องและส่งกลับ `true`/`false`
-- API ทั้งสองมีอยู่ในรันไทม์ TME (WebGL/WebGPU) ซึ่งจัดทำเป็นเอกสารใน **เอกสาร TME** และ **เอกสาร API** และตรวจสอบโดยคอมไพลเลอร์ที่เข้มงวดของ TSL
+- API ทั้งสองมีอยู่ในรันไทม์ TME (WebAssembly VM + โฮสต์ Canvas 2D) ซึ่งจัดทำเป็นเอกสารใน **เอกสาร TME** และ **เอกสาร API** และตรวจสอบโดยคอมไพลเลอร์ที่เข้มงวดของ TSL
 - หมายเหตุการออกแบบเพิ่มเติม: [plans/INPUT_AND_COLLISION_PLAN.md](plans/INPUT_AND_COLLISION_PLAN.md)
 
 ---
@@ -137,7 +137,8 @@ Sound Tool คือพื้นที่ทำงานเพลงในตั
 - `tool/sound/index.html`, `style.css`, `app.js` — UI, เปียโนโรล TME, แถบเลื่อนแบบกำหนดเอง, การลาก/วางคลิป, โปรแกรมแก้ไขคลิป Note, รูปคลื่น
 - `tool/sound/audio-core.js` — ทำให้เป็นมาตรฐาน/ทำให้เป็นอนุกรม `.tmsong`, ตัดต่อคลิป, `renderSong()` (สังเคราะห์ + คลิป + คลิปโน้ต + ตัดแต่ง/เฟด)
 - `tool/sound/synth-engines.js` — เอ็นจิ้นซินธ์, ชื่อเครื่องดนตรีภาษาอังกฤษ, `GM_INSTRUMENTS`, `CHINESE_INSTRUMENTS`, `presetForProgram()`
-- `TME/tme/src/temf/runtime-webgpu.js`, `runtime-webgl.js` — การเรนเดอร์/รันไทม์ TME รวมถึงแอตลาสแบบอักษร mipmapped และ API อินพุต
+- `TME/tme/src/temf/runtime.js` — โฮสต์รันไทม์ TME (WebAssembly TSLB VM + ตัวเรนเดอร์ Canvas 2D) รวมถึง API อินพุต/เสียง/พรีโหลด
+- `TME/tme/templates/web/temf.wasm` — TMR VM ที่คอมไพล์เป็น WebAssembly; `TME/tme/src/build/wasm-bundle.js` ฝัง TSLB และตารางฟอนต์เป็น custom sections ใน `game.wasm`
 - `server/router.js` — `/tme/*` เส้นทางเครื่องยนต์และ API การจับภาพ PipeWire/PulseAudio (`pactl`/`parec`)
 
 รันการทดสอบในเครื่อง:

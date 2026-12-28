@@ -54,18 +54,30 @@ test('docs route serves Sound Tool markdown and TME docs/API include hitbox/chec
   }
 });
 
-test('runtime sources expose only hitbox/checkhit input APIs and release audio resources', () => {
-  for (const name of ['runtime-webgl.js', 'runtime-webgpu.js']) {
-    const source = fs.readFileSync(path.join(root, 'TME/tme/src/temf', name), 'utf8');
-    assert.match(source, /function hitbox\(x, y, boxX, boxY, boxWidth, boxHeight\)/);
-    assert.match(source, /function checkhit\(ax, ay, aw, ah, bx, by, bw, bh\)/);
-    assert.match(source, /window\.hitbox = hitbox;/);
-    assert.match(source, /window\.checkhit = checkhit;/);
-    assert.doesNotMatch(source, /window\.hitTest|window\.checkCollision/);
-    assert.match(source, /_releaseBgm\(\)/);
-    assert.match(source, /node\.release = \(\) =>/);
-    assert.match(source, /_releaseAudioIfUnused\(path\)/);
+test('TME ships only the WebAssembly host runtime and retains input/audio cleanup', () => {
+  const tmeDir = path.join(root, 'TME/tme/src/temf');
+  assert.deepEqual(fs.readdirSync(tmeDir).filter(name => name.endsWith('.js')), ['runtime.js']);
+  for (const removed of ['runtime-webgl.js', 'runtime-webgpu.js', 'backup.js']) {
+    assert.equal(fs.existsSync(path.join(tmeDir, removed)), false, removed + ' should be removed');
   }
+  for (const removed of ['compact-runtime.js', 'compact-javascript.js', 'compact-shaders.js']) {
+    assert.equal(fs.existsSync(path.join(root, 'TME/tme/src/build', removed)), false, removed + ' should be removed');
+  }
+  const source = fs.readFileSync(path.join(tmeDir, 'runtime.js'), 'utf8');
+  assert.match(source, /function hitbox\(x, y, boxX, boxY, boxWidth, boxHeight\)/);
+  assert.match(source, /function checkhit\(ax, ay, aw, ah, bx, by, bw, bh\)/);
+  assert.match(source, /window\.hitbox = hitbox;/);
+  assert.match(source, /window\.checkhit = checkhit;/);
+  assert.doesNotMatch(source, /window\.hitTest|window\.checkCollision/);
+  assert.match(source, /releaseBgm\(\)/);
+  assert.match(source, /node\.release = \(\) =>/);
+  assert.match(source, /releaseIfUnused\(path\)/);
+  assert.match(source, /WebAssembly\.instantiate/);
+  assert.match(source, /WebAssembly\.Module\.customSections/);
+  assert.equal(fs.existsSync(path.join(root, 'TME/tme/templates/web/temf.wasm')), true, 'wasm template present');
+  const build = fs.readFileSync(path.join(root, 'TME/tme/src/build/build.js'), 'utf8');
+  assert.match(build, /buildGameWasm/);
+  assert.doesNotMatch(build, /invokeTSL|compactRuntime|TSL_CLI/);
   const generator = fs.readFileSync(path.join(root, 'TSL/src/generator.js'), 'utf8');
   assert.match(generator, /__tmgReleaseThreads/);
   assert.match(generator, /pagehide/);

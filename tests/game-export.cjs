@@ -31,8 +31,9 @@ function mkRuntime(root) {
 function mkProject(base, name) {
   const project = path.join(base, name);
   fs.mkdirSync(path.join(project, 'dist/assets'), { recursive: true });
-  fs.writeFileSync(path.join(project, 'dist/index.html'), '<canvas id="game"></canvas><script type="module" src="./game.js"></script>');
-  fs.writeFileSync(path.join(project, 'dist/game.js'), 'console.log("game");');
+  fs.writeFileSync(path.join(project, 'dist/index.html'), '<canvas id="game"></canvas><script type="module" src="./temf.js" data-game="./game.wasm"></script>');
+  fs.writeFileSync(path.join(project, 'dist/game.wasm'), Buffer.from([0x00, 0x61, 0x73, 0x6d, 1, 0, 0, 0]));
+  fs.writeFileSync(path.join(project, 'dist/temf.js'), '/* TME WebAssembly host */');
   fs.writeFileSync(path.join(project, 'dist/style.css'), 'body{margin:0}');
   fs.writeFileSync(path.join(project, 'dist/assets/hero.png'), 'png');
   fs.writeFileSync(path.join(project, '.tmeconfig'), JSON.stringify({ native: { studioName: 'Studio Name' } }));
@@ -79,10 +80,11 @@ test('exports a Linux game with embedded TMA-Linux and Node runtime', t => {
   assert.match(launch, /sky-run/);
 
   fs.writeFileSync(path.join(first.directory, 'game/stale.txt'), 'old');
-  fs.writeFileSync(path.join(project, 'dist/game.js'), 'console.log("new");');
+  fs.writeFileSync(path.join(project, 'dist/game.wasm'), Buffer.from([0x00, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 9]));
   const second = exportGame(project, 'linux', { root: runtime, linuxRuntime: runtime });
   assert.equal(fs.existsSync(path.join(second.directory, 'game/stale.txt')), false);
-  assert.equal(fs.readFileSync(path.join(second.directory, 'game/game.js'), 'utf8'), 'console.log("new");');
+  assert.deepEqual(fs.readFileSync(path.join(second.directory, 'game/game.wasm')), Buffer.from([0x00, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 9]));
+  assert.ok(fs.existsSync(path.join(second.directory, 'game/temf.js')));
 });
 
 test('exports Linux from a TMG-Windows bundle with tma-linux/ and node-linux', t => {
@@ -184,7 +186,8 @@ test('exports an HTML web folder and zip without external archive tools', t => {
   assert.equal(result.platform, 'web');
   assert.equal(result.name, 'Web-Game');
   assert.ok(fs.existsSync(path.join(result.directory, 'index.html')));
-  assert.ok(fs.existsSync(path.join(result.directory, 'game.js')));
+  assert.ok(fs.existsSync(path.join(result.directory, 'game.wasm')));
+  assert.ok(fs.existsSync(path.join(result.directory, 'temf.js')));
   assert.ok(result.archive && fs.existsSync(result.archive));
   const zip = fs.readFileSync(result.archive);
   assert.equal(zip.readUInt32LE(0), 0x04034b50);

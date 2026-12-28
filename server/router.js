@@ -170,20 +170,14 @@ function serveGamePreview(req, res, pathname) {
   res.end(data);
 }
 
-// Serve the TME rendering engine (WebGPU/WebGL) for built-in tools that draw
-// through the same engine as TME games instead of Canvas 2D.
+// Serve the TME WebAssembly host runtime for built-in tools that draw
+// through the same engine facade as TME games.
 const TME_ENGINE_FILES = {
   '/tme/temf.js': 'TME/tme/src/temf/runtime.js',
-  '/tme/temf-webgpu.js': 'TME/tme/src/temf/runtime-webgpu.js',
-  '/tme/temf-webgl.js': 'TME/tme/src/temf/runtime-webgl.js',
+  '/tme/temf.wasm': 'TME/tme/templates/web/temf.wasm',
 };
 const TME_FONT_FILES = new Set(['kanit.js', 'kanit.png', 'OFL.txt']);
 function serveTmeEngine(req, res, pathname) {
-  if (pathname === '/tme/game.js') {
-    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
-    res.end('/* TME host module: the tool registers its scene via window.setGame(). */\nexport {};\n');
-    return;
-  }
   if (pathname.startsWith('/_font/')) return serveTmeEngine(req, res, '/tme' + pathname);
   let fullPath = '';
   if (TME_ENGINE_FILES[pathname]) {

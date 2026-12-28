@@ -71,13 +71,13 @@ run "TMG / Tool project state" node --test tests/tool-project-state-browser.cjs
 run "Sound Tool / Synth, clips, render, notes" node tests/sound-core.test.mjs
 run "Sound Tool / Voice denoiser" node --test tests/sound-voice-denoiser.test.mjs
 run "Sound Tool / Audio DSP" node --test tests/sound-audio.test.cjs
-run "Sound Tool / Browser UI (TME WebGL)" node --test tests/sound-browser.cjs
+run "Sound Tool / Browser UI (TME host canvas)" node --test tests/sound-browser.cjs
 run "TSL / Strict compiler" node TSL/tests/strict/strict.test.js
 mapfile -t TSL_FILES < <(find TSL/tests -name '*.test.js' ! -path '*/strict/*' | sort)
 run "TSL / Lexer, parser, AST, validator, generator, CLI, integration" node --test "${TSL_FILES[@]}"
 mapfile -t TME_FILES < <(find TME/tests -maxdepth 1 \( -name '*.test.js' -o -name '*.test.cjs' \) | sort)
-run "TME / Runtime unit tests (build, compact, input, audio, render, loop)" node --test "${TME_FILES[@]}"
-run "TME / Browser WebGL + WebGPU smoke" node --test TME/tests/browser-smoke.cjs
+run "TME / Runtime unit tests (build, wasm bundle, input, audio, render, loop)" node --test "${TME_FILES[@]}"
+run "TME / WebAssembly browser smoke" node --test TME/tests/browser-smoke.cjs
 run "Native export / TMR packaging" node tests/native-export.cjs
 run "Native export / Android APK" node tests/native-android.cjs
 run "TSL / Native VM conformance" node tests/tsl-conformance.cjs

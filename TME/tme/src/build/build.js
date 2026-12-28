@@ -14,15 +14,14 @@
 const path = require('path');
 const fs = require('fs');
 const { execFileSync } = require('child_process');
-const { compactRuntime } = require('./compact-runtime');
+const { buildGameWasm } = require('./wasm-bundle');
 const { loadBuildConfig, createBuildFilter } = require('./build-config');
 const strict = require(path.join(__dirname, '..', '..', '..', '..', 'TSL', 'src', 'strict.js'));
 
 const TME_ROOT = path.resolve(__dirname, '..', '..', '..');
 const TSL_DIR = path.join(TME_ROOT, '..', 'TSL');
-const TSL_CLI = path.join(TSL_DIR, 'src', 'cli.js');
 
-const REQUIRED_DIST_FILES = ['temf.js', 'temf-webgpu.js', 'temf-webgl.js', 'game.js', 'index.html', 'style.css'];
+const REQUIRED_DIST_FILES = ['temf.js', 'game.wasm', 'index.html', 'style.css'];
 
 function validateProject(projectDir) {
   projectDir = path.resolve(projectDir);
@@ -197,8 +196,8 @@ function validateTSL() {
     );
   }
 
-  if (!fs.existsSync(TSL_CLI)) {
-    throw new Error('TSL CLI not found at TSL/src/cli.js');
+  if (!fs.existsSync(path.join(TSL_DIR, 'src', 'tslb.js'))) {
+    throw new Error('TSL bytecode compiler not found at TSL/src/tslb.js');
   }
 }
 
@@ -230,96 +229,16 @@ function findTSLFiles(projectDir, config = loadBuildConfig(projectDir)) {
   return tslFiles;
 }
 
-function invokeTSL(projectDir, config = loadBuildConfig(projectDir)) {
-  const distDir = path.join(projectDir, 'dist');
-
-  // Clean dist/ before building
-  if (fs.existsSync(distDir)) {
-    fs.rmSync(distDir, { recursive: true, force: true });
+function compileTslb(projectDir, config = loadBuildConfig(projectDir)) {
+  const compilerPath = path.join(TSL_DIR, 'src', 'tslb.js');
+  if (!fs.existsSync(compilerPath)) {
+    throw new Error('TSL bytecode compiler not found at ' + compilerPath);
   }
-
-  fs.mkdirSync(distDir, { recursive: true });
-
-  const tslFiles = findTSLFiles(projectDir, config);
-
-  if (tslFiles.length === 0) {
-    throw new Error('No .tsl files found in project.');
-  }
-
-  const outputFiles = [];
-
-  for (const tslPath of tslFiles) {
-    const relativePath = path.relative(projectDir, tslPath);
-
-    const relativeDir = path.dirname(relativePath);
-
-    const baseName = path.basename(tslPath, '.tsl');
-
-    const outputDir =
-      relativeDir === '.'
-        ? distDir
-        : path.join(distDir, relativeDir);
-
-    const outputPath = path.join(outputDir, `${baseName}.js`);
-
-    fs.mkdirSync(outputDir, { recursive: true });
-
-    console.log(`Building ${relativePath} -> ${path.relative(projectDir, outputPath)}`);
-
-    try {
-      execFileSync(
-        process.execPath,
-        [TSL_CLI, 'build', tslPath, '-o', outputPath],
-        {
-          stdio: 'inherit',
-          cwd: TME_ROOT,
-          // The whole project is validated once in buildProject(); avoid
-          // re-validating each file in isolation where cross-file public
-          // functions would look undefined.
-          env: { ...process.env, TSL_PROJECT_VALIDATED: '1' }
-        }
-      );
-    } catch (err) {
-      throw new Error(
-        `TSL compilation failed for ${relativePath}: ${err.message}`
-      );
-    }
-
-    if (!fs.existsSync(outputPath)) {
-      throw new Error(
-        `TSL build succeeded but output file not found: ${outputPath}`
-      );
-    }
-
-    outputFiles.push(outputPath);
-  }
-
-  return outputFiles;
-}
-
-function updateGameImports(projectDir, tslFiles) {
-  const distDir = path.join(projectDir, 'dist');
-  const gameJsPath = path.join(distDir, 'game.js');
-
-  if (!fs.existsSync(gameJsPath)) return;
-
-  const otherTslFiles = tslFiles.filter(filename =>
-    path.resolve(filename) !== path.resolve(projectDir, 'game.tsl'));
-  if (otherTslFiles.length === 0) return;
-
-  const gameJs = fs.readFileSync(gameJsPath, 'utf-8');
-  // Native modules evaluate once per URL, even if already imported by game.js.
-  // No source parser/bundler is needed to discover or rewrite those imports.
-  const newImports = otherTslFiles.map(filename => {
-    const relative = path.relative(projectDir, filename).slice(0, -4) + '.js';
-    return `import(${JSON.stringify('./' + relative.split(path.sep).join('/'))});\n`;
-  }).join('');
-
-  if (newImports) {
-    const updatedJs = gameJs + `\n${newImports}`;
-    fs.writeFileSync(gameJsPath, updatedJs, 'utf-8');
-    console.log(`Added ${newImports.split('\n').filter(l => l).length} import(s) to game.js`);
-  }
+  const tslb = require(compilerPath);
+  console.log('Compiling TSL to TSLB bytecode...');
+  const result = tslb.compileProject(projectDir, { exclude: config.exclude });
+  console.log(`Compiled TSL project: ${result.functions.length} function(s), ${result.buffer.length} bytes.`);
+  return result;
 }
 
 function copyUserFiles(projectDir, tslFiles, config = loadBuildConfig(projectDir)) {
@@ -342,7 +261,13 @@ function copyUserFiles(projectDir, tslFiles, config = loadBuildConfig(projectDir
   );
   fs.copyFileSync(path.join(templateDir, 'style.css'), path.join(distDir, 'style.css'));
 
-  fs.cpSync(fontDir, path.join(distDir, '_font'), { recursive: true, force: true });
+  // The wasm host only needs the baked glyph atlas at runtime; the glyph
+  // layout table is embedded into game.wasm as a custom section.
+  fs.mkdirSync(path.join(distDir, '_font'), { recursive: true });
+  fs.copyFileSync(path.join(fontDir, 'kanit.png'), path.join(distDir, '_font', 'kanit.png'));
+  if (fs.existsSync(path.join(fontDir, 'OFL.txt'))) {
+    fs.copyFileSync(path.join(fontDir, 'OFL.txt'), path.join(distDir, '_font', 'OFL.txt'));
+  }
 
   for (const srcPath of projectFiles(projectDir, config)) {
     if (isExcluded(srcPath)) continue;
@@ -356,38 +281,41 @@ function copyUserFiles(projectDir, tslFiles, config = loadBuildConfig(projectDir
     fs.mkdirSync(path.dirname(destPath), { recursive: true });
     fs.copyFileSync(srcPath, destPath);
   }
-
-  updateGameImports(projectDir, tslFiles);
 }
 
-async function packageRuntime(projectDir, compiledFiles = []) {
+async function packageRuntime(projectDir, tslbBuffer) {
   const distDir = path.join(projectDir, 'dist');
-
   fs.mkdirSync(distDir, { recursive: true });
 
   const tmeSrcDir = path.join(TME_ROOT, 'tme', 'src');
+  const runtimeSource = path.join(tmeSrcDir, 'temf', 'runtime.js');
+  if (!fs.existsSync(runtimeSource)) {
+    throw new Error('TME WebAssembly host runtime is missing: ' + runtimeSource);
+  }
+  fs.copyFileSync(runtimeSource, path.join(distDir, 'temf.js'));
 
-  const runtimeFiles = [
-    {
-      src: path.join(tmeSrcDir, 'temf', 'runtime.js'),
-      dest: 'temf.js'
-    },
-    {
-      src: path.join(tmeSrcDir, 'temf', 'runtime-webgpu.js'),
-      dest: 'temf-webgpu.js'
-    },
-    {
-      src: path.join(tmeSrcDir, 'temf', 'runtime-webgl.js'),
-      dest: 'temf-webgl.js'
-    }
-  ];
-
-  const output = compactRuntime(distDir, runtimeFiles, compiledFiles);
-  console.log(`Compacted ${output.files} JavaScript files: ${output.beforeBytes} → ${output.afterBytes} bytes.`);
-  console.log('Output: native JavaScript modules (no encryption or VM).');
+  const templateWasm = path.join(TME_ROOT, 'tme', 'templates', 'web', 'temf.wasm');
+  if (!fs.existsSync(templateWasm)) {
+    throw new Error('TME WebAssembly runtime template is missing: ' + templateWasm);
+  }
+  const fontJs = path.join(TME_ROOT, 'tme', 'templates', 'web', '_font', 'kanit.js');
+  if (!Buffer.isBuffer(tslbBuffer)) {
+    throw new Error('Compiled TSLB bytecode is required to package the WebAssembly runtime');
+  }
+  const wasm = buildGameWasm({
+    templateBuffer: fs.readFileSync(templateWasm),
+    tslbBuffer,
+    fontJsText: fs.readFileSync(fontJs, 'utf8'),
+  });
+  if (typeof WebAssembly !== 'undefined' && !WebAssembly.validate(wasm)) {
+    throw new Error('Generated game.wasm failed WebAssembly validation');
+  }
+  fs.writeFileSync(path.join(distDir, 'game.wasm'), wasm);
+  console.log(`Bundled WebAssembly runtime + TSLB + font: game.wasm (${wasm.length} bytes).`);
+  console.log('Output: TMR VM compiled to WebAssembly (game code packed as TSLB custom section).');
 }
 
-function verifyBuildOutput(projectDir, config = loadBuildConfig(projectDir), compiledFiles = []) {
+function verifyBuildOutput(projectDir, config = loadBuildConfig(projectDir)) {
   const distDir = path.join(projectDir, 'dist');
   const missing = [];
   for (const filename of REQUIRED_DIST_FILES) {
@@ -398,24 +326,26 @@ function verifyBuildOutput(projectDir, config = loadBuildConfig(projectDir), com
       `Build output incomplete. Missing required files: ${missing.join(', ')}`
     );
   }
-
-  const allowedCompiled = new Set(compiledFiles.map(file => path.resolve(file)));
-  const rootAllowed = new Set(['index.html', 'style.css', 'temf.js', 'temf-webgpu.js', 'temf-webgl.js']);
+  const rootAllowed = new Set(['index.html', 'style.css', 'temf.js', 'game.wasm']);
+  const fontAllowed = new Set(['kanit.png', 'OFL.txt']);
   function checkDir(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const fullPath = path.join(dir, entry.name);
       const rel = path.relative(distDir, fullPath).replace(/\\/g, '/');
       if (entry.isDirectory()) {
-        if (rel === '_font') continue;
         checkDir(fullPath);
         continue;
       }
       if (entry.isSymbolicLink()) throw new Error(`Build output contains a symbolic link: ${rel}`);
       const ext = path.extname(entry.name).toLowerCase();
-      if (rel.startsWith('_font/')) continue;
+      if (rel.startsWith('_font/')) {
+        if (!fontAllowed.has(rel.slice('_font/'.length))) {
+          throw new Error(`Unexpected build output: ${rel}`);
+        }
+        continue;
+      }
       if (rootAllowed.has(rel)) continue;
       if (ext === '.png' || ext === '.wav') continue;
-      if (ext === '.js' && allowedCompiled.has(path.resolve(fullPath))) continue;
       throw new Error(`Unexpected build output: ${rel}`);
     }
   }
@@ -453,18 +383,16 @@ async function buildProject(projectDir) {
   try {
     inspectProjectAssets(projectDir, tslFiles, config);
 
-    console.log('Invoking TSL...');
-    const compiledFiles = invokeTSL(projectDir, config);
-    console.log('TSL compilation successful.');
+    const compiled = compileTslb(projectDir, config);
 
-    console.log('Copying user files...');
+    console.log('Copying project assets...');
     copyUserFiles(projectDir, tslFiles, config);
 
-    console.log('Copying runtime and compacting JavaScript...');
-    await packageRuntime(projectDir, compiledFiles);
+    console.log('Packaging WebAssembly runtime...');
+    await packageRuntime(projectDir, compiled.buffer);
 
     console.log('Verifying build output...');
-    verifyBuildOutput(projectDir, config, compiledFiles);
+    verifyBuildOutput(projectDir, config);
     console.log('Build output verified.');
   } catch (error) {
     // Do not leave an incomplete build after compilation or copying fails.
@@ -480,9 +408,8 @@ module.exports = {
   validateProject,
   validateTSL,
   findTSLFiles,
-  invokeTSL,
+  compileTslb,
   copyUserFiles,
-  updateGameImports,
   packageRuntime,
   verifyBuildOutput,
   checkAssetCalls,

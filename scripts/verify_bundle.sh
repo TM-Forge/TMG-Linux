@@ -22,6 +22,8 @@ for rel in \
   tool/sound/index.html tool/sound/audio-core.js \
   docs/SOUND_TOOL.md docs/SOUND_TOOL.th.md docs/NATIVE_EXPORT.md \
   TME/tme/templates/web/_font/kanit.png TME/tme/templates/web/_font/kanit.js \
+  TME/tme/templates/web/temf.wasm TME/tme/src/temf/runtime.js \
+  TME/tme/src/build/wasm-bundle.js TSL/src/tslb.js \
   tma-windows/tma.exe \
   tma-windows/vulkan-1.dll \
   tma-windows/vk_swiftshader.dll \
@@ -34,6 +36,10 @@ for rel in \
   "runtimes/$RUNTIME_VERSION/tmr-manifest.json"
 do
   [[ -e "$BUNDLE/$rel" ]] || die "missing embedded file: $rel"
+done
+
+for removed in TME/tme/src/temf/runtime-webgl.js TME/tme/src/temf/runtime-webgpu.js TME/tme/src/build/compact-runtime.js; do
+  [[ ! -e "$BUNDLE/$removed" ]] || die "legacy TME runtime still bundled: $removed"
 done
 
 [[ -x "$BUNDLE/tma" ]] || die "tma is not executable"

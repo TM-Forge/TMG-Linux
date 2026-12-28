@@ -2,7 +2,7 @@
 
 Sound Tool is TMG's built-in music workspace (**Tool → Sound Tool**). It edits notes on a piano roll, records or imports audio clips, attaches clips to notes, trims and fades them, and exports 16-bit 48 kHz WAV files for TSL/TME games.
 
-The piano roll is drawn with the **TME engine** (WebGPU in TMA with a WebGL fallback), not Canvas 2D. Waveforms in the inspector are SVG.
+The piano roll is drawn through the **TME host runtime** (Canvas 2D facade for built-in tools; games run TSLB bytecode in WebAssembly). Waveforms in the inspector are SVG.
 
 ---
 
@@ -127,7 +127,7 @@ Output files:
 - **View → Sound Tool Docs** opens `docs/SOUND_TOOL.md` via `/docs/sound.json`
 - `hitbox(x, y, boxX, boxY, boxWidth, boxHeight)` checks whether a finger/mouse point is inside a box and returns `true`/`false`
 - `checkhit(ax, ay, aw, ah, bx, by, bw, bh)` checks AABB collision between two boxes and returns `true`/`false`
-- Both APIs are available in the TME runtime (WebGL/WebGPU), documented in **TME Docs** and **API Docs**, and validated by the TSL strict compiler
+- Both APIs are available in the TME runtime (WebAssembly VM + Canvas 2D host), documented in **TME Docs** and **API Docs**, and validated by the TSL strict compiler
 - Additional design notes: [plans/INPUT_AND_COLLISION_PLAN.md](plans/INPUT_AND_COLLISION_PLAN.md)
 
 ---
@@ -137,7 +137,8 @@ Output files:
 - `tool/sound/index.html`, `style.css`, `app.js` — UI, TME piano roll, custom scrollbars, clip drag/drop, Note Clip editor, waveforms
 - `tool/sound/audio-core.js` — normalize/serialize `.tmsong`, clip edits, `renderSong()` (synth + clips + note clips + trim/fade)
 - `tool/sound/synth-engines.js` — synth engines, English instrument names, `GM_INSTRUMENTS`, `CHINESE_INSTRUMENTS`, `presetForProgram()`
-- `TME/tme/src/temf/runtime-webgpu.js`, `runtime-webgl.js` — TME rendering/runtime, including mipmapped font atlas and input APIs
+- `TME/tme/src/temf/runtime.js` — TME host runtime (WebAssembly TSLB VM + Canvas 2D renderer), including input/audio/preload APIs
+- `TME/tme/templates/web/temf.wasm` — TMR VM compiled to WebAssembly; `TME/tme/src/build/wasm-bundle.js` embeds TSLB and the font table as custom sections in `game.wasm`
 - `server/router.js` — `/tme/*` engine routes and PipeWire/PulseAudio capture API (`pactl`/`parec`)
 
 Run tests locally:
