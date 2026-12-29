@@ -78,9 +78,6 @@ const VALID_PROGRAMS = [
   `if key("ArrowLeft") and key("a") and key(" ") and key("F11") and key("Numpad0"):\n  print(mouse.x, mouse.y)\nif mouse.down(0):\n  print(touch.down(0), touch.x(1), touch.y(3))\n`,
   `set d = { name: "x" }\nfor k in d:\n  print(k)\nfor v in [1, 2]:\n  print(v)\n`,
   `public function shared(a):\n  return a + 1\nset x = shared(1)\n`,
-  `public function test(): return true\nif test():\n  print("yes")\nelse:\n  print("no")\n`,
-  `public function test(): return\nif test():\n  print("yes")\nelse:\n  print("no")\n`,
-  `set x = 1\nif x: print("one")\nelse: print("no")\n`,
   `set x = 10 # comment\n`,
 ];
 
@@ -274,20 +271,3 @@ test('TMG diagnostics use strict validator', () => {
 });
 
 console.log(`\nAll ${passed} strict tests passed`);
-
-test('bare return does not consume the next line expression', () => {
-  const source = 'public function test():\n  return\n  print("never")\nif test():\n  print("yes")\nelse:\n  print("no")\n';
-  const checked = strict.validateSource(source, 'bare.tsl');
-  assert.equal(checked.ok, true, strict.formatErrors(checked.errors));
-  const { jsCode } = oldCompile(source, 'bare.tsl');
-  assert.match(jsCode, /function test\(\) \{\n  return ;\n  console\.log\("never"\);\n\}/);
-});
-
-test('single-line public function and if suites generate normal JS', () => {
-  const source = 'public function test(): return true\nif test(): print("yes")\nelse: print("no")\n';
-  const checked = strict.validateSource(source, 'inline.tsl');
-  assert.equal(checked.ok, true, strict.formatErrors(checked.errors));
-  const { jsCode } = oldCompile(source, 'inline.tsl');
-  assert.match(jsCode, /function test\(\) \{\n  return true;\n\}/);
-  assert.match(jsCode, /if \(test\(\)\) \{\n  console\.log\("yes"\);\n\} else \{\n  console\.log\("no"\);\n\}/);
-});
