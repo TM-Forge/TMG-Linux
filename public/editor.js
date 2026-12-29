@@ -15,6 +15,14 @@
   let redoStack = [];
   let saveTimeout = null;
   let lastSavedContent = '';
+  const INDENT_UNIT = '    ';
+  const INDENT_WIDTH = 4;
+  // Leading spaces on each line that were produced by Tab/Enter indentation
+  // (as opposed to spaces typed by hand). Backspace removes a whole tab stop
+  // only inside this tracked prefix; manual spaces always delete one at a time.
+  let lineMeta = [];
+  let lastObservedValue = '';
+  let lastObservedMeta = [];
 
   editor.disabled = true;
 
@@ -174,6 +182,7 @@
 
   let pendingBeforeInput = null;
   editor.addEventListener('beforeinput', () => {
+    syncLineMeta();
     pendingBeforeInput = {
       content: editor.value,
       selectionStart: editor.selectionStart,
@@ -183,6 +192,7 @@
   });
 
   editor.addEventListener('input', () => {
+    syncLineMetaFromInput();
     updateLineNumbers();
     syncEditorScroll();
     updateCursorPosition();
@@ -297,6 +307,35 @@
       return;
     }
 
+    // Backspace at the start of a line's indentation: a Tab/Enter-generated
+    // indent is removed as one tab unit (4 spaces, or back to the previous
+    // tab stop when the caret sits inside it). Spaces the user typed by hand
+    // keep the browser's normal one-character backspace.
+    if (e.key === 'Backspace' && !mod && !e.altKey && editor.selectionStart === editor.selectionEnd) {
+      syncLineMeta();
+      const pos = editor.selectionStart;
+      const value = editor.value;
+      const start = lineStartAt(value, pos);
+      const col = pos - start;
+      if (col > 0) {
+        const lineIndex = value.substring(0, start).split('\n').length - 1;
+        const meta = lineMeta[lineIndex] || 0;
+        if (meta > 0 && col <= meta) {
+          const target = Math.floor((col - 1) / INDENT_WIDTH) * INDENT_WIDTH;
+          const removeLen = col - target;
+          if (removeLen > 0) {
+            e.preventDefault();
+            saveUndoState();
+            setEditorValue(value.substring(0, pos - removeLen) + value.substring(pos));
+            editor.setSelectionRange(pos - removeLen, pos - removeLen);
+            revealCursor();
+            notifyExternalEdit();
+            return;
+          }
+        }
+      }
+    }
+
     // Escape - Close widgets
     if (e.key === 'Escape') {
       closeAllMenus();
@@ -317,10 +356,14 @@
     const currentContent = editor.value;
     const currentSelection = { selectionStart: editor.selectionStart, selectionEnd: editor.selectionEnd };
     const lastState = undoStack.pop();
+    const currentMeta = lineMeta.slice();
     editor.value = lastState.content;
+    lineMeta = Array.isArray(lastState.meta) ? lastState.meta.slice() : new Array(lastState.content.split('\n').length).fill(0);
+    lastObservedValue = lastState.content;
+    lastObservedMeta = lineMeta.slice();
     editor.focus();
     editor.setSelectionRange(lastState.selectionStart, lastState.selectionEnd);
-    redoStack.push({ content: currentContent, ...currentSelection });
+    redoStack.push({ content: currentContent, ...currentSelection, meta: currentMeta });
     revealCursor();
     notifyExternalEdit();
   }
@@ -330,10 +373,14 @@
     const currentContent = editor.value;
     const currentSelection = { selectionStart: editor.selectionStart, selectionEnd: editor.selectionEnd };
     const nextState = redoStack.pop();
+    const currentMeta = lineMeta.slice();
     editor.value = nextState.content;
+    lineMeta = Array.isArray(nextState.meta) ? nextState.meta.slice() : new Array(nextState.content.split('\n').length).fill(0);
+    lastObservedValue = nextState.content;
+    lastObservedMeta = lineMeta.slice();
     editor.focus();
     editor.setSelectionRange(nextState.selectionStart, nextState.selectionEnd);
-    undoStack.push({ content: currentContent, ...currentSelection });
+    undoStack.push({ content: currentContent, ...currentSelection, meta: currentMeta });
     revealCursor();
     notifyExternalEdit();
   }
@@ -357,6 +404,136 @@
 
   function lineStartAt(value, pos) {
     return pos <= 0 ? 0 : value.lastIndexOf('\n', pos - 1) + 1;
+  }
+
+  function leadingSpaces(text) {
+    let n = 0;
+    while (text.charAt(n) === ' ') n++;
+    return n;
+  }
+
+  function lineIndexAt(text, offset) {
+    let line = 0;
+    const end = Math.min(offset, text.length);
+    for (let i = 0; i < end; i++) if (text.charCodeAt(i) === 10) line++;
+    return line;
+  }
+
+  function lineStartOffset(text, line) {
+    let pos = 0;
+    for (let i = 0; i < line; i++) {
+      const next = text.indexOf('\n', pos);
+      if (next < 0) return text.length;
+      pos = next + 1;
+    }
+    return pos;
+  }
+
+  function blankMeta(value, meta) {
+    const count = value.split('\n').length;
+    if (!Array.isArray(meta)) return new Array(count).fill(0);
+    const out = meta.slice(0, count);
+    while (out.length < count) out.push(0);
+    return out;
+  }
+
+  // Rebuilds the per-line tab-indent metadata after a text change. Only the
+  // leading run of Tab/Enter-generated spaces matters; any manual edit inside
+  // it shrinks or ends the tracked prefix instead of adding to it.
+  function remapLineMeta(oldValue, oldMetaIn, newValue) {
+    if (oldValue === newValue) return blankMeta(newValue, oldMetaIn);
+    const oldMeta = blankMeta(oldValue, oldMetaIn);
+    const oldLines = oldValue.split('\n');
+    const newLines = newValue.split('\n');
+    let p = 0;
+    const minLen = Math.min(oldValue.length, newValue.length);
+    while (p < minLen && oldValue.charCodeAt(p) === newValue.charCodeAt(p)) p++;
+    let s = 0;
+    while (s < minLen - p && oldValue.charCodeAt(oldValue.length - 1 - s) === newValue.charCodeAt(newValue.length - 1 - s)) s++;
+    const oldEnd = oldValue.length - s;
+    const newEnd = newValue.length - s;
+
+    const oldStartLine = lineIndexAt(oldValue, p);
+    const oldEndLine = lineIndexAt(oldValue, oldEnd);
+    const newEndLine = lineIndexAt(newValue, newEnd);
+    const oldStartPos = lineStartOffset(oldValue, oldStartLine);
+    const newStartPos = lineStartOffset(newValue, oldStartLine);
+    const oldLineText = oldLines[oldStartLine] || '';
+    const newLineText = newLines[oldStartLine] || '';
+    const oldIndent = leadingSpaces(oldLineText);
+    const newIndent = leadingSpaces(newLineText);
+    const oldMetaStart = oldMeta[oldStartLine] || 0;
+    const pInOldLine = p - oldStartPos;
+    const pInNewLine = p - newStartPos;
+
+    let startMeta;
+    if (oldEndLine !== oldStartLine || newEndLine !== oldStartLine) {
+      if (pInOldLine >= oldIndent) startMeta = Math.min(oldMetaStart, newIndent);
+      else startMeta = Math.min(oldMetaStart, Math.max(0, pInOldLine), newIndent);
+    } else {
+      const removed = oldValue.slice(p, oldEnd);
+      const inserted = newValue.slice(p, newEnd);
+      if (pInOldLine >= oldIndent) {
+        startMeta = Math.min(oldMetaStart, newIndent);
+      } else if (pInOldLine < oldMetaStart) {
+        const removedMeta = removed.indexOf('\n') === -1
+          ? Math.max(0, Math.min(removed.length, oldMetaStart - pInOldLine))
+          : Math.max(0, oldMetaStart - pInOldLine);
+        if (inserted.length === 0) startMeta = Math.max(0, oldMetaStart - removedMeta);
+        else if (/^ +$/.test(inserted)) startMeta = Math.min(pInOldLine, newIndent);
+        else startMeta = Math.min(pInOldLine, newIndent);
+      } else {
+        startMeta = Math.min(oldMetaStart, Math.max(0, pInOldLine), newIndent);
+      }
+    }
+    if (newIndent === 0) startMeta = 0;
+    startMeta = Math.max(0, Math.min(startMeta, newIndent));
+
+    const out = [];
+    for (let i = 0; i < oldStartLine; i++) out.push(oldMeta[i] || 0);
+    out.push(startMeta);
+    if (newEndLine > oldStartLine) {
+      for (let i = oldStartLine + 1; i < newEndLine; i++) out.push(0);
+      let suffixMeta = 0;
+      if (oldEndLine === oldStartLine) {
+        suffixMeta = Math.min(oldMetaStart, leadingSpaces(newLines[newEndLine] || ''));
+      }
+      out.push(suffixMeta);
+    }
+    const suffixCount = oldLines.length - 1 - oldEndLine;
+    for (let i = 0; i < suffixCount; i++) out.push(oldMeta[oldEndLine + 1 + i] || 0);
+    while (out.length < newLines.length) out.push(0);
+    return out.slice(0, newLines.length);
+  }
+
+  function syncLineMeta() {
+    if (editor.value === lastObservedValue) return;
+    lineMeta = remapLineMeta(lastObservedValue, lastObservedMeta, editor.value);
+    lastObservedValue = editor.value;
+    lastObservedMeta = lineMeta.slice();
+  }
+
+  function syncLineMetaFromInput() {
+    if (editor.value === lastObservedValue) return;
+    lineMeta = remapLineMeta(lastObservedValue, lastObservedMeta, editor.value);
+    lastObservedValue = editor.value;
+    lastObservedMeta = lineMeta.slice();
+  }
+
+  function setEditorValue(nextValue, explicitMeta) {
+    const oldValue = editor.value;
+    const oldMeta = lastObservedValue === oldValue ? lastObservedMeta : blankMeta(oldValue, lineMeta);
+    editor.value = nextValue;
+    if (explicitMeta) lineMeta = blankMeta(nextValue, explicitMeta);
+    else lineMeta = remapLineMeta(oldValue, oldMeta, nextValue);
+    lastObservedValue = nextValue;
+    lastObservedMeta = lineMeta.slice();
+  }
+
+  function resetEditorMeta(nextValue) {
+    lineMeta = new Array((nextValue || '').split('\n').length).fill(0);
+    lastObservedValue = nextValue || '';
+    lastObservedMeta = lineMeta.slice();
   }
 
   function mapOffsetThroughEdits(originalPos, edits) {
@@ -397,12 +574,12 @@
     const edits = [];
     for (const pos of lineStarts) {
       if (direction > 0) {
-        edits.push({ pos, removeLen: 0, insert: '  ' });
+        edits.push({ pos, removeLen: 0, insert: INDENT_UNIT });
       } else {
         let removeLen = 0;
         if (value[pos] === '\t') removeLen = 1;
         else {
-          while (removeLen < 2 && value[pos + removeLen] === ' ') removeLen++;
+          while (removeLen < INDENT_WIDTH && value[pos + removeLen] === ' ') removeLen++;
         }
         if (removeLen > 0) edits.push({ pos, removeLen, insert: '' });
       }
@@ -410,13 +587,28 @@
     if (edits.length === 0) return;
 
     saveUndoState();
+    syncLineMeta();
+    const nextMeta = blankMeta(value, lineMeta);
+    for (const pos of lineStarts) {
+      const lineIdx = lineIndexAt(value, pos);
+      if (direction > 0) {
+        nextMeta[lineIdx] = (nextMeta[lineIdx] || 0) + INDENT_WIDTH;
+      } else {
+        const removedIsTab = value[pos] === '\t';
+        if (!removedIsTab) {
+          const after = value.slice(pos).match(/^ */)[0].length;
+          const removed = Math.min(INDENT_WIDTH, after);
+          nextMeta[lineIdx] = Math.max(0, (nextMeta[lineIdx] || 0) - Math.min(nextMeta[lineIdx] || 0, removed));
+        }
+      }
+    }
     let nextValue = value;
     for (const e of edits.slice().sort((a, b) => b.pos - a.pos)) {
       nextValue = nextValue.slice(0, e.pos) + e.insert + nextValue.slice(e.pos + e.removeLen);
     }
     const nextStart = mapOffsetThroughEdits(start, edits);
     const nextEnd = mapOffsetThroughEdits(end, edits);
-    editor.value = nextValue;
+    setEditorValue(nextValue, nextMeta);
     editor.setSelectionRange(nextStart, nextEnd);
     revealCursor();
     notifyExternalEdit();
@@ -427,15 +619,25 @@
     const end = editor.selectionEnd;
     const value = editor.value;
     saveUndoState();
+    syncLineMeta();
 
     const lineStart = lineStartAt(value, start);
     const beforeCaret = value.substring(lineStart, start);
     const baseIndent = (beforeCaret.match(/^[ \t]*/) || [''])[0];
     // TSL blocks end with ':' — indent the new line one extra level, like VS Code.
-    const extraIndent = /:[ \t]*$/.test(beforeCaret) ? '  ' : '';
+    const extraIndent = /:[ \t]*$/.test(beforeCaret) ? INDENT_UNIT : '';
     const insertion = '\n' + baseIndent + extraIndent;
 
-    editor.value = value.substring(0, start) + insertion + value.substring(end);
+    const lineIdx = lineIndexAt(value, start);
+    const nextMeta = blankMeta(value, lineMeta);
+    const inheritedMeta = Math.min(lineMeta[lineIdx] || 0, baseIndent.length);
+    const newLineMeta = inheritedMeta + extraIndent.length;
+    // The new line sits right after lineIdx; existing following lines shift.
+    nextMeta.splice(lineIdx + 1, 0, newLineMeta);
+    const leftIndentMeta = Math.min(lineMeta[lineIdx] || 0, start - lineStart);
+    nextMeta[lineIdx] = leftIndentMeta;
+
+    setEditorValue(value.substring(0, start) + insertion + value.substring(end), nextMeta);
     const caret = start + insertion.length;
     editor.setSelectionRange(caret, caret);
     revealCursor();
@@ -667,6 +869,7 @@
     editorWrapper.classList.add('active', 'audio-mode');
     editorPlaceholder.style.display = 'none';
     editor.value = '';
+    resetEditorMeta('');
     lastSavedContent = '';
     fileContents[filePath] = '';
     savedContents[filePath] = '';
@@ -749,6 +952,7 @@
     // Never keep image bytes in the text buffer: saveFile must not be able
     // to overwrite the file, but the entry keeps the tab across reloads.
     editor.value = '';
+    resetEditorMeta('');
     lastSavedContent = '';
     fileContents[filePath] = '';
     savedContents[filePath] = '';
@@ -801,6 +1005,7 @@
   // the buffer, line numbers, dirty dot and diagnostics all stay in sync.
   function notifyExternalEdit() {
     if (isImagePath(currentFile) || isAudioPath(currentFile)) return;
+    syncLineMeta();
     updateLineNumbers();
     if (window._syntaxHighlight) window._syntaxHighlight.update();
     syncEditorScroll();
@@ -849,10 +1054,12 @@
   }
 
   function saveUndoState() {
+    syncLineMeta();
     undoStack.push({
       content: editor.value,
       selectionStart: editor.selectionStart,
       selectionEnd: editor.selectionEnd,
+      meta: lineMeta.slice(),
       t: Date.now()
     });
     
@@ -876,6 +1083,7 @@
   function openFile(filePath, content, opts) {
     if (filePath === currentFile) {
       if (window.onFileActivated && !window._restoringFiles) window.onFileActivated();
+      syncStatusBarFile();
       if (!isImagePath(filePath) && !isAudioPath(filePath) && !editor.disabled) editor.focus();
       return;
     }
@@ -889,6 +1097,7 @@
       redoStack = [];
     }
     currentFile = filePath;
+    syncStatusBarFile();
 
     if (isImagePath(filePath)) {
       openImageView(filePath);
@@ -911,6 +1120,7 @@
     }
 
     editor.value = fileContents[filePath];
+    resetEditorMeta(editor.value);
     lastSavedContent = editor.value;
     editor.disabled = false;
     editor.scrollTop = 0;
@@ -984,9 +1194,11 @@
       if (window.dropProjectSymbols) window.dropProjectSymbols(filePath);
       if (currentFile === filePath) {
         currentFile = null;
+        syncStatusBarFile();
         undoStack = [];
         redoStack = [];
         editor.value = '';
+        resetEditorMeta('');
         editor.disabled = true;
         editorWrapper.classList.remove('active');
         hideImageView();
@@ -1017,9 +1229,11 @@
     }
     editorTabs.innerHTML = '';
     currentFile = null;
+    syncStatusBarFile();
     undoStack = [];
     redoStack = [];
     editor.value = '';
+    resetEditorMeta('');
     editor.disabled = true;
     editorWrapper.classList.remove('active');
     hideImageView();
@@ -1084,6 +1298,10 @@
     });
   }
 
+  function syncStatusBarFile() {
+    if (typeof window.updateStatusBarFile === 'function') window.updateStatusBarFile(currentFile);
+  }
+
   window.editor = {
     get editor() { return editor; },
     get currentFile() { return currentFile; },
@@ -1107,6 +1325,7 @@
     getOpenFiles: () => Object.keys(fileContents),
     getFileContent: (p) => fileContents[p],
     isImageFile: isImagePath,
-    isAudioFile: isAudioPath
+    isAudioFile: isAudioPath,
+    getLineMeta: () => lineMeta.slice()
   };
 })();

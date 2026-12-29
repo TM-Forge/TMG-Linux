@@ -221,10 +221,17 @@
     // Game sprite textures used nearest filtering in the old GPU pipeline;
     // keep them crisp (the font atlas still uses smoothing in drawGlyph).
     ctx.imageSmoothingEnabled = false;
-    ctx.translate(x + dstW / 2, y + dstH / 2);
-    if (optRotation !== 0) ctx.rotate(optRotation * Math.PI / 180);
+    // Scale is anchored at the given top-left (x, y) so a scaled image keeps
+    // its corner at the same spot instead of drifting toward its center.
+    // Rotation still pivots around the image frame's center.
+    ctx.translate(x, y);
     if (optScale !== 1) ctx.scale(optScale, optScale);
-    ctx.drawImage(img, sx, sy, sw, sh, -dstW / 2, -dstH / 2, dstW, dstH);
+    if (optRotation !== 0) {
+      ctx.translate(dstW / 2, dstH / 2);
+      ctx.rotate(optRotation * Math.PI / 180);
+      ctx.translate(-dstW / 2, -dstH / 2);
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dstW, dstH);
     ctx.restore();
     ctx.globalAlpha = 1;
     TEMF.drawCalls++;

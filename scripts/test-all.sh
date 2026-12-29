@@ -69,6 +69,7 @@ run "TMG / Preview tab, many tabs, caret alignment" node --test tests/preview-ta
 run "TMG / Autocomplete + signature help" node --test tests/autocomplete-data.test.cjs tests/autocomplete-browser.cjs
 run "TMG / Profiler app-only metrics" node --test tests/profiler-browser.cjs
 run "Pixel Editor / Import PNG expands paper for large images" node --test tests/pixel-import-browser.cjs
+run "Pixel Editor / Close Project + session snapshot" node --test tests/pixel-project-browser.cjs
 run "TMG / Pixel, Tile Map, Tile Set tools" node --test tests/tile-tools-browser.cjs
 run "TMG / Tool project state" node --test tests/tool-project-state-browser.cjs
 run "Sound Tool / Synth, clips, render, notes" node tests/sound-core.test.mjs

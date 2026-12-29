@@ -35,6 +35,7 @@ test('Editor layers share exact metrics, scroll in lockstep, and behave like VS 
     await page.waitFor(`window.currentProjectPath===${JSON.stringify(project)} && !document.getElementById('creating-overlay') && typeof window.editor.openFile==='function'`);
     await page.evaluate(`window.editor.openFile('game.tsl', ${JSON.stringify(code)}, {noFocus:true})`);
     await page.waitFor(`document.getElementById('code-editor').value.includes('line 120')`);
+    assert.ok((await page.evaluate(`document.getElementById('status-file-path').textContent`)).includes('game.tsl'), 'opening a file shows its path in the status bar');
 
     // 1) Textarea, highlight layer and gutter use exact same metrics.
     const metrics = await page.evaluate(`(()=>{const ta=document.getElementById('code-editor'),ov=document.getElementById('syntax-overlay'),ln=document.getElementById('line-numbers-inner');const props=['fontFamily','fontSize','lineHeight','letterSpacing','wordSpacing','whiteSpace','overflowWrap','wordBreak','tabSize','fontKerning','fontVariantLigatures','paddingTop','paddingLeft','paddingBottom'];const a=getComputedStyle(ta),b=getComputedStyle(ov),c=getComputedStyle(ln);const diffs={};for(const p of props){if(a[p]!==b[p])diffs['ta/ov '+p]=[a[p],b[p]];if(a[p]!==c[p] && p!=='paddingLeft')diffs['ta/ln '+p]=[a[p],c[p]];}return {diffs,wrapAttr:ta.getAttribute('wrap'),taWidth:ta.scrollWidth,ovWidth:ov.scrollWidth,lineNumbersInner:!!document.getElementById('line-numbers-inner'),statusText:document.getElementById('tool-pos').textContent};})()`);
@@ -73,16 +74,41 @@ test('Editor layers share exact metrics, scroll in lockstep, and behave like VS 
       set('  aa\\n    bb',8,9); dispatch({key:'Tab',shiftKey:true}); result.outdent=ta.value;
       set('abc',1); dispatch({key:'Tab'}); dispatch({key:'z',ctrlKey:true}); result.undo=ta.value; result.undoSel=[ta.selectionStart,ta.selectionEnd];
       dispatch({key:'z',ctrlKey:true,shiftKey:true}); result.redo=ta.value;
+      // 1 tab = 4 spaces; Tab-created indent is deleted by Backspace as a unit.
+      set('',0); dispatch({key:'Tab'}); result.tabEmpty=ta.value;
+      dispatch({key:'Backspace'}); result.tabEmptyBack=ta.value;
+      set('',0); dispatch({key:'Tab'}); dispatch({key:'Tab'}); result.tabTwo=ta.value;
+      dispatch({key:'Backspace'}); result.tabTwoBack=ta.value;
+      dispatch({key:'Backspace'}); result.tabTwoBackAll=ta.value;
+      set('abc',0); dispatch({key:'Tab'}); result.tabAtLineStart=ta.value;
+      dispatch({key:'Backspace'}); result.tabAtLineStartBack=ta.value;
       return result;
     })()`);
-    assert.equal(editing.enterColon, 'if x:\n  ');
+    assert.equal(editing.enterColon, 'if x:\n    ');
     assert.equal(editing.enterSelection, 'a\nef');
-    assert.equal(editing.tabLine, '  abc\ndef');
-    assert.equal(editing.tabCaret, 3);
-    assert.equal(editing.tabMulti, '  aa\n  bb\ncc');
-    assert.equal(editing.outdent, '  aa\n  bb');
+    assert.equal(editing.tabLine, '    abc\ndef');
+    assert.equal(editing.tabCaret, 5);
+    assert.equal(editing.tabMulti, '    aa\n    bb\ncc');
+    assert.deepEqual(editing.tabMultiSel, [5, 12]);
+    assert.equal(editing.outdent, '  aa\nbb');
     assert.equal(editing.undo, 'abc');
-    assert.equal(editing.redo, '  abc');
+    assert.equal(editing.redo, '    abc');
+    assert.equal(editing.tabEmpty, '    ');
+    assert.equal(editing.tabEmptyBack, '');
+    assert.equal(editing.tabTwo, '        ');
+    assert.equal(editing.tabTwoBack, '    ');
+    assert.equal(editing.tabTwoBackAll, '');
+    assert.equal(editing.tabAtLineStart, '    abc');
+    assert.equal(editing.tabAtLineStartBack, 'abc');
+
+    // Manually typed spaces are not tab-generated: real Backspace deletes them
+    // one at a time instead of jumping a whole 4-space indentation unit.
+    await page.evaluate(`(()=>{const ta=document.getElementById('code-editor');ta.focus();ta.value='    x';ta.setSelectionRange(4,4);ta.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    for (let remaining = 3; remaining >= 0; remaining--) {
+      await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 });
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 });
+      await page.waitFor(`document.getElementById('code-editor').value === ${JSON.stringify(' '.repeat(remaining) + 'x')}`);
+    }
 
     // 5) Caret measurement uses tabs/padding/scroll and matches autocomplete placement.
     const caret = await page.evaluate(`(()=>{const ta=document.getElementById('code-editor');ta.value='\\t\\tpri';ta.setSelectionRange(5,5);const c=window.editor.getCaretCoordinates(5);const cs=getComputedStyle(ta);const r=ta.getBoundingClientRect();const lh=parseFloat(cs.lineHeight),pt=parseFloat(cs.paddingTop);return {coords:c,top:r.top+pt+0*lh,lineHeight:lh,leftPad:parseFloat(cs.paddingLeft),tabSize:parseInt(cs.tabSize,10)};})()`);

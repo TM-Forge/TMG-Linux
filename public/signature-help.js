@@ -221,10 +221,38 @@
     const h = signatureWidget.offsetHeight || 120;
     const acWidget = document.getElementById('autocomplete-widget');
     const acOpen = acWidget && acWidget.style.display !== 'none';
-    let left = Math.max(8, Math.min(coords.left, window.innerWidth - w - 8));
+    const acRect = acOpen ? acWidget.getBoundingClientRect() : null;
+    const hasAc = acRect && acRect.width > 0 && acRect.height > 0;
+    const vh = window.innerHeight;
+    const vw = window.innerWidth;
+    let left = Math.max(8, Math.min(coords.left, vw - w - 8));
     let top = coords.top + coords.lineHeight + 4;
-    if (acOpen) top = Math.max(8, coords.top - h - 4);
-    if (top + h > window.innerHeight - 8) top = Math.max(8, coords.top - h - 4);
+    if (hasAc) {
+      const caretBottom = coords.top + coords.lineHeight + 4;
+      const acAboveCaret = acRect.bottom <= coords.top + 2;
+      if (acAboveCaret) {
+        // Autocomplete sits above the caret: keep help below the caret if it
+        // fits, otherwise stack it above autocomplete.
+        if (top + h > vh - 8) top = Math.max(8, acRect.top - h - 4);
+      } else {
+        // Autocomplete sits below the caret: always stack help underneath it
+        // so the two popups never cover each other.
+        top = acRect.bottom + 4;
+        if (top + h > vh - 8) {
+          const aboveAc = acRect.top - h - 4;
+          top = aboveAc >= 8 ? aboveAc : Math.max(8, vh - 8 - h);
+        }
+      }
+      // Final overlap guard in case neither side had enough room.
+      if (!(top + h <= acRect.top || top >= acRect.bottom)) {
+        if (acRect.bottom + 4 + h <= vh - 8) top = acRect.bottom + 4;
+        else if (acRect.top - h - 4 >= 8) top = acRect.top - h - 4;
+        else if (caretBottom + h <= vh - 8 && caretBottom + h <= acRect.top) top = caretBottom;
+      }
+    } else {
+      if (top + h > vh - 8) top = Math.max(8, coords.top - h - 4);
+    }
+    top = Math.max(8, Math.min(top, Math.max(8, vh - 8 - h)));
     signatureWidget.style.left = Math.round(left) + 'px';
     signatureWidget.style.top = Math.round(top) + 'px';
   }
@@ -332,4 +360,5 @@
   });
   document.addEventListener('tmg-editor-edit', () => updateSignatureHelp(true));
   window.addEventListener('resize', repositionSignatureWidget);
+  window.repositionSignatureHelp = repositionSignatureWidget;
 })();

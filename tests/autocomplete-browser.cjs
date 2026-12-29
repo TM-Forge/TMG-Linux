@@ -17,6 +17,7 @@ test('Autocomplete exposes hitbox/checkhit and signature help tracks every argum
   fs.mkdirSync(project, { recursive: true });
   const code = '# autocomplete + signature help fixture\nset playerX = 10\n';
   fs.writeFileSync(path.join(project, 'game.tsl'), code);
+  fs.writeFileSync(path.join(project, 'hero.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   fs.writeFileSync(path.join(project, '.tmeconfig'), JSON.stringify({ exclude: [] }));
   const previousHome = process.env.TMG_HOME;
   process.env.TMG_HOME = path.join(base, 'state');
@@ -52,6 +53,24 @@ test('Autocomplete exposes hitbox/checkhit and signature help tracks every argum
     await page.waitFor(`document.getElementById('code-editor').value.includes('fixture')`);
     await page.waitFor(`Array.isArray(window.tmeApiCompletionItems) && window.tmeApiCompletionItems.some(i=>i.label==='hitbox' && i.parameters && i.parameters.length===6) && window.tmeApiCompletionItems.some(i=>i.label==='checkhit' && i.parameters && i.parameters.length===8)`);
 
+    // No popup where a suggestion cannot be inserted: comments and mid-word.
+    await editorValue('# hitb');
+    await type('b');
+    await delay(250);
+    assert.equal(await page.evaluate(`document.getElementById('autocomplete-widget').style.display`), 'none', 'no autocomplete inside a comment');
+    await editorValue('hitbox', 2);
+    await page.evaluate(`document.getElementById('code-editor').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+    await delay(200);
+    assert.equal(await page.evaluate(`document.getElementById('autocomplete-widget').style.display`), 'none', 'no autocomplete in the middle of an identifier');
+
+    // Asset suggestions inside strings still appear and insert the full path.
+    await editorValue('');
+    await type('image("he');
+    await page.waitFor(`document.getElementById('autocomplete-widget').style.display==='block' && [...document.querySelectorAll('.autocomplete-label')].some(e=>e.textContent==='hero.png')`);
+    await page.evaluate(`document.querySelector('.autocomplete-item').click()`);
+    await page.waitFor(`document.getElementById('autocomplete-widget').style.display==='none'`);
+    assert.equal(await page.evaluate(`document.getElementById('code-editor').value`), 'image("hero.png');
+
     // Full names must stay in autocomplete (previously exact matches were filtered out).
     await editorValue('');
     await type('hitb');
@@ -68,6 +87,14 @@ test('Autocomplete exposes hitbox/checkhit and signature help tracks every argum
     assert.equal(sig.count, 6);
     assert.match(sig.html, /hitbox\(x, y, boxX, boxY, boxWidth, boxHeight\)/);
     assert.equal(sig.current, '0');
+
+    // Function-help popup must stack clear of the autocomplete popup when both are open.
+    await page.evaluate(`window.showAutocomplete(document.getElementById('code-editor').selectionStart)`);
+    await page.waitFor(`document.getElementById('autocomplete-widget').style.display==='block'`);
+    const popups = await page.evaluate(`(()=>{const a=document.getElementById('autocomplete-widget').getBoundingClientRect(),s=document.getElementById('signature-widget').getBoundingClientRect();return {a:[a.left,a.top,a.right,a.bottom],s:[s.left,s.top,s.right,s.bottom],overlap:!(a.right<=s.left||s.right<=a.left||a.bottom<=s.top||s.bottom<=a.top)};})()`);
+    assert.equal(popups.overlap, false, 'signature help does not overlap autocomplete: ' + JSON.stringify(popups));
+    await page.evaluate(`window.hideAutocomplete()`);
+    await page.waitFor(`document.getElementById('autocomplete-widget').style.display==='none'`);
 
     // Signature help must survive dotted/string arguments and advance on every comma.
     await type('mouse.x');

@@ -49,10 +49,14 @@
 
   function setOpen(open) {
     isOpen = !!open;
-    if (!autocompleteWidget) return;
-    autocompleteWidget.style.display = isOpen ? 'block' : 'none';
-    autocompleteWidget.classList.toggle('open', isOpen);
-    autocompleteWidget.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+    if (autocompleteWidget) {
+      autocompleteWidget.style.display = isOpen ? 'block' : 'none';
+      autocompleteWidget.classList.toggle('open', isOpen);
+      autocompleteWidget.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+    }
+    if (!isOpen && typeof window.repositionSignatureHelp === 'function') {
+      window.repositionSignatureHelp();
+    }
   }
 
   function resetSuggestions() {
@@ -134,32 +138,74 @@
     if (top + measuredHeight > vh - 8) top = Math.max(8, coords.top - measuredHeight - 2);
     autocompleteWidget.style.left = Math.round(left) + 'px';
     autocompleteWidget.style.top = Math.round(top) + 'px';
+    if (typeof window.repositionSignatureHelp === 'function') {
+      window.repositionSignatureHelp();
+    }
+  }
+
+  function isInComment(text) {
+    const lineStart = text.lastIndexOf('\n') + 1;
+    const line = text.slice(lineStart);
+    let quote = null;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line.charAt(i);
+      if (quote) {
+        if (ch === '\\') { i++; continue; }
+        if (ch === quote) quote = null;
+        continue;
+      }
+      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (ch === '#') return true;
+    }
+    return false;
+  }
+
+  // Autocomplete may only open where accepting a suggestion can actually edit
+  // the buffer: TSL file, raw caret (no selection), not inside a comment, and
+  // not in the middle of an existing identifier.
+  function canAcceptAt(editor, position, text) {
+    if (!editor || editor.disabled || !isCurrentFileTsl()) return false;
+    if (editor.selectionStart !== editor.selectionEnd) return false;
+    if (isInComment(text)) return false;
+    const nextChar = editor.value.charAt(position);
+    if (/[A-Za-z0-9_]/.test(nextChar)) return false;
+    return true;
   }
 
   function showAutocompleteNow() {
-    if (!isCurrentFileTsl()) return;
+    if (!isCurrentFileTsl()) { resetSuggestions(); return; }
     const editor = getEditor();
-    if (!editor || editor.disabled) return;
+    if (!editor || editor.disabled) { resetSuggestions(); return; }
     const position = editor.selectionStart;
     const version = requestVersion;
     const text = editor.value.substring(0, position);
+    if (!canAcceptAt(editor, position, text)) { resetSuggestions(); return; }
     const context = determineContext(text, position);
     let suggestions = generateSuggestions(context, text, position);
     if (context.type === 'string' && window.currentProjectPath) {
       suggestAssets(context.prefix || '').then(assetSuggestions => {
         if (version !== requestVersion) return;
-        if (!isOpen && suggestions.length === 0) return;
-        // If the caret moved while the asset request was in flight, drop it.
+        // If the caret moved or the context is no longer insertable while
+        // the asset request was in flight, drop it.
         if (document.activeElement !== editor || editor.selectionStart !== position) return;
+        const liveText = editor.value.substring(0, position);
+        if (!canAcceptAt(editor, position, liveText)) { resetSuggestions(); return; }
+        const liveContext = determineContext(liveText, position);
+        if (liveContext.type !== 'string') { resetSuggestions(); return; }
         suggestions = suggestions.concat(assetSuggestions);
         presentSuggestions(editor, position, suggestions);
-      }).catch(() => {});
+      }).catch(() => { resetSuggestions(); });
       return;
     }
     presentSuggestions(editor, position, suggestions);
   }
 
   function presentSuggestions(editor, position, suggestions) {
+    const text = editor.value.substring(0, position);
+    if (!canAcceptAt(editor, position, text)) {
+      resetSuggestions();
+      return;
+    }
     // De-duplicate by label, preserving API/project entries over static ones.
     const seen = new Set();
     const unique = [];
@@ -351,6 +397,10 @@
     if (!editor) return;
     const position = editor.selectionStart;
     const text = editor.value.substring(0, position);
+    if (!canAcceptAt(editor, position, text)) {
+      hideAutocomplete();
+      return;
+    }
     const wordMatch = text.match(/([a-zA-Z_][a-zA-Z0-9_]*)$/);
     let wordStart = wordMatch ? position - wordMatch[1].length : position;
 
@@ -432,6 +482,9 @@
   if (editor) {
     editor.addEventListener('input', () => {
       if (editor.composing) { hideAutocomplete(); return; }
+      // Any edit invalidates the currently shown list immediately; a stale
+      // popup must never accept a suggestion for the previous word/context.
+      if (isOpen) resetSuggestions();
       const pos = editor.selectionStart;
       const char = editor.value[pos - 1];
       if (char && /[a-zA-Z0-9_.]/.test(char)) {
@@ -533,7 +586,7 @@
   }
   window.refreshAutocompleteApi = loadTmeApiCompletion;
 
-  window.tmgAutocomplete = { determineContext, generateSuggestions, selectAutocompleteItem };
+  window.tmgAutocomplete = { determineContext, generateSuggestions, selectAutocompleteItem, isInComment };
 
   loadTmeApiCompletion();
   setInterval(() => {

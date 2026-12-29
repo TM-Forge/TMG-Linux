@@ -241,7 +241,7 @@ test('image() draws cropped spritesheet frames at the cropped width and height w
       assert.ok(boxes.top.r > 200 && boxes.top.g < 40, 'top frame is red');
       assert.deepEqual({ w: boxes.bottom.w, h: boxes.bottom.h, x: boxes.bottom.x, y: boxes.bottom.y }, { w: 64, h: 64, x: 200, y: 10 });
       assert.ok(boxes.bottom.g > 200 && boxes.bottom.r < 40, 'bottom frame is green');
-      assert.deepEqual({ w: boxes.scaled.w, h: boxes.scaled.h, x: boxes.scaled.x, y: boxes.scaled.y }, { w: 32, h: 32, x: 296, y: 26 });
+      assert.deepEqual({ w: boxes.scaled.w, h: boxes.scaled.h, x: boxes.scaled.x, y: boxes.scaled.y }, { w: 32, h: 32, x: 280, y: 10 });
       assert.deepEqual(page.errors, []);
     } finally { await page.close(); }
   } finally {

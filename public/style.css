@@ -1303,7 +1303,7 @@ input, textarea {
   --editor-font-size: 14px;
   --editor-line-height: 22px;
   --editor-padding: 8px;
-  --editor-tab-size: 2;
+  --editor-tab-size: 4;
 }
 
 .editor-wrapper.active {
@@ -2593,6 +2593,24 @@ textarea:-moz-autofill:focus {
 }
 
 .status-project-path::-webkit-scrollbar {
+  display: none;
+}
+
+.status-file-path {
+  flex: 0 1 auto;
+  max-width: 38vw;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: default;
+  text-overflow: clip;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.status-file-path::-webkit-scrollbar {
   display: none;
 }
 

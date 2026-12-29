@@ -708,7 +708,7 @@
   let syncRunning = false;
 
   function autoSyncTick() {
-    if (!currentProject || syncRunning) return;
+    if (!currentProject || syncRunning || document.hidden) return;
     const rootUl = explorerContent.querySelector(':scope > .explorer-tree');
     if (!rootUl) return;
     syncRunning = true;

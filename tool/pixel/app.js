@@ -149,6 +149,7 @@
   // data and getCanvasCoords() only has to invert one matrix.
   function setupCanvas(framesOverride, layersOverride) {
     stopPlayback();
+    localProjectClosed = false;
     const w = state.width;
     const h = state.height;
     if (framesOverride && framesOverride.length) {
@@ -222,14 +223,26 @@
   // unlike putImageData) can layer everything with correct transparency.
   const scratchCanvas = document.createElement("canvas");
   const scratchCtx = scratchCanvas.getContext("2d", { willReadFrequently: true });
+  let scratchImageData = null;
+  let scratchImageW = 0;
+  let scratchImageH = 0;
 
   function drawFrameLayer(pixels, w, h, alpha, tint, dx, dy) {
-    scratchCanvas.width = w;
-    scratchCanvas.height = h;
+    // Reuse one backing canvas + ImageData per canvas size: recreating an
+    // 8 MB ImageData on every pointer move was the main source of lag on
+    // large (e.g. 1920x1080) projects.
+    if (scratchCanvas.width !== w || scratchCanvas.height !== h) {
+      scratchCanvas.width = w;
+      scratchCanvas.height = h;
+    }
+    if (!scratchImageData || scratchImageW !== w || scratchImageH !== h) {
+      scratchImageData = scratchCtx.createImageData(w, h);
+      scratchImageW = w;
+      scratchImageH = h;
+    }
     scratchCtx.clearRect(0, 0, w, h);
-    const imgData = scratchCtx.createImageData(w, h);
-    imgData.data.set(pixels);
-    scratchCtx.putImageData(imgData, 0, 0);
+    scratchImageData.data.set(pixels);
+    scratchCtx.putImageData(scratchImageData, 0, 0);
     if (tint) {
       scratchCtx.globalCompositeOperation = "source-atop";
       scratchCtx.fillStyle = tint;
@@ -245,25 +258,37 @@
   // onion skin and PNG export).
   const flatSrcCanvas = document.createElement("canvas");
   const flatSrcCtx = flatSrcCanvas.getContext("2d", { willReadFrequently: true });
+  let flatSrcImageData = null;
+  let flatSrcImageW = 0;
+  let flatSrcImageH = 0;
+  const flatOutCanvas = document.createElement("canvas");
+  const flatOutCtx = flatOutCanvas.getContext("2d", { willReadFrequently: true });
   function flattenFrame(cels) {
     const w = state.width, h = state.height;
-    flatSrcCanvas.width = w;
-    flatSrcCanvas.height = h;
-    const out = document.createElement("canvas");
-    out.width = w;
-    out.height = h;
-    const octx = out.getContext("2d", { willReadFrequently: true });
+    if (flatSrcCanvas.width !== w || flatSrcCanvas.height !== h) {
+      flatSrcCanvas.width = w;
+      flatSrcCanvas.height = h;
+    }
+    if (!flatSrcImageData || flatSrcImageW !== w || flatSrcImageH !== h) {
+      flatSrcImageData = flatSrcCtx.createImageData(w, h);
+      flatSrcImageW = w;
+      flatSrcImageH = h;
+    }
+    if (flatOutCanvas.width !== w || flatOutCanvas.height !== h) {
+      flatOutCanvas.width = w;
+      flatOutCanvas.height = h;
+    }
+    flatOutCtx.clearRect(0, 0, w, h);
     for (let i = 0; i < cels.length; i++) {
       const layer = state.layers[i];
       if (!layer || !layer.visible) continue;
-      const imgData = flatSrcCtx.createImageData(w, h);
-      imgData.data.set(cels[i]);
-      flatSrcCtx.putImageData(imgData, 0, 0);
-      octx.globalAlpha = layer.opacity / 100;
-      octx.drawImage(flatSrcCanvas, 0, 0);
+      flatSrcImageData.data.set(cels[i]);
+      flatSrcCtx.putImageData(flatSrcImageData, 0, 0);
+      flatOutCtx.globalAlpha = layer.opacity / 100;
+      flatOutCtx.drawImage(flatSrcCanvas, 0, 0);
     }
-    octx.globalAlpha = 1;
-    return new Uint8Array(octx.getImageData(0, 0, w, h).data);
+    flatOutCtx.globalAlpha = 1;
+    return new Uint8Array(flatOutCtx.getImageData(0, 0, w, h).data);
   }
 
   function render() {
@@ -293,6 +318,19 @@
     applyTransform();
     updateHistoryButtons();
     renderOverlay();
+  }
+
+  // Pointer moves can fire several times per display frame. Coalesce the
+  // heavy pixel upload/composite into one requestAnimationFrame per frame;
+  // discrete actions still call render() synchronously.
+  let renderScheduled = false;
+  function scheduleRender() {
+    if (renderScheduled) return;
+    renderScheduled = true;
+    requestAnimationFrame(function () {
+      renderScheduled = false;
+      render();
+    });
   }
 
   // ==================== OVERLAY (grid, hover cell, selection) ====================
@@ -1244,11 +1282,11 @@
       if (state.movingSelection) {
         state.floating.x = state.movingSelection.origX + (px - state.movingSelection.startX);
         state.floating.y = state.movingSelection.origY + (py - state.movingSelection.startY);
-        render();
+        scheduleRender();
       } else if (state.pselecting && state.lastPixel) {
         paintSelectionLine(state.lastPixel.x, state.lastPixel.y, px, py, state.pselecting.subtract);
         state.lastPixel = { x: px, y: py };
-        render();
+        scheduleRender();
       }
       return;
     }
@@ -1269,16 +1307,16 @@
           x: newRect.x, y: newRect.y, w: newRect.w, h: newRect.h,
         };
         setToolStatus("tool-pos", "Scale X " + describeScale(ax, newRect.w) + " \u00b7 Y " + describeScale(ay, newRect.h) + "  (" + newRect.w + " \u00d7 " + newRect.h + ")");
-        render();
+        scheduleRender();
       } else if (state.movingSelection) {
         const dx = px - state.movingSelection.startX;
         const dy = py - state.movingSelection.startY;
         state.floating.x = state.movingSelection.origX + dx;
         state.floating.y = state.movingSelection.origY + dy;
-        render();
+        scheduleRender();
       } else if (state.selecting) {
         state.selection = normalizeRect(state.selecting.startX, state.selecting.startY, px, py);
-        render();
+        scheduleRender();
       }
       return;
     }
@@ -1299,7 +1337,7 @@
     }
 
     state.lastPixel = { x: px, y: py };
-    render();
+    scheduleRender();
   }
 
   function endDraw() {
@@ -1636,17 +1674,32 @@
   // first, so the first entry after a reset is always a full copy.
   // Pass false for history resets that aren't edits (frame navigation,
   // layer reorder) so they don't mark the project as unsaved.
+  const MAX_HISTORY_BYTES = 64 * 1024 * 1024;
+  let undoBytes = 0;
+  let redoBytes = 0;
+
   function saveState(markDirty) {
     if (markDirty !== false) touchDirty();
     const cels = state.frames[state.currentFrame];
     const prev = state.undoStack[state.undoStack.length - 1];
+    let addedBytes = 0;
     const snapshot = cels.map(function (cel, i) {
       if (prev && prev.length === cels.length && i !== state.activeLayer) return prev[i];
+      addedBytes += cel.byteLength;
       return new Uint8Array(cel);
     });
+    snapshot._bytes = addedBytes;
     state.undoStack.push(snapshot);
-    if (state.undoStack.length > 100) state.undoStack.shift();
+    undoBytes += addedBytes;
+    // Drop the oldest undo states beyond both the entry count and a byte
+    // budget, so a 1920x1080 project cannot balloon to hundreds of MB.
+    redoBytes = 0;
     state.redoStack = [];
+    while (state.undoStack.length > 2 && (state.undoStack.length > 100 || undoBytes > MAX_HISTORY_BYTES)) {
+      const dropped = state.undoStack.shift();
+      undoBytes -= dropped._bytes || 0;
+    }
+    if (undoBytes < 0) undoBytes = 0;
     updateHistoryButtons();
   }
 
@@ -1658,22 +1711,31 @@
   function resetHistory() {
     state.undoStack = [];
     state.redoStack = [];
+    undoBytes = 0;
+    redoBytes = 0;
     saveState(false); // navigation / structure bookkeeping, not a stroke
   }
 
   function undo() {
     if (state.undoStack.length <= 1) return;
     const current = state.undoStack.pop();
+    undoBytes -= current._bytes || 0;
     state.redoStack.push(current);
+    redoBytes += current._bytes || 0;
     restoreSnapshot(state.undoStack[state.undoStack.length - 1]);
+    if (undoBytes < 0) undoBytes = 0;
     render();
   }
 
   function redo() {
     if (state.redoStack.length === 0) return;
     const next = state.redoStack.pop();
+    redoBytes -= next._bytes || 0;
     state.undoStack.push(next);
+    undoBytes += next._bytes || 0;
     restoreSnapshot(next);
+    if (undoBytes < 0) undoBytes = 0;
+    if (redoBytes < 0) redoBytes = 0;
     render();
   }
 
@@ -2030,6 +2092,8 @@
       // gets snapshotted like any other and comes back next time — not only
       // once the first pixel lands.
       state.sessionWanted = true;
+      sessionPending = true;
+      scheduleSessionFlush();
       projectName.value = "";
       refreshProjectSelect();
       hideStartScreen();
@@ -2400,12 +2464,11 @@
     });
   });
 
-  function serializeProject() {
+  function serializeProjectMeta() {
     return {
       width: state.width,
       height: state.height,
       layers: state.layers.map(function (l) { return { name: l.name, visible: l.visible, opacity: l.opacity }; }),
-      frames: state.frames.map(function (cels) { return cels.map(bytesToBase64); }),
       brushSize: state.brushSize,
       color: state.color,
       mirrorX: state.mirrorX,
@@ -2415,6 +2478,12 @@
       activeLayer: state.activeLayer,
       savedAt: Date.now(),
     };
+  }
+
+  function serializeProject() {
+    const meta = serializeProjectMeta();
+    meta.frames = state.frames.map(function (cels) { return cels.map(bytesToBase64); });
+    return meta;
   }
 
   // ==================== SAVE ====================
@@ -2702,7 +2771,10 @@
       .then(function (data) {
         const proj = JSON.parse(data.content);
         const name = entry.name.replace(/\.pixel\.json$/i, "");
-        return loadProjectData(proj, name);
+        return loadProjectData(proj, name).then(function (loaded) {
+          if (loaded) clearSessionSnapshot();
+          return loaded;
+        });
       })
       .catch(function (err) {
         flashStatus("Couldn't open " + entry.path + ": " + (err && err.message ? err.message : err), "err");
@@ -2717,13 +2789,101 @@
   // — the project's own files are the only storage.
   let sessionPending = false;
   let sessionStored = false;
+  let localProjectClosed = false;
+  let sessionFlushTimer = null;
+  let sessionWriteInFlight = false;
+  let sessionWriteDone = null;
+  let sessionWriteResolve = null;
+  let sessionQueuedPromise = null;
+  let sessionWriteId = 0;
+  const SESSION_IDLE_FLUSH_MS = 1600;
+
+  // The snapshot is a multi-megabyte JSON document (base64 pixels). Encode
+  // and upload it in a Worker so painting at 1920x1080 never blocks the UI
+  // thread while a snapshot is written.
+  const sessionWorker = (function () {
+    if (typeof Worker === "undefined" || typeof Blob === "undefined" || typeof URL === "undefined") return null;
+    try {
+      const workerSource = [
+        "self.onmessage = async function (ev) {",
+        "  var msg = ev.data;",
+        "  try {",
+        "    function bytesToBase64(bytes) {",
+        "      var binary = '';",
+        "      var chunk = 0x8000;",
+        "      for (var i = 0; i < bytes.length; i += chunk) {",
+        "        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));",
+        "      }",
+        "      return btoa(binary);",
+        "    }",
+        "    var frames = msg.frames.map(function (cels) {",
+        "      return cels.map(function (bytes) { return bytesToBase64(bytes); });",
+        "    });",
+        "    var proj = Object.assign({}, msg.proj, { frames: frames });",
+        "    var content = JSON.stringify({ name: msg.name, dirty: msg.dirty, proj: proj });",
+        "    var res = await fetch(msg.url, {",
+        "      method: 'POST',",
+        "      headers: { 'Content-Type': 'application/json' },",
+        "      body: JSON.stringify({ project: msg.project, path: msg.path, content: content })",
+        "    });",
+        "    if (!res.ok) throw new Error('HTTP ' + res.status);",
+        "    self.postMessage({ id: msg.id, ok: true });",
+        "  } catch (err) {",
+        "    self.postMessage({ id: msg.id, ok: false, error: String((err && err.message) || err) });",
+        "  }",
+        "};"
+      ].join("\n");
+      const url = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
+      const worker = new Worker(url);
+      worker.onmessage = function (ev) {
+        const msg = ev.data || {};
+        if (msg.id !== sessionWriteId) return;
+        sessionWriteInFlight = false;
+        if (msg.ok) {
+          sessionStored = true;
+        } else {
+          sessionPending = true;
+        }
+        const resolve = sessionWriteResolve;
+        sessionWriteResolve = null;
+        sessionWriteDone = null;
+        if (resolve) resolve(!!msg.ok);
+        if (sessionPending && !sessionQueuedPromise) {
+          scheduleSessionFlush(msg.ok ? 1200 : 6000);
+        }
+      };
+      worker.onerror = function () {
+        if (!sessionWriteInFlight) return;
+        sessionWriteInFlight = false;
+        sessionPending = true;
+        const resolve = sessionWriteResolve;
+        sessionWriteResolve = null;
+        sessionWriteDone = null;
+        if (resolve) resolve(false);
+        scheduleSessionFlush(6000);
+      };
+      return worker;
+    } catch (err) {
+      return null;
+    }
+  })();
+
+  function scheduleSessionFlush(delay) {
+    if (sessionFlushTimer) clearTimeout(sessionFlushTimer);
+    sessionFlushTimer = setTimeout(function () {
+      sessionFlushTimer = null;
+      flushSession(false);
+    }, delay == null ? SESSION_IDLE_FLUSH_MS : delay);
+  }
 
   function touchDirty() {
     state.dirty = true;
     sessionPending = true;
+    scheduleSessionFlush();
   }
 
   function clearSessionSnapshot() {
+    if (localProjectClosed) return;
     if (!sessionStored) return;
     sessionStored = false;
     const project = studioProject();
@@ -2733,24 +2893,84 @@
 
   function flushSession(force) {
     const project = studioProject();
-    if (!project) return;
+    if (!project) return Promise.resolve(false);
+    if (force && sessionFlushTimer) { clearTimeout(sessionFlushTimer); sessionFlushTimer = null; }
+    if (localProjectClosed && !force) return Promise.resolve(false);
     // A canvas that exists but was never saved (a freshly created, not-yet-
     // drawn project) is snapshotted too — it just has nothing "pending" yet,
     // so its first write goes out on its own and later ones wait for changes.
     if (state.dirty || state.sessionWanted) {
-      if (!force && !sessionPending && sessionStored) return;
+      if (!sessionPending && sessionStored) return Promise.resolve(true);
+      if (sessionWriteInFlight) {
+        if (!force) return sessionWriteDone || Promise.resolve(false);
+        // A forced flush (Close Project / tool frame swap) waits for the
+        // current write and then writes the newest pixels.
+        if (!sessionQueuedPromise) {
+          const previous = sessionWriteDone || Promise.resolve(false);
+          sessionQueuedPromise = previous.then(function () {
+            return flushSession(true);
+          }).then(function (result) {
+            sessionQueuedPromise = null;
+            return result;
+          }, function () {
+            sessionQueuedPromise = null;
+            return false;
+          });
+        }
+        return sessionQueuedPromise;
+      }
+      if (sessionWorker) {
+        const id = ++sessionWriteId;
+        const name = projectName.value.trim();
+        const dirty = state.dirty; // an undrawn new project restores without the "unsaved changes" prompts
+        const meta = serializeProjectMeta();
+        // Copy the current pixel buffers so edits made while the Worker is
+        // encoding cannot change what gets written; transfer the copies so
+        // the hand-off itself is zero-copy.
+        const frames = state.frames.map(function (cels) {
+          return cels.map(function (cel) { return cel.slice(); });
+        });
+        const transfer = [];
+        frames.forEach(function (cels) {
+          cels.forEach(function (buf) { transfer.push(buf.buffer); });
+        });
+        const done = new Promise(function (resolve) { sessionWriteResolve = resolve; });
+        sessionWriteInFlight = true;
+        sessionWriteDone = done;
+        sessionPending = false;
+        try {
+          sessionWorker.postMessage({
+            id: id,
+            url: window.location.origin + "/api/files/write",
+            project: project,
+            path: SESSION_FILE,
+            name: name,
+            dirty: dirty,
+            proj: meta,
+            frames: frames
+          }, transfer);
+        } catch (err) {
+          sessionWriteInFlight = false;
+          sessionWriteResolve = null;
+          sessionWriteDone = null;
+          sessionPending = true;
+          scheduleSessionFlush(6000);
+          return Promise.resolve(false);
+        }
+        return done;
+      }
       const payload = JSON.stringify({
         name: projectName.value.trim(),
-        dirty: state.dirty, // an undrawn new project restores without the "unsaved changes" prompts
+        dirty: state.dirty,
         proj: serializeProject(),
       });
       sessionPending = false;
-      writeProjectFile(project, SESSION_FILE, payload)
-        .then(function () { sessionStored = true; })
-        .catch(function () { sessionPending = true; });
-    } else {
-      clearSessionSnapshot();
+      return writeProjectFile(project, SESSION_FILE, payload)
+        .then(function () { sessionStored = true; return true; })
+        .catch(function () { sessionPending = true; return false; });
     }
+    clearSessionSnapshot();
+    return Promise.resolve(true);
   }
 
   function restoreSession() {
@@ -2781,7 +3001,9 @@
       .catch(function () { return false; });
   }
 
-  setInterval(function () { flushSession(false); }, 4000);
+  // Safety-net snapshot while drawing continuously; normal edits flush after
+  // a short idle pause instead of on a fixed 4 s cycle.
+  setInterval(function () { if (sessionPending) flushSession(true); }, 10000);
   window.addEventListener("beforeunload", function () { flushSession(true); flushPrefs(true); clearToolStatus(); });
   window.addEventListener("pagehide", function () { flushPrefs(true); clearToolStatus(); });
 
@@ -2790,8 +3012,10 @@
   // parent had already dropped its project path, so it is a plain function
   // call across the frame boundary — same origin, wrapped by the caller.
   window.tmgFlushProjectState = function () {
-    try { flushSession(true); } catch (err) {}
-    try { flushPrefs(true); } catch (err) {}
+    const jobs = [];
+    try { jobs.push(flushSession(true)); } catch (err) { jobs.push(Promise.resolve(false)); }
+    try { jobs.push(flushPrefs(true)); } catch (err) {}
+    return Promise.all(jobs).then(function () { return true; });
   };
 
   // ==================== PROJECT PREFS (tool / colour / brush) ==============
@@ -2820,14 +3044,15 @@
 
   function flushPrefs(force) {
     const project = studioProject() || cachedStudioProject;
-    if (!project) return;
+    if (!project) return Promise.resolve(false);
     const body = collectPrefs();
     const json = JSON.stringify(body);
-    if (!force && json === prefsLastJson) return;
+    if (!force && json === prefsLastJson) return Promise.resolve(true);
     prefsLastJson = json;
     body.savedAt = Date.now();
-    writeProjectFile(project, PREFS_FILE, JSON.stringify(body))
-      .catch(function () { prefsLastJson = ""; }); // failed: try again next tick
+    return writeProjectFile(project, PREFS_FILE, JSON.stringify(body))
+      .then(function () { return true; })
+      .catch(function () { prefsLastJson = ""; return false; }); // failed: try again next tick
   }
 
   function restorePrefs() {
@@ -3531,25 +3756,24 @@
   window.addEventListener("resize", closeMenus);
   topbar.addEventListener("scroll", closeMenus);
 
-  // Close Project: flush the session snapshot, then hand control to the
-  // studio — its own closeProject() drops the app back to the main screen.
-  // A standalone tool window has no studio parent, so it navigates there
-  // by itself.
+  // Close Project closes only the pixel project inside the tool and returns
+  // to the tool's own start screen; the surrounding TMG project stays open.
   function closeProjectAction() {
     clearToolStatus();
+    stopPlayback();
+    try { cancelDraw(); } catch (err) {}
+    try { clearSelection(); } catch (err) {}
+    try { clearPendingTouch(); } catch (err) {}
+    try { closeProjectsModal(); } catch (err) {}
     try { flushSession(true); } catch (err) {}
     try { flushPrefs(true); } catch (err) {}
-    if (window.parent && window.parent !== window) {
-      try {
-        if (typeof window.parent.closeProject === "function") {
-          window.parent.closeProject();
-        } else {
-          window.parent.location.href = "/";
-        }
-        return;
-      } catch (err) {}
-    }
-    window.location.href = "/";
+    localProjectClosed = true;
+    state.dirty = false;
+    state.sessionWanted = false;
+    sessionPending = false;
+    if (projectName) projectName.value = "";
+    try { refreshProjectSelect(""); } catch (err) {}
+    showStartScreen();
   }
 
   const FILE_ACTIONS = {

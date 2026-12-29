@@ -1635,6 +1635,7 @@ async function closeProject() {
   addOutput('Project closed.', 'info');
   window.currentProjectPath = null;
   updateStatusBarPath();
+  window.updateStatusBarFile(null);
   ['tool-pos', 'tool-size', 'tool-zoom', 'tool-rot'].forEach(function (id) {
     const el = document.getElementById(id);
     if (el) el.textContent = '';
@@ -2312,7 +2313,26 @@ function updateStatusBarPath() {
   const p = window.currentProjectPath || '';
   el.textContent = p || tr('status.noProject', 'No project');
   el.title = p || tr('status.noProject', 'No project');
+  if (typeof window.updateStatusBarFile === 'function') window.updateStatusBarFile();
 }
+
+// Show the currently open file's relative path right after the project path
+// (so opening a file from the Explorer always makes its path visible).
+window.updateStatusBarFile = function updateStatusBarFile(filePath) {
+  const el = document.getElementById('status-file-path');
+  if (!el) return;
+  const current = filePath !== undefined ? filePath : (window.editor && window.editor.currentFile);
+  if (current) {
+    el.textContent = '› ' + current;
+    const project = window.currentProjectPath || '';
+    el.title = project ? project + '/' + current : current;
+    el.style.display = 'inline-block';
+  } else {
+    el.textContent = '';
+    el.removeAttribute('title');
+    el.style.display = 'none';
+  }
+};
 
 // Custom hover tooltips: [data-tip] elements show an instant themed
 // bubble instead of the browser's slow native title tooltip.
