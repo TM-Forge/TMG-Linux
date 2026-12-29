@@ -127,6 +127,8 @@ const PROGRAMS = {
   nestedObjects: `set o = { a: [1, { b: "x" }], f: { g: 2 } }\nprint(o.a[1].b, o.f.g)\nset it = o.a[1]\nit.b = "y"\nprint(o.a[1].b)\n`,
   math: `print(abs(0 - 5), sqrt(16), pow(2, 10), floor(1.9), ceil(1.1), round(1.5))\nprint(min(3, 7), max(3, 7), sin(0), cos(0), tan(0), log(1), exp(0))\n`,
   publicSameFile: `public function twice(x):\n  return x * 2\nprint(twice(21))\n`,
+  publicInlineReturnIf: `public function test(): return true\nif test(): print("INLINE_YES")\nelse: print("INLINE_NO")\nprint("AFTER", test())\n`,
+  bareReturnBoundary: `public function test():\n  return\n  print("never")\nif test():\n  print("YES")\nelse:\n  print("NO")\npublic function test2(): return false\nif test2(): print("BAD")\nelse: print("OK2")\n`,
   coroutineWait: `function runTask():\n  print("task start")\n  wait(20)\n  print("task end")\nfunction main():\n  print("before")\n  runTask()\n  print("after")\nmain()\n`,
   waitOrdering: `function a():\n  print("a1")\n  wait(30)\n  print("a2")\nfunction b():\n  print("b1")\n  wait(10)\n  print("b2")\n  wait(40)\n  print("b3")\na()\nb()\nprint("main")\n`,
   taskDeclaration: `task greet():\n  print("hello")\n  wait(5)\n  print("bye")\ngreet()\nprint("sync")\n`,

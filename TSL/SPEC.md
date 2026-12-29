@@ -12,7 +12,9 @@ programs that previously compiled to broken or silently different JavaScript.
 - Files use the `.tsl` extension and UTF-8 text.
 - `#` starts a line comment.
 - Blocks are introduced by `:` and indentation (spaces or tabs, consistent per
-  block).  Each statement occupies its own line; semicolons are not accepted.
+  block).  Each statement occupies its own line, though a single statement may
+  also follow `:` on the same line (for example `if ready: return`); semicolons
+  are not accepted.
 - Every project requires `game.tsl`.  Other `.tsl` files are loaded after it in
   path order.  Root files named `temf.tsl`, `temf-webgpu.tsl` and
   `temf-webgl.tsl` are reserved by the web runtime.

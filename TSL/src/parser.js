@@ -560,6 +560,17 @@ function createParser(tokens, source, filename = '<anonymous>') {
     }
     advance();
 
+    // Single-line suite: `if x: return`, `public function test(): return true`.
+    // If the next raw token is on the same line as the colon (no NEWLINE),
+    // parse exactly one statement and return; the surrounding line structure
+    // still ends at its NEWLINE token.
+    const afterColon = tokens[pos];
+    if (afterColon && afterColon.type !== TokenType.NEWLINE &&
+        afterColon.type !== TokenType.DEDENT && afterColon.type !== TokenType.EOF) {
+      statements.push(parseStatement());
+      return statements;
+    }
+
     // Expect INDENT
     const indentToken = expect(TokenType.INDENT);
 
@@ -776,8 +787,12 @@ function createParser(tokens, source, filename = '<anonymous>') {
     const retToken = advance(TokenType.RETURN);
     let argument = null;
 
-    const next = current();
+    // `current()` skips NEWLINE tokens, so inspecting it here made a bare
+    // `return` swallow the first expression of the following line. Check the
+    // raw next token instead: a return value must start on the same line.
+    const next = tokens[pos];
     if (
+      next &&
       next.type !== TokenType.NEWLINE &&
       next.type !== TokenType.DEDENT &&
       next.type !== TokenType.EOF &&
