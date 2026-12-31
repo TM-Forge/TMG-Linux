@@ -168,7 +168,15 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: TMG-Linux ${{ env.APP_VERSION }}
-          generate_release_notes: true
+          # Never regenerate notes here: the action also passes
+          # generate_release_notes to updateRelease, and GitHub appends the
+          # result to the existing body, so one line was added per build
+          # (v1.0.0 ended up with 13-46 identical Full Changelog lines).
+          # A static body is replaced on every run instead of growing.
+          body: |
+            TMG — Time Mini Game Studio: Node.js project server with a web editor, hot reload, project management and pixel/map/tileset profiling tools; the desktop window comes from the shared TMA runtime.
+
+            **Full Changelog**: https://github.com/TM-Forge/TMG-Linux/commits/${{ env.RELEASE_TAG }}
           files: |
             tmg-linux-${{ env.APP_VERSION }}.tar.gz
             tmg-linux-${{ env.APP_VERSION }}.tar.gz.sha256
