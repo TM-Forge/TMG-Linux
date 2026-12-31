@@ -109,8 +109,6 @@ cp "$TMFORGE_SCRIPTS/app-process.cjs" "$TMFORGE_SCRIPTS/managed_app_lifecycle.sh
 
 chmod +x "$OUT/run-tmg.sh" "$OUT/tma" "$OUT/node"
 
-cp "$ROOT/install.sh" "$OUT/install.sh"
-chmod +x "$OUT/install.sh"
 TMR_FOR_SETUP="$OUT/runtimes/$RUNTIME_VERSION/tmr-linux-setup"
 [[ -x "$TMR_FOR_SETUP" ]] || die "missing TMR Linux setup template: $TMR_FOR_SETUP"
 node "$ROOT/scripts/build-bundle-setup.cjs" --template "$TMR_FOR_SETUP" --out "$OUT/setup" \
@@ -129,4 +127,4 @@ printf '\n  folder    %s  (%s)\n' "$OUT"   "$(du -sh --apparent-size "$OUT" | cu
 printf '  tarball   %s  (%s)\n' "$DIST/$NAME.tar.gz" "$(du -sh "$DIST/$NAME.tar.gz" | cut -f1)"
 printf '\nOn the other machine:\n'
 printf '  1. untar, then run:      ./run-tmg.sh\n'
-printf '  2. run ./install.sh to install ~/TM-Forge/TMG and its desktop entry\n'
+printf '  2. run ./setup to install ~/TM-Forge/TMG and its desktop entry\n'
